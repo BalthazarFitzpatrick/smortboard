@@ -294,7 +294,9 @@ worth of tokens nobody asked for.
 
 ### The landing lock and the push queue
 
-The board never merges into `main`, `master` or `trunk`. Other bases follow the board's mode:
+The board never merges into `main`, `master` or `trunk`. Other bases follow the board's mode.
+
+#### Two modes
 
 - **Review required** (default): a card stops at an open pull request. Accept with `y` to land it
   in the background. If you already merged it on GitHub, accept records that without merging again.
@@ -303,22 +305,30 @@ The board never merges into `main`, `master` or `trunk`. Other bases follow the 
 `shift+a` changes the focused board's mode after confirmation. A free-merge board shows a burnt-orange
 pulsing frame and a text label. Reduced motion keeps a static frame.
 
-Review mode keeps dependent work moving: a child can start on one unmerged parent's branch once
-that parent reaches checking. Its PR targets that branch until the parent lands, then moves to the
-repo base. Stacks are at most three cards deep. Two unmerged parents wait. A rejected parent blocks
-its dependents. A child conflict never undoes a parent's successful landing.
-
-A rejected parent keeps its local branch while undecided children need it. Those children cannot
-run against rejected work, and that parent cannot rerun while they remain undecided. Decide the
-dependent attempts and create fresh work; the board does not rewrite an existing stack.
-
 The board also keeps one standing pull request from the development branch into `main`, for you
 to merge. Accepting a protected-base card records your decision; it cannot merge the PR.
 
-Landing is guarded by the **landing lock**: one holder per repo and target branch, with a FIFO queue
-behind it. It is stored in the database, so it survives a board restart, and a holder that stops
-heartbeating past its TTL is evicted so a dead process cannot wedge the queue. `q` shows every
-holder and the queue behind them.
+#### Stacked cards (review mode)
+
+Review mode keeps dependent work moving: a child can start on one unmerged parent's branch once
+that parent reaches checking.
+
+- Its PR targets the parent's branch until the parent lands, then moves to the repo base.
+- Stacks are at most three cards deep. Two unmerged parents wait.
+- A rejected parent blocks its dependents. A child conflict never undoes a parent's successful landing.
+- A rejected parent keeps its local branch while undecided children need it. Those children cannot
+  run against rejected work, and that parent cannot rerun while they remain undecided. Decide the
+  dependent attempts and create fresh work; the board does not rewrite an existing stack.
+
+#### The landing lock
+
+Landing is guarded by one lock per repo and target branch, with a FIFO queue behind it.
+
+- It is stored in the database, so it survives a board restart.
+- A holder that stops heartbeating past its TTL is evicted, so a dead process cannot wedge the queue.
+- `q` shows every holder and the queue behind them.
+
+#### Taking the lock yourself
 
 The lock is not only for cards. Your own agents and sessions outside the board can take the same
 lock, which is what keeps them from racing the board's pushes:
@@ -328,15 +338,20 @@ uv run smortboard-land --repo . --target development -- uv run pytest -q
 ```
 
 It waits for the lock, fetches, merges the target in, runs your test command, pushes, and always
-releases. It exits non-zero with the reason on a conflict, a failed test or a rejected push - and it
+releases. It exits non-zero with the reason on a conflict, a failed test or a rejected push, and it
 refuses `main`, `master` and `trunk` outright.
 
-Two structural guarantees, not careful habits: `main`, `master` and `trunk` are refused as a landing
-target in code, and every `gh` call goes through an allowlist of exactly five subcommands -
-`pr create`, `pr list`, `pr view`, `pr close` and `pr edit`, the last one only so a stacked child's
-pull request can be re-pointed at the base when its parent lands. **`pr merge` is not on it and
-cannot be added by a caller.** A push rejected because the base moved is re-synced and retried,
-never forced.
+#### Two structural guarantees
+
+These are code, not careful habits:
+
+- `main`, `master` and `trunk` are refused as a landing target.
+- Every `gh` call goes through an allowlist of exactly five subcommands: `pr create`, `pr list`,
+  `pr view`, `pr close` and `pr edit` (the last only so a stacked child's pull request can be
+  re-pointed at the base when its parent lands). **`pr merge` is not on it and cannot be added by a
+  caller.**
+
+A push rejected because the base moved is re-synced and retried, never forced.
 
 ### Keeping a waiting pull request current
 
@@ -344,21 +359,27 @@ GitHub tells nobody when something merges. There is no push event the board can 
 can only ask about one named pull request at a time. So it watches the thing that actually changes:
 the base branch's own commit.
 
-Every tick the board fetches each repo's base and compares it to the last sha it saw. Unchanged
-means there is nothing to do and no branch is touched. When it moves, every card waiting in checking
-on that repo gets the base merged into its branch and pushed, so the diff you review is against the
-current base rather than whatever it looked like when the card started. A branch that now conflicts
-blocks its card `MERGE_CONFLICT` with the file list instead, and the pull request is left alone. The
-board's own landings trigger the same sweep directly, so a stack moves within seconds rather than
-waiting for the next poll.
+Every tick, per repo:
 
-This matters more than it sounds. Measured on card `59727ba3` (PR #112): a branch cut at the start
-of a run and never updated drifted **34 commits** behind main while its pull request waited, and
-conflicted in four files other pull requests had since touched.
+1. Fetch the base and compare it to the last sha the board saw.
+2. **Unchanged:** nothing to do, no branch is touched.
+3. **Moved:** every card waiting in checking on that repo gets the base merged into its branch and
+   pushed, so the diff you review is against the current base, not the base the card started from.
+4. **Now conflicts:** the card blocks `MERGE_CONFLICT` with the file list, and the pull request is
+   left alone.
+
+The board's own landings trigger the same sweep directly, so a stack moves within seconds rather
+than waiting for the next poll.
+
+**Why it matters.** Measured on card `59727ba3` (PR #112): a branch cut at the start of a run and
+never updated drifted **34 commits** behind main while its pull request waited, and conflicted in
+four files other pull requests had since touched.
 
 ### Mission control and the workforce chat
 
 Two chats that are easy to confuse. They talk to different agents about different things.
+
+#### Mission control
 
 **Mission control** (`.`) is the board's planner. You tell it what you want built; it replies
 conversationally and proposes cards, each with leases, a complexity rating and a suggested model. It
@@ -371,12 +392,19 @@ than guessing at an unknown one, and drops any proposed lease that would cover t
 climb out of it. It sees what each model has cost and passed on this board, and is told to prefer the
 cheapest model that has been reaching pull requests cleanly on cards like this one.
 
+#### Folding
+
 **Folding** (`f`) is the other board-level turn. It proposes which of a board's `todo` cards one
-agent should do as a single card, and the board applies it: it creates the merged card, re-points
-every dependency at it, and deletes the originals - restorably, so a fold is not a one-way door.
-Only `todo` cards fold; a card that is already running holds a branch and a run, and folding it
-would orphan both. A proposed group past four cards or twelve criteria is refused whatever the model
-suggested, so a fold never turns a queue of small cards into one nobody can finish.
+agent should do as a single card, and the board applies it:
+
+- it creates the merged card, re-points every dependency at it, and deletes the originals -
+  restorably, so a fold is not a one-way door
+- only `todo` cards fold; a card that is already running holds a branch and a run, and folding it
+  would orphan both
+- a proposed group past four cards or twelve criteria is refused whatever the model suggested, so a
+  fold never turns a queue of small cards into one nobody can finish
+
+#### The workforce chat
 
 **The workforce chat** (`,`) is a terminal onto one card's agent, pinned to the card you are on. With
 no card focused it rotates through every working card. A **note** sent here reaches a *running* agent
@@ -437,16 +465,22 @@ running are left alone either way.
 
 ### OpenAI models
 
-Rebuild the card image with the command above, then open `shift`+`p`, choose
-`openai` and add a profile. Choose **ChatGPT login JSON** to import the contents
-of the `auth.json` created by your Codex login, or **API key** for an OpenAI key.
-The board stores the imported credential in its own mode-600 file. At run time
-it sends the credential over stdin into the container's temporary memory-backed
-Codex home. It does not mount your host Codex home.
+#### Add a credential
 
-Open settings to choose a lab and model for each role: worker, reviewer,
-mission control and fold. A card's `m` menu overrides the worker default.
-Labs without a usable profile are disabled in the model menu.
+1. Rebuild the card image with the command above.
+2. Open `shift`+`p`, choose `openai` and add a profile.
+3. Choose **ChatGPT login JSON** (the contents of the `auth.json` your Codex login created) or
+   **API key**.
+
+The board stores the imported credential in its own mode-600 file. At run time it sends the
+credential over stdin into the container's temporary memory-backed Codex home. It does not mount
+your host Codex home.
+
+#### Choose a lab and model per role
+
+Open settings to choose a lab and model for each role: worker, reviewer, mission control and fold.
+A card's `m` menu overrides the worker default. Labs without a usable profile are disabled in the
+model menu.
 
 **Which model for which role.** The board ships with `opus` for mission control and `sonnet` for the
 worker and reviewer, and those defaults exist because the roles want different things:
@@ -462,10 +496,16 @@ A card's own complexity should move the worker, not the board default: raise it 
 work, leave it low for mechanical edits. The evidence table under `i` groups finished cards by model
 and complexity with what each attempt cost, so the choice is a measurement rather than a habit.
 
+#### Fallbacks
+
 Each role can have an ordered fallback list such as `openai/gpt-5.6-sol`.
-Leave it empty to keep the role on its chosen lab. Automatic profile rotation
-stays within a lab; a cross-lab retry needs an explicit fallback and leaves a
-message on the card. Codex notes are delivered on the next run.
+
+- Leave it empty to keep the role on its chosen lab.
+- Automatic profile rotation stays within a lab.
+- A cross-lab retry needs an explicit fallback and leaves a message on the card.
+- Codex notes are delivered on the next run.
+
+#### Add or override models
 
 Models come from `smortboard/labs/catalog.json`. Add or override entries in
 `~/.config/smortboard/catalog.json` (under `XDG_CONFIG_HOME` when set):
@@ -480,14 +520,18 @@ Models come from `smortboard/labs/catalog.json`. Add or override entries in
 }
 ```
 
-To estimate Codex spend, add `price_per_mtok` with numeric `input`,
-`cached_input` and `output` rates to the model entry. Supply your own rates;
-the packaged catalog assumes none. Estimates carry `~`; missing prices show
-`unknown`. An enabled cumulative spend cap refuses new starts when prior spend
-is unknown. Codex's per-run watchdog acts when token usage arrives, which the
-measured CLI emitted at turn completion, so it cannot guarantee a hard dollar
-ceiling during the turn. See the [event spike](docs/spikes/S4-codex-events.md)
-and [credential spike](docs/spikes/S7-codex-auth.md) for the measured limits.
+#### Estimating Codex spend
+
+Add `price_per_mtok` with numeric `input`, `cached_input` and `output` rates to the model entry.
+Supply your own rates; the packaged catalog assumes none.
+
+- Estimates carry `~`; missing prices show `unknown`.
+- An enabled cumulative spend cap refuses new starts when prior spend is unknown.
+- Codex's per-run watchdog acts when token usage arrives, which the measured CLI emitted at turn
+  completion, so it cannot guarantee a hard dollar ceiling during the turn.
+
+See the [event spike](docs/spikes/S4-codex-events.md) and
+[credential spike](docs/spikes/S7-codex-auth.md) for the measured limits.
 
 ### Cost and telemetry
 
@@ -639,8 +683,9 @@ inbox. In short:
 - **A repo with no test command.** The card cannot finish, full stop. There is no path to a pull
   request that skips the gate. Set it when you register the repo, and give it everything your CI
   checks.
-- **A test command that writes into the working tree.** The gate mounts it read-only, so a tool
-  caching into the repo fails the gate for a reason that has nothing to do with the card.
+- **A test command whose tool caches into the working tree.** The gate mounts it read-only. It
+  redirects ruff's and pytest's caches itself, but any other tool with its own cache needs a
+  no-cache flag, or the gate fails for a reason that has nothing to do with the card.
 - **Cards sized like tickets.** Ten edit-sized cards cost far more than three feature-sized ones,
   because each one pays the read-in cost again.
 - **Running unattended with no daily budget set.**
@@ -868,12 +913,14 @@ runs on, and what it may spend.
 </tr>
 </table>
 
-Every one of those is a stored setting: `findings_route`, the per-role `*_lab` and `*_model` pairs
-and their `*_cross_lab_fallback` lists, `max_parallel`, `resume_briefing`, `gate_timeout_seconds`,
-`auto_switch_profiles`, the per-run caps `worker_budget_usd`, `reviewer_budget_usd`,
-`orchestrator_budget_usd`, `fold_budget_usd`, the per-card `card_total_budget_usd`, and
-`mission_control_read_paths` (absolute paths mission control may also read). Per board: its own
-parallel cap, its `daily_budget_usd`, and its merge mode.
+Every one of those is a stored setting:
+
+- **Behaviour:** `findings_route`, `max_parallel`, `resume_briefing`, `gate_timeout_seconds`,
+  `auto_switch_profiles`, `mission_control_read_paths` (absolute paths mission control may also read)
+- **Labs and models:** the per-role `*_lab` and `*_model` pairs and their `*_cross_lab_fallback` lists
+- **Spend:** the per-run caps `worker_budget_usd`, `reviewer_budget_usd`, `orchestrator_budget_usd`,
+  `fold_budget_usd`, and the per-card `card_total_budget_usd`
+- **Per board:** its own parallel cap, its `daily_budget_usd`, and its merge mode
 
 ### Card token
 
@@ -918,11 +965,13 @@ uv run smortboard import backup.json   # reads it back into an empty database
 ```
 
 Both run with no server started - the whole point is a way to get your board out (or back in) when
-the UI will not start. Each respects `--db` and `SMORTBOARD_DB` exactly like the server does, so a
-bundle round-trips through whichever database you point it at. `--demo` is refused for both: a demo
-database is a fresh throwaway made and discarded every run, never a board worth backing up.
-`import` refuses a database that already has a board in it, rather than half-overwriting one -
-point `--db` at a fresh path for a restore.
+the UI will not start.
+
+- Each respects `--db` and `SMORTBOARD_DB` exactly like the server does, so a bundle round-trips
+  through whichever database you point it at.
+- `--demo` is refused for both: a demo database is a fresh throwaway, never a board worth backing up.
+- `import` refuses a database that already has a board in it, rather than half-overwriting one.
+  Point `--db` at a fresh path for a restore.
 
 **What a bundle contains:** every board, repo registration, card and its tasks, criteria, leases,
 dependencies and comments, attachments, the event log, board-wide settings, saved prompts and
