@@ -154,7 +154,7 @@ press('KeyB');
 await flush(); await flush();
 const sources = [...mod.bp.sourceRowEl.children];
 assert.deepEqual(sources.map(s => s.textContent), ['new board', 'from local repo', 'from online repo']);
-assert.ok(sources[2].className.includes('disabled'), 'from online repo is not built yet');
+assert.ok(!sources[2].className.includes('disabled'), 'from online repo is a live button now');
 stub('/api/folders', 'GET', 200, {here: '/home/me', parent: '/home', repo: false,
   folders: [{name: 'proj', path: '/home/me/proj', repo: true}]});
 sources[1].onclick();
@@ -181,6 +181,51 @@ const fromRepoCall = calls.find(c => c.path === '/api/boards/from-repo');
 assert.deepEqual(JSON.parse(fromRepoCall.opts.body), {path: '/home/me/proj'});
 assert.ok(lastMenu.closed, 'the folder menu closes once the board exists');
 assert.equal(mod.boardsRef().length, 3, 'the new board is in the bar without a reload');
+press('KeyB');
+
+// ---- from online repo: the repos gh can see, then the folder to clone the pick into --------------
+press('KeyB');
+await flush(); await flush();
+const onlineButton = [...mod.bp.sourceRowEl.children][2];
+stub('/api/online-repos', 'GET', 200, [
+  {name_with_owner: 'me/alpha', private: false, description: ''},
+  {name_with_owner: 'me/beta', private: true, description: ''},
+]);
+await onlineButton.onclick();
+await flush(); await flush();
+assert.equal(lastMenu.opts.title, 'board from online repo');
+const repoMenu = lastMenu;
+const repoItems = repoMenu.opts.sections[0].items;
+assert.deepEqual(repoItems.map(i => i.label), ['me/alpha', 'me/beta  private']);
+
+stub('/api/folders', 'GET', 200, {here: '/home/me', parent: '/home', repo: false, folders: []});
+await repoMenu.opts.sections[0].onPick(repoItems[0]);
+await flush(); await flush();
+assert.ok(repoMenu.closed, 'the repo list closes once a repo is picked');
+assert.equal(lastMenu.opts.title, 'clone me/alpha into');
+const clone = lastMenu.opts.sections.find(s => s.kind === 'buttons');
+assert.ok(clone, 'any folder can be cloned into, repo or not');
+
+const BOARD_D = {id: 'b4', name: 'alpha', position: 3, created_at: 't4'};
+stub('/api/boards/from-online-repo', 'POST', 201, {board: BOARD_D, repo: {id: 'r3', board_id: 'b4',
+  name: 'alpha', path: '/home/me/alpha', default_branch: 'main', test_command: null, image: null,
+  lint_command: null}});
+stub('/api/boards', 'GET', 200, [BOARD_A, BOARD_B, BOARD_C, BOARD_D]);
+stub('/api/boards/b4/cards', 'GET', 200, []);
+stub('/api/boards/b4/repos', 'GET', 200, []);
+await clone.buttons[0].onClick(lastMenu);
+await flush(); await flush();
+const onlineCall = calls.find(c => c.path === '/api/boards/from-online-repo');
+assert.deepEqual(JSON.parse(onlineCall.opts.body), {repo: 'me/alpha', folder: '/home/me'});
+assert.equal(mod.boardsRef().length, 4, 'the cloned board is in the bar without a reload');
+
+// a gh that is missing or logged out is refused with the fix, and no menu opens
+stub('/api/online-repos', 'GET', 400, {error: 'gh is not logged in. Run `gh auth login`, then try again.'});
+const menusBefore = lastMenu;
+await onlineButton.onclick();
+await flush();
+assert.equal(lastMenu, menusBefore, 'a refused listing opens no menu');
+assert.match(mod.bp.boardStatusEl.textContent, /gh auth login/);
 press('KeyB');
 
 console.log('ok');

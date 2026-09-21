@@ -25,6 +25,7 @@ from smortboard.exec.runner import SYSTEM_PROMPT
 from smortboard.labs.catalog import ROLES as MODEL_ROLES
 from smortboard.labs.catalog import load_catalog
 from smortboard.local_repos import detect_default_branch, list_folders
+from smortboard.online_repos import clone_online_repo, list_online_repos
 from smortboard.operator import AUTHOR_KEY, OPERATOR_NAME
 from smortboard.orchestrator import (
     DEFAULT_ORCHESTRATOR_MODEL,
@@ -69,6 +70,8 @@ _ROUTES = [
     (re.compile(r"^/api/boards$"), "GET"),
     (re.compile(r"^/api/boards$"), "POST"),
     (re.compile(r"^/api/boards/from-repo$"), "POST"),
+    (re.compile(r"^/api/boards/from-online-repo$"), "POST"),
+    (re.compile(r"^/api/online-repos$"), "GET"),
     (re.compile(r"^/api/folders$"), "GET"),
     (re.compile(r"^/api/boards/(?P<board_id>[^/]+)/cards$"), "GET"),
     (re.compile(r"^/api/boards/(?P<board_id>[^/]+)/repos$"), "GET"),
@@ -324,6 +327,10 @@ def _make_handler(
                 self._send_json(201, board)
             elif path == "/api/boards/from-repo" and method == "POST":
                 self._handle_board_from_repo()
+            elif path == "/api/boards/from-online-repo" and method == "POST":
+                self._handle_board_from_online_repo()
+            elif path == "/api/online-repos":
+                self._send_json(200, list_online_repos())
             elif path == "/api/folders":
                 query = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
                 self._send_json(200, list_folders(query.get("under", [None])[0]))
@@ -793,7 +800,19 @@ def _make_handler(
             folder that is not a usable repo leaves no empty board behind
             """
             body = self._read_json()
-            path = Path(body.get("path", "")).expanduser()
+            self._create_board_for_path(Path(body.get("path", "")).expanduser())
+
+        def _handle_board_from_online_repo(self) -> None:
+            """clones a github repo the operator picked into the folder they picked, then hands
+            it to the same path as "from local repo". A clone that succeeds but is not a usable
+            repo is left on disk and named in the error - it is the operator's folder, not ours
+            to delete.
+            """
+            body = self._read_json()
+            path = clone_online_repo(body.get("repo", ""), body.get("folder", ""))
+            self._create_board_for_path(Path(path))
+
+        def _create_board_for_path(self, path: Path) -> None:
             if not path.is_dir():
                 self._send_json(400, {"error": f"not a folder: {path}"})
                 return

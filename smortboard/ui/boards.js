@@ -22,7 +22,7 @@ function buildBoardsDom() {
   panel.appendChild(divider());
 
   // three ways to start a board, as the first row: a blank one by name, one made from a repo
-  // already on this disk, and one from a repo online (not built yet, see the ledger)
+  // already on this disk, and one cloned from a repo online
   const sourceRow = document.createElement('div');
   sourceRow.className = 'boards-source-row';
   const fromBlank = document.createElement('div');
@@ -34,9 +34,9 @@ function buildBoardsDom() {
   fromLocal.textContent = 'from local repo';
   fromLocal.onclick = () => openLocalRepoPicker(fromLocal);
   const fromOnline = document.createElement('div');
-  fromOnline.className = 'toggle board-source-online disabled';
+  fromOnline.className = 'toggle board-source-online';
   fromOnline.textContent = 'from online repo';
-  fromOnline.title = 'not built yet';
+  fromOnline.onclick = () => openOnlineRepoPicker(fromOnline);
   sourceRow.append(fromBlank, fromLocal, fromOnline);
   panel.appendChild(sourceRow);
 
@@ -282,6 +282,52 @@ function openLocalRepoPicker(anchor) {
     action: {label: 'create board from this repo', when: where => where.repo, run: createBoardFromRepo},
     onError: text => setBoardStatus(text, true),
   });
+}
+
+// two steps, both menus: the repos gh can see, then the folder to clone the picked one into
+async function openOnlineRepoPicker(anchor) {
+  setBoardStatus('asking github...');
+  const {ok, body} = await apiOrError('/api/online-repos');
+  if (!ok) { setBoardStatus((body && body.error) || 'could not list your repos', true); return; }
+  setBoardStatus('');
+  const repoMenu = new Menu({
+    title: 'board from online repo',
+    sections: [{
+      kind: 'list',
+      empty: 'no repos found for this login',
+      items: body.map(r => ({
+        id: r.name_with_owner,
+        label: r.private ? `${r.name_with_owner}  private` : r.name_with_owner,
+      })),
+      onPick: item => {
+        repoMenu.close();
+        openFolderPicker(anchor, {
+          title: `clone ${item.id} into`,
+          action: {
+            label: 'clone into this folder',
+            when: () => true,
+            run: (folder, menu) => createBoardFromOnlineRepo(item.id, folder, menu),
+          },
+          onError: text => setBoardStatus(text, true),
+        });
+      },
+    }],
+  });
+  repoMenu.openAt(anchor);
+}
+
+async function createBoardFromOnlineRepo(repo, folder, menu) {
+  setBoardStatus('cloning...');
+  const {ok, body} = await apiOrError('/api/boards/from-online-repo', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({repo, folder}),
+  });
+  if (!ok) { setBoardStatus((body && body.error) || 'could not clone the repo', true); return; }
+  menu.close();
+  setBoardStatus('');
+  await loadBoards();
+  activateTab(body.board.id);
+  await onBoardEnter(body.board.id);
+  renderBoardsPanel();
 }
 
 async function createBoardFromRepo(path, menu) {
