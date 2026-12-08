@@ -56,6 +56,8 @@ def run(argv: list[str], stdin: int = 0, stdout: int = 1) -> int:
 
     pid, master = pty.fork()
     if pid == 0:
+        # sbx exec without a tty sets no TERM; tmux and the tuis need one to draw
+        os.environ.setdefault("TERM", "xterm-256color")
         os.execvp(argv[0], argv)
     reader = FrameReader()
     code = 0
