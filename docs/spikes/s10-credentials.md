@@ -105,5 +105,10 @@ and `SbxDriver.create`:
   access and refresh token from `auth.openai.com/oauth/token` and wrote them back; codex in a new vm
   worked on the refreshed login
 - `codex exec` waits for stdin to close ("reading additional input from stdin") when stdin is not
-  a terminal. under `sbx exec` without input it waits forever; a headless codex run must close or
-  redirect stdin, which `HeadlessSession` already does for a lab without live steering
+  a terminal. under `sbx exec` without `-i` it waits forever. `HeadlessSession` opens with `-i` and
+  closes stdin for a lab without live steering: codex through it on `gpt-6-luna` ended `done` in
+  2.6s (assistant text, usage, result)
+- a model outside what a chatgpt login allows fails the turn at once: `gpt-5.4-mini` gave "not
+  supported when using codex with a chatgpt account"; the catalog's models are the ones to use
+- the adapter still passes `writable_roots=["/workspace/.git"]`, the v1 container's path; the vm's
+  workspace path differs, so u6 has to set it from the vm
