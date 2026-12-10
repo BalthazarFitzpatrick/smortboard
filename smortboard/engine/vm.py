@@ -6,6 +6,7 @@ argv shapes follow sbx v0.55 and were run live in spikes s9-s14 (docs/spikes)
 # the classes below define a list method, which would shadow list[...] in their annotations
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -126,14 +127,17 @@ class SbxDriver:
 
     def create(self, spec: VmSpec, secrets: Sequence[SecretSpec] = ()) -> None:
         """secrets go in first: sbx sets their env vars at create, and only then (s10)"""
-        for secret in secrets:
-            self.set_secret(spec.name, secret)
+        registered: list[SecretSpec] = []
         try:
+            for secret in secrets:
+                self.set_secret(spec.name, secret)
+                registered.append(secret)
             self._create(spec)
         except VmError:
-            # a later vm reusing this name would inherit them
-            for secret in secrets:
-                self.remove_secret(spec.name, secret.placeholder)
+            # a later vm reusing this name would inherit them; the create error is the one to raise
+            for secret in registered:
+                with contextlib.suppress(VmError):
+                    self.remove_secret(spec.name, secret.placeholder)
             raise
 
     def _create(self, spec: VmSpec) -> None:

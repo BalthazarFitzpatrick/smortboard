@@ -117,10 +117,12 @@ class ScriptedRun(FakeRun):
     def __init__(self, fail_verb: str) -> None:
         super().__init__()
         self.fail_verb = fail_verb
+        self.fail_on: str | None = None
 
     def __call__(self, argv, **kwargs):
         self.calls.append({"argv": argv, **kwargs})
-        code = 1 if argv[1] == self.fail_verb else 0
+        failed = argv[1] == self.fail_verb or (self.fail_on in argv and "set-custom" in argv)
+        code = 1 if failed else 0
         return subprocess.CompletedProcess(argv, code, "", "boom" if code else "")
 
 
@@ -137,6 +139,15 @@ def test_create_registers_secrets_first_and_removes_them_when_create_fails():
         ["secret", "--no-input", "set-custom"], ["create", "--no-input", "--name"],
         ["secret", "--no-input", "rm"],
     ]  # fmt: skip
+
+    # the second secret fails to register: the first comes back out, create never runs
+    second = SecretSpec(placeholder="sbx-cs-def", hosts=("chatgpt.com",), command=("h",))
+    refusing = ScriptedRun(fail_verb="none")
+    refusing.fail_on = "sbx-cs-def"
+    with pytest.raises(VmError):
+        SbxDriver(run=refusing).create(VmSpec(name="c1", workspace=Path("/r")), [SECRET, second])
+    assert [call["argv"][3] for call in refusing.calls] == ["set-custom", "set-custom", "rm"]
+    assert refusing.calls[-1]["argv"][-1] == "sbx-cs-abc"
 
 
 def test_policy_returns_rule_ids_and_reads_the_block_log():
