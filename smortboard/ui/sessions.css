@@ -1,0 +1,54 @@
+/* session mode: a chip strip over an area of terminal tiles. tiles and panes come from ui_base */
+body.sessions-page {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+}
+.session-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: var(--gap) var(--inset-x);
+}
+.session-chips { display: flex; flex: 1; flex-wrap: wrap; gap: var(--gap); }
+.session-chip-wrap { display: inline-flex; gap: 4px; }
+.session-chip { display: inline-flex; align-items: center; gap: 6px; }
+/* the state pip: lit while the agent works, vanilla while it waits for you */
+.session-chip::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--grey-border);
+}
+.session-chip[data-state="working"]::before { background: var(--status-good); }
+.session-chip[data-state="waiting"]::before { background: var(--attention); }
+.session-chip[data-state="failed"]::before { background: var(--status-warn); }
+.session-chip[data-state="starting"]::before,
+.session-chip[data-state="closing"]::before { background: var(--text-dim); }
+.session-chip .session-cost { color: var(--text-dim); }
+.session-end { color: var(--text-dim); }
+
+.session-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap);
+  padding: 0 var(--inset-x) var(--gap);
+}
+.session-form[hidden] { display: none; }
+.session-form select {
+  height: var(--row-height);
+  background: var(--panel-row);
+  color: var(--text);
+  border: var(--row-border-width) solid var(--grey-border);
+  font: inherit;
+}
+.session-form-error { color: var(--stone-red-lift); }
+
+.session-area { flex: 1; min-height: 0; margin: 0 var(--inset-x); }
+.session-frame { overflow: hidden; }
+.session-hint { margin: 4px var(--inset-x) var(--gap); color: var(--text-dim); }
