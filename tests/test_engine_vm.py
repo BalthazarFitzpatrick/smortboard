@@ -1,6 +1,7 @@
 """vm runtime: argv shapes against a recording fake, plus one live run when sbx is installed"""
 
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -9,11 +10,13 @@ import pytest
 from smortboard.engine.vm import (
     SBX_FAILED,
     SbxDriver,
+    SecretSpec,
     VmError,
     VmSpec,
     git_remote,
     parse_ls,
     sbx_available,
+    shell_command,
 )
 
 
@@ -76,6 +79,90 @@ def test_start_stop_remove_and_policy_argv():
         "sbx", "policy", "--no-input", "allow", "network", "--sandbox", "t1",
         "api.anthropic.com,api.openai.com",
     ]  # fmt: skip
+
+
+SECRET = SecretSpec(
+    placeholder="sbx-cs-abc",
+    hosts=("api.anthropic.com",),
+    command=("/usr/bin/python3", "-m", "helper", "oauth", "/p/my profile"),
+    env="CLAUDE_CODE_OAUTH_TOKEN",
+)
+
+
+def test_set_and_remove_secret_argv():
+    run = FakeRun()
+    driver = SbxDriver(run=run)
+    driver.set_secret("t1", SECRET)
+    assert run.argv == [
+        "sbx", "secret", "--no-input", "set-custom", "--sandbox", "t1",
+        "--host", "api.anthropic.com", "--header", "Authorization", "--placeholder", "sbx-cs-abc",
+        "--env", "CLAUDE_CODE_OAUTH_TOKEN", "--refresh", "30m",
+        "--command", shell_command(SECRET.command),
+    ]  # fmt: skip
+    driver.remove_secret("t1", "sbx-cs-abc")
+    assert run.argv == [
+        "sbx", "secret", "--no-input", "rm", "--force", "--sandbox", "t1",
+        "--placeholder", "sbx-cs-abc",
+    ]  # fmt: skip
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="posix quoting")
+def test_shell_command_quotes_for_the_shell():
+    assert shell_command(["/a b/py", "-m", "x"]) == "'/a b/py' -m x"
+
+
+class ScriptedRun(FakeRun):
+    """fails the first call whose verb is `fail_verb`"""
+
+    def __init__(self, fail_verb: str) -> None:
+        super().__init__()
+        self.fail_verb = fail_verb
+        self.fail_on: str | None = None
+
+    def __call__(self, argv, **kwargs):
+        self.calls.append({"argv": argv, **kwargs})
+        failed = argv[1] == self.fail_verb or (self.fail_on in argv and "set-custom" in argv)
+        code = 1 if failed else 0
+        return subprocess.CompletedProcess(argv, code, "", "boom" if code else "")
+
+
+def test_create_registers_secrets_first_and_removes_them_when_create_fails():
+    ok = ScriptedRun(fail_verb="none")
+    SbxDriver(run=ok).create(VmSpec(name="c1", workspace=Path("/r")), [SECRET])
+    assert [call["argv"][1] for call in ok.calls] == ["secret", "create"]
+
+    failing = ScriptedRun(fail_verb="create")
+    with pytest.raises(VmError):
+        SbxDriver(run=failing).create(VmSpec(name="c1", workspace=Path("/r")), [SECRET])
+    verbs = [call["argv"][1:4] for call in failing.calls]
+    assert verbs == [
+        ["secret", "--no-input", "set-custom"], ["create", "--no-input", "--name"],
+        ["secret", "--no-input", "rm"],
+    ]  # fmt: skip
+
+    # the second secret fails to register: the first comes back out, create never runs
+    second = SecretSpec(placeholder="sbx-cs-def", hosts=("chatgpt.com",), command=("h",))
+    refusing = ScriptedRun(fail_verb="none")
+    refusing.fail_on = "sbx-cs-def"
+    with pytest.raises(VmError):
+        SbxDriver(run=refusing).create(VmSpec(name="c1", workspace=Path("/r")), [SECRET, second])
+    assert [call["argv"][3] for call in refusing.calls] == ["set-custom", "set-custom", "rm"]
+    assert refusing.calls[-1]["argv"][-1] == "sbx-cs-abc"
+
+
+def test_policy_returns_rule_ids_and_reads_the_block_log():
+    rule = "cdc55ce1-ff93-4cf2-8c3a-a79dec3df919"
+    run = FakeRun(stdout=f"Added rule {rule} to policy local (scope: sandbox:t1): pypi.org [tcp]")
+    driver = SbxDriver(run=run)
+    assert driver.deny("t1", ["pypi.org"]) == [rule]
+    driver.remove_rule("t1", rule)
+    assert run.argv == [
+        "sbx", "policy", "--no-input", "rm", "network", "--force", "--sandbox", "t1", "--id", rule,
+    ]  # fmt: skip
+    log = '{"allowed": [], "blocked": [{"host": "example.com:443", "count": 2}]}'
+    assert SbxDriver(run=FakeRun(stdout=log)).blocked("t1") == [
+        {"host": "example.com:443", "count": 2}
+    ]
 
 
 def test_open_pipes_both_ways():
