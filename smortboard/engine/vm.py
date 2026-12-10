@@ -1,11 +1,15 @@
 """vm runtime: every sbx call the engine makes goes through this one driver
 
-argv shapes follow the sbx docs (v0.55); the ones marked s9 are confirmed by that spike, not yet
-by a live run
+argv shapes follow sbx v0.55 and were run live in spikes s9-s14 (docs/spikes)
 """
+
+# the classes below define a list method, which would shadow list[...] in their annotations
+from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 from collections.abc import Callable, Sequence
@@ -15,6 +19,8 @@ from typing import Any, Protocol
 
 # sbx exits 125 when it could not run the command at all, e.g. no such sandbox
 SBX_FAILED = 125
+# "Added rule <uuid> to policy local (scope: sandbox:<name>): ..."
+RULE_ID = re.compile(r"Added rule ([0-9a-f-]{36})")
 
 
 class VmError(RuntimeError):
@@ -42,6 +48,20 @@ class VmSpec:
 
 
 @dataclass(frozen=True)
+class SecretSpec:
+    """a credential the proxy puts into requests; the vm only ever sees the placeholder (s10)"""
+
+    placeholder: str
+    hosts: tuple[str, ...]
+    # runs on the host whenever sbx resolves the secret; prints the real value to stdout
+    command: tuple[str, ...]
+    header: str = "Authorization"
+    # an env var the vm gets, set to the placeholder at create
+    env: str | None = None
+    refresh: str = "30m"
+
+
+@dataclass(frozen=True)
 class VmInfo:
     name: str
     status: str
@@ -49,19 +69,31 @@ class VmInfo:
 
 
 class VmDriver(Protocol):
-    def create(self, spec: VmSpec) -> None: ...
+    def create(self, spec: VmSpec, secrets: Sequence[SecretSpec] = ()) -> None: ...
     def exec(self, name: str, argv: Sequence[str], **opts: Any) -> subprocess.CompletedProcess: ...
     def open(self, name: str, argv: Sequence[str], **opts: Any) -> subprocess.Popen: ...
     def start(self, name: str) -> None: ...
     def stop(self, name: str) -> None: ...
     def remove(self, name: str) -> None: ...
     def list(self) -> list[VmInfo]: ...
-    def allow(self, name: str, hosts: Sequence[str]) -> None: ...
-    def deny(self, name: str, hosts: Sequence[str]) -> None: ...
+    def allow(self, name: str, hosts: Sequence[str]) -> list[str]: ...
+    def deny(self, name: str, hosts: Sequence[str]) -> list[str]: ...
+    def remove_rule(self, name: str, rule_id: str) -> None: ...
+    def blocked(self, name: str) -> list[dict[str, Any]]: ...
+    def set_secret(self, name: str, secret: SecretSpec) -> None: ...
+    def remove_secret(self, name: str, placeholder: str) -> None: ...
 
 
 def sbx_available(cli: str = "sbx") -> bool:
     return shutil.which(cli) is not None
+
+
+def shell_command(argv: Sequence[str]) -> str:
+    """sbx runs a secret's --command through a shell; quote it for the host's own"""
+    if os.name == "nt":
+        # unverified: how sbx on windows runs a command secret
+        return subprocess.list2cmdline(list(argv))
+    return shlex.join(argv)
 
 
 def git_remote(name: str) -> str:
@@ -92,7 +124,19 @@ class SbxDriver:
             raise VmError(argv, result.returncode, result.stderr or "")
         return result
 
-    def create(self, spec: VmSpec) -> None:
+    def create(self, spec: VmSpec, secrets: Sequence[SecretSpec] = ()) -> None:
+        """secrets go in first: sbx sets their env vars at create, and only then (s10)"""
+        for secret in secrets:
+            self.set_secret(spec.name, secret)
+        try:
+            self._create(spec)
+        except VmError:
+            # a later vm reusing this name would inherit them
+            for secret in secrets:
+                self.remove_secret(spec.name, secret.placeholder)
+            raise
+
+    def _create(self, spec: VmSpec) -> None:
         argv = self._argv("create", "--name", spec.name)
         if spec.clone:
             argv.append("--clone")
@@ -173,14 +217,43 @@ class SbxDriver:
         result = self._call(self._argv("ls", "--json"))
         return parse_ls(result.stdout)
 
-    def allow(self, name: str, hosts: Sequence[str]) -> None:
-        self._policy("allow", name, hosts)
+    def allow(self, name: str, hosts: Sequence[str]) -> list[str]:
+        """widens one vm past the global policy; returns the rule ids for remove_rule"""
+        return self._policy("allow", name, hosts)
 
-    def deny(self, name: str, hosts: Sequence[str]) -> None:
-        self._policy("deny", name, hosts)
+    def deny(self, name: str, hosts: Sequence[str]) -> list[str]:
+        """a deny beats any allow, so it narrows by name; it cannot make an allowlist (s14)"""
+        return self._policy("deny", name, hosts)
 
-    def _policy(self, verb: str, name: str, hosts: Sequence[str]) -> None:
-        self._call(self._argv("policy", verb, "network", "--sandbox", name, ",".join(hosts)))
+    def _policy(self, verb: str, name: str, hosts: Sequence[str]) -> list[str]:
+        argv = self._argv("policy", verb, "network", "--sandbox", name, ",".join(hosts))
+        return RULE_ID.findall(self._call(argv).stdout or "")
+
+    def remove_rule(self, name: str, rule_id: str) -> None:
+        self._call(
+            self._argv("policy", "rm", "network", "--force", "--sandbox", name, "--id", rule_id)
+        )
+
+    def blocked(self, name: str) -> list[dict[str, Any]]:
+        """what the proxy refused this vm: host, count, first_seen, last_seen, reason"""
+        result = self._call(self._argv("policy", "log", name, "--json"))
+        data = json.loads(result.stdout or "{}")
+        return list(data.get("blocked") or []) if isinstance(data, dict) else []
+
+    def set_secret(self, name: str, secret: SecretSpec) -> None:
+        argv = self._argv("secret", "set-custom", "--sandbox", name)
+        for host in secret.hosts:
+            argv += ["--host", host]
+        argv += ["--header", secret.header, "--placeholder", secret.placeholder]
+        if secret.env:
+            argv += ["--env", secret.env]
+        argv += ["--refresh", secret.refresh, "--command", shell_command(secret.command)]
+        self._call(argv)
+
+    def remove_secret(self, name: str, placeholder: str) -> None:
+        self._call(
+            self._argv("secret", "rm", "--force", "--sandbox", name, "--placeholder", placeholder)
+        )
 
 
 def parse_ls(text: str) -> list[VmInfo]:
