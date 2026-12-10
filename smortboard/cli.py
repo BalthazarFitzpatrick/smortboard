@@ -14,6 +14,7 @@ from pathlib import Path
 from platformdirs import user_data_dir
 
 from smortboard.demo import make_demo_db
+from smortboard.engine.manager import SessionManager
 from smortboard.seed_beta import BOARD_NAME, DAILY_BUDGET_USD, SeedRefused, next_steps, seed_beta
 from smortboard.server.access import KEY_QUERY, load_or_create_api_key
 from smortboard.server.app import build_server, start_background
@@ -228,6 +229,8 @@ def main(argv: list[str] | None = None) -> None:
             host=_resolve_host(args.host),
             api_key=api_key,
             account_usage=not args.demo,
+            # session mode runs vms through sbx on this machine; a demo never starts one
+            sessions=None if args.demo else SessionManager(db_path),
         )
         actual_port = server.server_address[1]
         # the key rides the first page load only; the board swaps it for a cookie and drops it

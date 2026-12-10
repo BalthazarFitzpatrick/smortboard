@@ -657,6 +657,25 @@ _MIGRATIONS: list[str] = [
     # 33: card complexity is gone - nothing at run time read it, and cost analysis derives its own
     # estimate from a card's criteria, tasks and leases (telemetry.estimate_complexity)
     """ALTER TABLE cards DROP COLUMN complexity;""",
+    # 34: interactive sessions, one vm each (v2 session mode). state is the last the hooks reported;
+    # a row outlives its vm's hold, so a restarted board lists what it can resume
+    """
+    CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        lab TEXT NOT NULL,
+        model TEXT NOT NULL,
+        profile TEXT NOT NULL,
+        vm TEXT NOT NULL,
+        state TEXT NOT NULL,
+        cost_usd REAL,
+        context_pct REAL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    """,
 ]
 
 

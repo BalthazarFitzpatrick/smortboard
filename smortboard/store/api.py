@@ -424,6 +424,30 @@ class Store:
     def close(self) -> None:
         self._conn.close()
 
+    # ---- interactive sessions (v2): the session manager writes, the api reads
+
+    _SESSION_FIELDS = (
+        "id", "name", "repo", "lab", "model", "profile", "vm", "state",
+        "cost_usd", "context_pct", "note", "created_at", "updated_at",
+    )  # fmt: skip
+
+    def save_session(self, row: dict[str, Any]) -> None:
+        values = [row.get(field) for field in self._SESSION_FIELDS]
+        marks = ", ".join("?" for _ in self._SESSION_FIELDS)
+        self._conn.execute(
+            f"INSERT OR REPLACE INTO sessions ({', '.join(self._SESSION_FIELDS)}) VALUES ({marks})",
+            values,
+        )
+        self._conn.commit()
+
+    def list_sessions(self) -> list[dict[str, Any]]:
+        rows = self._conn.execute("SELECT * FROM sessions ORDER BY created_at, id").fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_session(self, session_id: str) -> None:
+        self._conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        self._conn.commit()
+
     def __enter__(self) -> "Store":
         return self
 

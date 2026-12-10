@@ -24,6 +24,7 @@ from smortboard.attention import (
 from smortboard.budgets import spend_refusal
 from smortboard.consolidate import FoldRegistry
 from smortboard.digest import board_digest
+from smortboard.engine.manager import SessionError, SessionManager
 from smortboard.exec.runner import SYSTEM_PROMPT
 from smortboard.labs.catalog import ROLES as MODEL_ROLES
 from smortboard.labs.catalog import load_catalog
@@ -51,7 +52,7 @@ from smortboard.scheduler import (
     conflicting_run,
     relabel_stale_crashes,
 )
-from smortboard.server import access
+from smortboard.server import access, terminal, websocket
 from smortboard.server.assets import AssetNotFound, content_type_for, resolve_asset
 from smortboard.server.multipart import MultipartError, parse_boundary, parse_first_file
 from smortboard.server.runs import (
@@ -155,6 +156,11 @@ _ROUTES = [
     (re.compile(r"^/api/repos/(?P<repo_id>[^/]+)/landing$"), "POST"),
     (re.compile(r"^/api/landing/(?P<lease_id>[^/]+)$"), "DELETE"),
     (re.compile(r"^/api/landing$"), "GET"),
+    (re.compile(r"^/api/sessions$"), "GET"),
+    (re.compile(r"^/api/sessions$"), "POST"),
+    (re.compile(r"^/api/sessions/(?P<session_id>[^/]+)$"), "DELETE"),
+    (re.compile(r"^/api/sessions/(?P<session_id>[^/]+)/resume$"), "POST"),
+    (re.compile(r"^/api/sessions/(?P<session_id>[^/]+)/term$"), "GET"),
 ]
 
 # a full claude setup-token is 108 bytes; this is a shape check, not a network
@@ -183,6 +189,10 @@ _CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 )
+# xterm.js's dom renderer injects <style> elements for its theme and cell sizes, and has no nonce
+# option, so the one page that runs it allows inline styles; scripts stay 'self' everywhere
+_CSP_TERMINAL = _CSP.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
+_TERMINAL_PAGES = frozenset({"sessions.html"})
 _MEDIA_TYPE = re.compile(r"^[\w.+-]+/[\w.+-]+$")
 
 
@@ -266,6 +276,7 @@ def _make_handler(
     api_key: str | None = None,
     bound_host: str = "127.0.0.1",
     account_usage: bool = True,
+    sessions: SessionManager | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """closes over the store instance; http.server wants a class, not an instance"""
 
@@ -386,6 +397,9 @@ def _make_handler(
                     if landing is not None and landing.running:
                         self._send_json(409, {"error": "a card on this board is landing"})
                         return
+            if path.startswith("/api/sessions"):
+                self._handle_sessions(method, params.get("session_id"), path)
+                return
             if path == "/health":
                 self._send_json(200, {"ok": True, "version": _version(), "operator": OPERATOR_NAME})
             elif path == "/api/boards" and method == "GET":
@@ -1315,7 +1329,8 @@ def _make_handler(
             self.send_header("Content-Type", content_type_for(name))
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Security-Policy", _CSP)
+            csp = _CSP_TERMINAL if name in _TERMINAL_PAGES else _CSP
+            self.send_header("Content-Security-Policy", csp)
             self._send_hardening_headers()
             self.end_headers()
             self.wfile.write(data)
@@ -1350,6 +1365,57 @@ def _make_handler(
             self.end_headers()
             self.wfile.write(body)
 
+        def _handle_sessions(self, method: str, session_id: str | None, path: str) -> None:
+            """v2 session mode: list, start, resume, close, and one terminal per websocket"""
+            if sessions is None:
+                self._send_json(503, {"error": "sessions are off on this board"})
+                return
+            try:
+                if path.endswith("/term"):
+                    self._open_terminal(session_id)
+                elif session_id is None and method == "GET":
+                    self._send_json(200, sessions.list())
+                elif session_id is None:
+                    body = self._read_json()
+                    row = sessions.start(
+                        str(body.get("repo") or ""),
+                        str(body.get("lab") or ""),
+                        str(body.get("model") or ""),
+                        str(body.get("profile") or ""),
+                    )
+                    self._send_json(202, row)
+                elif path.endswith("/resume"):
+                    self._send_json(202, sessions.resume(session_id))
+                else:
+                    self._send_json(202, sessions.close(session_id))
+            except SessionError as exc:
+                self._send_json(409, {"error": str(exc)})
+
+        def _open_terminal(self, session_id: str | None) -> None:
+            """answers the upgrade, then hands the socket to a bridge thread for good"""
+            headers = self.headers
+            # a get passes the origin check, but a websocket from another site must not
+            if not access.origin_ok("POST", headers.get("Origin"), None, headers.get("Host")):
+                self._send_json(403, {"error": "cross-origin terminal refused"})
+                return
+            answer = websocket.upgrade_answer(headers)
+            if answer is None:
+                self._send_json(400, {"error": "expected a websocket upgrade"})
+                return
+            proc = sessions.attach(session_id or "")
+            self.send_response(101)
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Sec-WebSocket-Accept", answer)
+            self.end_headers()
+            self.wfile.flush()
+            self.close_connection = True
+            self.server.detach(self.request)
+            ws = websocket.WebSocket(self.connection)
+            threading.Thread(
+                target=terminal.bridge, args=(ws, proc), name="terminal", daemon=True
+            ).start()
+
         def _send_status(self, status: int) -> None:
             self.send_response(status)
             self.send_header("Content-Length", "0")
@@ -1382,10 +1448,30 @@ class BoardServer(HTTPServer):
     it, so neither the cli nor a test leaves that thread behind"""
 
     ticker: SchedulerTicker | None = None
+    sessions: SessionManager | None = None
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # sockets a terminal bridge took over: the server must not close them after the request
+        self._detached: set[Any] = set()
+        self._detached_lock = threading.Lock()
+
+    def detach(self, request: Any) -> None:
+        with self._detached_lock:
+            self._detached.add(request)
+
+    def shutdown_request(self, request: Any) -> None:
+        with self._detached_lock:
+            if request in self._detached:
+                self._detached.discard(request)
+                return
+        super().shutdown_request(request)
 
     def server_close(self) -> None:
         if self.ticker is not None:
             self.ticker.stop()
+        if self.sessions is not None:
+            self.sessions.shutdown()
         super().server_close()
 
 
@@ -1405,6 +1491,7 @@ def build_server(
     token_path: str | None = None,
     api_key: str | None = None,
     account_usage: bool = True,
+    sessions: SessionManager | None = None,
 ) -> BoardServer:
     """api_key None skips the key check (tests); the cli always passes one.
 
@@ -1432,8 +1519,10 @@ def build_server(
         api_key=api_key,
         bound_host=host,
         account_usage=account_usage,
+        sessions=sessions,
     )
     server = BoardServer((host, port), handler_cls)
+    server.sessions = sessions
     server.runs = runs  # the cli and the tests reach the registry through the server
     server.recovered = recovered
     server.orchestrator = orchestrator
