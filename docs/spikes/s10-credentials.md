@@ -11,7 +11,7 @@ with one account per vm and no global secret?
 
 decided in advance: both clis answer a one-word prompt from inside; a scan of the vm finds no token.
 
-## result: claude pass, codex blocked on a dead login
+## result: pass (codex proven 2026-12-10 after a fresh login)
 
 | check | result |
 |---|---|
@@ -20,7 +20,10 @@ decided in advance: both clis answer a one-word prompt from inside; a scan of th
 | token scan, every process's `environ` and `cmdline` | 0 hits |
 | scanner positive control (token inside 5 mb of noise) | 1 hit |
 | built-in `anthropic` secret with the same profile | 401 `invalid x-api-key` |
-| codex on profile `bf_openai` | 401: the stored login is dead (below) |
+| codex on profile `bf_openai`, first try | 401: the stored login was dead (below) |
+| codex after a fresh login, placeholder auth.json + custom secret | `pong` in 4.8s |
+| token scan after the codex run (1.68 gb + process env) | 0 hits for access, refresh and id-token signature |
+| host refresh through `cred_helper` | refresh token rotated, profile written back at mode 600 |
 | `sbx rm` removes that sandbox's secrets | yes, including one set before create |
 
 ## what works for claude
@@ -89,3 +92,18 @@ that by keeping one refresh chain, owned by the profile.
 - a profile the operator also uses on the host must not share a refresh chain with it: import a
   separate login (`CODEX_HOME=<new dir> codex login`), or the two refreshes revoke each other
 - open: windows `--command` behaviour, codex end to end on a live login
+
+## codex, proven (2026-12-10)
+
+the operator signed in once more into a separate codex home (`CODEX_HOME=/tmp/sb-codex codex
+login`), and that login went into `bf_openai` unprinted. then, through `engine.credentials.deliver`
+and `SbxDriver.create`:
+
+- `codex exec` in the vm answered `pong` in 4.8s. the vm's `~/.codex/auth.json` still held only
+  placeholders afterwards; codex did not try to refresh
+- a forced host refresh (`cred_helper.chatgpt_access` with the expiry window widened) got a new
+  access and refresh token from `auth.openai.com/oauth/token` and wrote them back; codex in a new vm
+  worked on the refreshed login
+- `codex exec` waits for stdin to close ("reading additional input from stdin") when stdin is not
+  a terminal. under `sbx exec` without input it waits forever; a headless codex run must close or
+  redirect stdin, which `HeadlessSession` already does for a lab without live steering
