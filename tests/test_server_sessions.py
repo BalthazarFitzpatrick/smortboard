@@ -150,3 +150,16 @@ def test_a_terminal_for_a_session_that_is_not_live_is_refused(board):
     sock, status = upgrade(port, "nope")
     sock.close()
     assert status == 409
+
+
+def test_only_the_terminal_page_allows_inline_styles_and_scripts_stay_self(board):
+    port, _, _ = board
+
+    def csp(name):
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/ui/{name}")
+        with urllib.request.urlopen(req) as resp:
+            return resp.headers["Content-Security-Policy"]
+
+    assert "style-src 'self' 'unsafe-inline'" in csp("sessions.html")
+    assert "script-src 'self';" in csp("sessions.html")
+    assert "style-src 'self';" in csp("index.html")

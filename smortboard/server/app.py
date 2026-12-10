@@ -189,6 +189,10 @@ _CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
     "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 )
+# xterm.js's dom renderer injects <style> elements for its theme and cell sizes, and has no nonce
+# option, so the one page that runs it allows inline styles; scripts stay 'self' everywhere
+_CSP_TERMINAL = _CSP.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
+_TERMINAL_PAGES = frozenset({"sessions.html"})
 _MEDIA_TYPE = re.compile(r"^[\w.+-]+/[\w.+-]+$")
 
 
@@ -1325,7 +1329,8 @@ def _make_handler(
             self.send_header("Content-Type", content_type_for(name))
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Security-Policy", _CSP)
+            csp = _CSP_TERMINAL if name in _TERMINAL_PAGES else _CSP
+            self.send_header("Content-Security-Policy", csp)
             self._send_hardening_headers()
             self.end_headers()
             self.wfile.write(data)
