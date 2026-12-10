@@ -8,7 +8,7 @@ requires-python = ">=3.11"
 dependencies = [
     # pinned while the shared soft focus glow and ambient pulse await release
     # return to a tag once both primitives ship
-    "ui_base @ git+https://github.com/BalthazarFitzpatrick/smortui.git@24bfc5c04849f7809071daa361fb8a0a6e6cc94f",
+    "ui_base @ git+https://github.com/BalthazarFitzpatrick/smortui.git@9f90da59d42b21dd3d4256f3cbe690e0b4653413",
     # os-correct data dir for the default db location — not the cwd, not a hand-rolled path
     "platformdirs>=4.0",
     # mission control's one screenshot per ask - host-side only, chromium headless. the browser

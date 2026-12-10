@@ -377,7 +377,7 @@ dev = [
 requires-dist = [
     { name = "platformdirs", specifier = ">=4.0" },
     { name = "playwright", specifier = ">=1.40" },
-    { name = "ui-base", git = "https://github.com/BalthazarFitzpatrick/smortui.git?rev=24bfc5c04849f7809071daa361fb8a0a6e6cc94f" },
+    { name = "ui-base", git = "https://github.com/BalthazarFitzpatrick/smortui.git?rev=9f90da59d42b21dd3d4256f3cbe690e0b4653413" },
 ]
 
 [package.metadata.requires-dev]
@@ -400,7 +400,7 @@ wheels = [
 [[package]]
 name = "ui-base"
 version = "0.3.0"
-source = { git = "https://github.com/BalthazarFitzpatrick/smortui.git?rev=24bfc5c04849f7809071daa361fb8a0a6e6cc94f#24bfc5c04849f7809071daa361fb8a0a6e6cc94f" }
+source = { git = "https://github.com/BalthazarFitzpatrick/smortui.git?rev=9f90da59d42b21dd3d4256f3cbe690e0b4653413#9f90da59d42b21dd3d4256f3cbe690e0b4653413" }
 
 [[package]]
 name = "virtualenv"
