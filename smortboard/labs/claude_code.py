@@ -372,6 +372,10 @@ class ClaudeCodeAdapter:
                             },
                         )
                     )
+        elif kind == "system" and raw.get("subtype") == "api_retry":
+            # a 401 retry means the credential is dead; the run would only retry it for minutes
+            if raw.get("error_status") == 401:
+                events.append(LabEvent("auth_refused"))
         elif kind == "rate_limit_event":
             info = raw.get("rate_limit_info") or {}
             windows = info.get("unifiedWindows")
