@@ -32,22 +32,17 @@ body.sessions-page {
 .session-chip .session-cost { color: var(--text-dim); }
 .session-end { color: var(--text-dim); }
 
-.session-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap);
-  padding: 0 var(--inset-x) var(--gap);
-}
-.session-form[hidden] { display: none; }
-.session-form select {
-  height: var(--row-height);
-  background: var(--panel-row);
-  color: var(--text);
-  border: var(--row-border-width) solid var(--grey-border);
-  font: inherit;
-}
-.session-form-error { color: var(--stone-red-lift); }
+/* the new-session panel: four columns sized to what they hold, like the board's model picker.
+   the note above them names the picked folder in full and any refusal */
+.menu-panel.panel-floating.session-picker { width: min(960px, 94vw); max-width: min(960px, 94vw); }
+.session-picker .label-columns .col[data-column="0"] { flex: 1 1 0; }
+.session-picker .label-columns .col[data-column="1"] { flex: 0.9 1 0; }
+.session-picker .label-columns .col[data-column="2"] { flex: 1.7 1 0; }
+.session-picker .label-columns .col[data-column="3"] { flex: 1.4 1 0; }
+.session-picker-note { display: flex; flex-direction: column; gap: 4px; padding: 2px 0; }
+.session-picker-folder { color: var(--text-dim); overflow-wrap: anywhere; }
+.session-picker-error { color: var(--stone-red-lift); }
+.session-picker-error:empty { display: none; }
 
 .session-area { flex: 1; min-height: 0; margin: 0 var(--inset-x); }
 .session-frame { overflow: hidden; }

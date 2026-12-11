@@ -1,0 +1,12 @@
+/* shared by the board and the sessions page, loaded after base.css on both */
+
+/* ---- every panel a key opens sits in the middle of the screen ------------------------------
+   over the board dimmed well past ui_base's 55%, which left the lichen and red card edges reading
+   through. for a menu the dim is a spread shadow, so a click outside still reaches its dismiss */
+.modal-backdrop { background: rgba(0, 0, 0, 0.8); }
+.menu-panel.menu-centered, .menu-panel.menu-centered:focus {
+  left: 0 !important; top: 0 !important; right: 0; bottom: 0; margin: auto;
+  width: fit-content; height: fit-content;
+  z-index: 80;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 0 100vmax rgba(0, 0, 0, 0.8);
+}
