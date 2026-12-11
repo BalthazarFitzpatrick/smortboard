@@ -87,10 +87,11 @@ function startSessions() {
   let rows = [];
   let restoring = false;
   let saved = null;
+  let picker = null; // the open new-session panel, which keeps the keyboard while it is up
   try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch (err) { saved = null; }
 
   const tiles = makeTiles(area, {
-    onFocus: (id) => { const open = panes.get(id); if (open) open.pane.focus(); renderChips(); },
+    onFocus: (id) => { focusPane(id); renderChips(); },
     onAdd: () => openNewSession(),
     onClose: (id) => closeTile(id),
     onChange: (snapshot) => {
@@ -98,6 +99,13 @@ function startSessions() {
       localStorage.setItem(LAYOUT_KEY, JSON.stringify({ids: [...panes.keys()], snapshot}));
     },
   });
+
+  // a session going live under the open panel must not take its keys: enter there would reach
+  // the agent instead of starting the next session. the panel hands focus back as it closes
+  function focusPane(id) {
+    const open = panes.get(id);
+    if (open && !picker) open.pane.focus();
+  }
 
   function termUrl(id) {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -117,7 +125,7 @@ function startSessions() {
     tiles.add(row.id, el);
     const pane = makeTerminal(box, {url: termUrl(row.id)});
     panes.set(row.id, {el, pane});
-    pane.focus();
+    focusPane(row.id);
     renderChips();
   }
 
@@ -223,11 +231,6 @@ function startSessions() {
 
   let loading = false;
 
-  function refocusTile() {
-    const open = panes.get(tiles.tree.focused());
-    if (open) open.pane.focus();
-  }
-
   async function openNewSession() {
     if (loading) return;
     loading = true;
@@ -257,6 +260,7 @@ function startSessions() {
 
     // a lab change re-picks its model and profile; a space on a lit row unpicks it
     const picked = (key, after = () => {}) => (item, on) => {
+      if (starting) return;
       pick[key] = on ? item.id : null;
       after();
       redraw();
@@ -319,8 +323,9 @@ function startSessions() {
       error.textContent = '';
       menu.setButtonEnabled('session-start', false);
       try {
-        const row = await sessionApi('/api/sessions', {method: 'POST', body: JSON.stringify(pick)});
-        saveLast(pick, last);
+        const body = {...pick};
+        const row = await sessionApi('/api/sessions', {method: 'POST', body: JSON.stringify(body)});
+        saveLast(body, last);
         openWhenLive.add(row.id);
         menu.close();
         refresh();
@@ -343,13 +348,15 @@ function startSessions() {
       sections: sections(),
       onDismiss: () => {
         document.removeEventListener('keydown', onEnter);
-        refocusTile();
+        picker = null;
+        focusPane(tiles.tree.focused());
       },
     });
     folder.textContent = pick.repo || '';
     // anchored on the button, so a second click on it shuts the panel; the css centres it
     menu.openAt(newButton);
     if (!menu.el) return;
+    picker = menu;
     menu.el.classList.add('menu-centered', 'session-picker');
     document.addEventListener('keydown', onEnter);
   }

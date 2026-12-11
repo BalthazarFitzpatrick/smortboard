@@ -14,9 +14,9 @@ from .test_server_sessions import KEY, board, call  # noqa: F401  # board is a f
 sync_api = pytest.importorskip("playwright.sync_api")
 
 
-def three_live_sessions(port, repo):
+def three_live_sessions(port, repo, count=3):
     ids = []
-    for _ in range(3):
+    for _ in range(count):
         status, row = call(port, "/api/sessions", "POST", {
             "repo": str(repo), "lab": "anthropic", "model": "claude-haiku-5-5", "profile": "me",
         })  # fmt: skip
@@ -25,7 +25,7 @@ def three_live_sessions(port, repo):
     end = time.monotonic() + 15
     while time.monotonic() < end:
         _, rows = call(port, "/api/sessions")
-        if [r["state"] for r in rows] == ["idle"] * 3:
+        if all(r["state"] == "idle" for r in rows if r["id"] in ids):
             return ids
         time.sleep(0.05)
     raise AssertionError(rows)
@@ -137,12 +137,17 @@ def test_new_session_panel_starts_the_pick_and_opens_on_it_again(board, page):  
     # the new session opens in a tile once it is live
     expect(page.locator(f'[data-tile="{first}"] .xterm-rows')).to_contain_text(f"session {first}")
 
-    # the next open comes back on the same pick, so enter alone starts it again
+    # the next open comes back on the same pick. a session going live under it leaves the keys
+    # with the panel, so enter alone still starts the next one rather than reaching an agent
+    other = three_live_sessions(port, repo, count=1)[0]
     page.keyboard.press("Control+Semicolon")
     page.keyboard.press("KeyN")
     expect(column(2).locator(".menu-item.on")).to_have_attribute("data-id", "claude-haiku-5-5")
+    page.evaluate("(id) => window.sessions.openTile({id})", other)
+    expect(page.locator(f'[data-tile="{other}"]')).to_be_visible()
+    assert page.evaluate("document.activeElement.classList.contains('session-picker')")
     page.keyboard.press("Enter")
     expect(page.locator(".session-picker")).to_have_count(0)
     _, rows = call(port, "/api/sessions")
-    assert [r["model"] for r in rows] == ["claude-haiku-5-5"] * 2
+    assert [r["model"] for r in rows] == ["claude-haiku-5-5"] * 3
     assert page.errors == []
