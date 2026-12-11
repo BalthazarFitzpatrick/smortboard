@@ -6,6 +6,7 @@
   <title>smortboard sessions</title>
   <link rel="stylesheet" href="/ui/base.css">
   <link rel="stylesheet" href="/ui/xterm.css">
+  <link rel="stylesheet" href="/ui/dialogs.css">
   <link rel="stylesheet" href="/ui/sessions.css">
 </head>
 <body class="sessions-page">
@@ -16,24 +17,15 @@
     <button class="toggle" id="session-new" type="button">new session</button>
   </div>
 
-  <form class="session-form" id="session-form" hidden>
-    <label>repo <select name="repo" required></select></label>
-    <label>lab <select name="lab" required></select></label>
-    <label>model <select name="model" required></select></label>
-    <label>profile <select name="profile" required></select></label>
-    <button class="toggle" type="submit">start</button>
-    <button class="toggle" type="button" data-cancel>cancel</button>
-    <span class="session-form-error" aria-live="polite"></span>
-  </form>
-
   <!-- tiles that halve; layout keys sit behind ctrl+; (tile.js) -->
   <div class="session-area" id="session-area"></div>
-  <p class="session-hint" id="session-hint">ctrl+; then n new, x close tile, z zoom, = even, arrows focus</p>
+  <p class="session-hint" id="session-hint">click a tile to type in it. ctrl+; then arrows or 1-9 switch tiles, n new session, x close tile, z zoom, = even</p>
 
   <script src="/ui/xterm.js"></script>
   <script src="/ui/xterm-fit.js"></script>
   <script src="/ui/term.js"></script>
   <script src="/ui/tile.js"></script>
+  <script src="/ui/menu.js"></script>
   <script src="/ui/sessions.js"></script>
 </body>
 </html>
