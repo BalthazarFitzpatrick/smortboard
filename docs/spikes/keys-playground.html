@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>smortboard key playground</title>
+<style>
+:root{--bg:#17171b;--panel:#1e1e23;--line:#4a4a52;--soft:#2c2c33;--cream:#e8ddc3;--text:#cfc9bd;--muted:#8b8b90;
+  --working:#e06f2d;--waiting:#edd780;--done:#c7ed5f;--failed:#ad796f;--idle:#8b8b90}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 'SF Mono',Menlo,Consolas,monospace}
+body{display:grid;grid-template-rows:auto 1fr auto;height:100vh}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px 10px;cursor:pointer}
+button.on{border-color:var(--cream);color:var(--cream)}
+.k{display:inline-block;min-width:16px;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--panel);color:var(--cream);font-size:12px;text-align:center}
+header{display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-bottom:1px solid var(--soft)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--muted)}
+#hint{color:var(--cream);min-height:20px}
+main{position:relative;overflow:hidden}
+#sliver{position:absolute;left:0;top:12px;bottom:12px;width:30px;background:var(--panel);border:1px solid var(--line);border-left:0;border-radius:0 6px 6px 0;display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:10px}
+.pip{width:18px;height:18px;border-radius:4px;border:1.5px solid;font-size:10px;line-height:15px;text-align:center}
+#panel{position:absolute;left:8px;top:12px;bottom:12px;width:340px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.4);padding:10px;display:flex;flex-direction:column;gap:4px;z-index:5}
+.prow{display:flex;gap:8px;align-items:center;padding:4px 8px;border-radius:4px}
+.prow.sel{outline:2px solid var(--cream)}
+.group{color:var(--muted);font-size:11px;margin-top:6px}
+#stage{position:absolute;left:42px;right:12px;top:12px;bottom:12px;display:grid;gap:10px}
+.tile{position:relative;border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;overflow:hidden;min-height:0}
+.tile.typing{border:2px solid var(--cream);padding:7px 9px}
+.tile.steer{border:2px solid var(--waiting);padding:7px 9px}
+.tile .head{display:flex;gap:8px;color:var(--muted)}
+.tile .body{flex:1;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.ask{background:var(--waiting);color:var(--bg);padding:0 6px;border-radius:3px;align-self:flex-start}
+.caret{display:inline-block;width:7px;height:14px;background:var(--cream);vertical-align:-2px;animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+#board{position:absolute;left:42px;right:12px;top:12px;bottom:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.col{border:1px solid var(--soft);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.card{border:1px solid var(--line);border-radius:5px;padding:6px 8px}
+.card.sel{border:2px solid var(--cream);padding:5px 7px}
+footer{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:16px;padding:10px 16px;border-top:1px solid var(--soft);height:170px}
+footer>div{overflow:hidden}
+footer h3{margin:0 0 4px;font-size:12px;font-weight:normal;color:var(--muted)}
+footer ol{margin:0;padding-left:0;list-style:none;overflow:hidden}
+.ok{color:var(--done)}.bad{color:var(--failed)}
+#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:var(--cream);color:var(--bg);padding:3px 12px;border-radius:4px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <span style="color:var(--cream)">key playground</span>
+    <span class="muted">scheme:</span>
+    <button data-scheme="today">today</button>
+    <button data-scheme="a">a · one thumb</button>
+    <button data-scheme="b">b · board of terminals</button>
+    <button data-scheme="c">c · one list</button>
+    <span class="muted" style="margin-left:16px">page:</span>
+    <button data-page="sessions">sessions</button>
+    <button data-page="board">board</button>
+    <span class="muted" style="margin-left:16px">thumb key:</span>
+    <button id="thumb"></button>
+  </div>
+  <div id="hint"></div>
+</header>
+<main>
+  <div id="sliver"></div>
+  <div id="panel" hidden></div>
+  <div id="stage"></div>
+  <div id="board" hidden></div>
+</main>
+<footer>
+  <div><h3>keys the page received (newest first)</h3><ol id="keylog"></ol></div>
+  <div><h3>answers: keys and seconds from the question appearing</h3><ol id="answers"></ol></div>
+  <div><h3>spike: does the browser let the page have these keys?</h3><ol id="spike"></ol></div>
+</footer>
+<div id="toast"></div>
+<script>
+// fake sessions and a fake board, to feel four key schemes; nothing talks to a server
+const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
+const COLOR = {working: 'var(--working)', waiting: 'var(--waiting)', done: 'var(--done)', failed: 'var(--failed)', idle: 'var(--idle)'};
+const STATE_WORD = {working: 'working', waiting: 'needs you', done: 'done', failed: 'failed', idle: 'idle'};
+const QUESTIONS = ['allow `uv run pytest`? [y/n]', 'write src/board/api.py? [y/n]', 'run the migration now? [y/n]', 'push the branch? [y/n]', 'delete 3 stale fixtures? [y/n]'];
+const CHATTER = ['· read 4 files', '· edited engine/session.py', '· ran 38 tests, 38 passed', '· thinking', '· searched for makeDrawer', '· wrote a test'];
+const NEW_NAMES = ['csv-export', 'slack-digest', 'fix-flaky', 'tile-zoom', 'cost-panel', 'egress-list'];
+
+const S = {
+  scheme: 'a', page: 'sessions', thumb: isMac ? 'Meta' : 'Alt',
+  sessions: [
+    mk('auth-redirect', 'opus 5.5', 'working', ['❯ fix the login redirect loop', '· read 6 files', '· edited auth/redirect.py']),
+    mk('rail-keys', 'gpt-6.2-sol', 'waiting', ['❯ wire the left sliver keys', '· edited ui/sessions.js']),
+    mk('etl-retry', 'opus 5.5', 'done', ['❯ add retry to the snowflake load', '· 12 tests passed', '✓ done, pr #214']),
+    mk('docs-sweep', 'sonnet 5.5', 'working', ['❯ lowercase the help pages', '· edited 9 files']),
+  ],
+  focus: 0, typing: true, armed: false, zoom: false, panel: null, steering: false,
+  card: {col: 1, row: 0}, keys: 0, newCount: 0,
+};
+S.sessions[1].ask = QUESTIONS[0];
+const BOARD = [
+  ['ideas', ['vm template build', 'preflight sbx check']],
+  ['doing', ['auth-redirect', 'rail-keys', 'docs-sweep']],
+  ['review', ['etl-retry']],
+  ['done', ['session surface u5', 'sliver design']],
+];
+const keylog = [], answers = [];
+const spike = {meta: 'not tried', alt: 'not tried', tap: 'not tried'};
+let thumbDown = false, thumbUsed = false, thumbAt = 0, lastTapAt = 0, lastArrowTaken = {meta: 0, alt: 0};
+
+function mk(name, model, state, lines) {
+  return {name, model, state, lines, input: '', ask: null, askAt: performance.now(), askKeys: 0};
+}
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const T = () => (S.thumb === 'Meta' ? 'cmd' : 'alt');
+const k = (t) => `<span class="k">${esc(t)}</span>`;
+const thumbHeld = (e) => (S.thumb === 'Meta' ? e.metaKey : e.altKey);
+const otherMods = (e) => e.ctrlKey || (S.thumb === 'Meta' ? e.metaKey : e.altKey) || (S.thumb === 'Alt' && e.metaKey);
+const DIRS = {ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd'};
+
+// hints: what each scheme does on each page
+function hint() {
+  const t = k(T());
+  if (S.page === 'board') {
+    const back = {today: 'back to sessions: click the page button (mouse, as today)', a: `tap ${t}, then ${k('enter')} on a session or ${k('0')}`, b: `${k('0')} back to sessions, ${k('n')} straight to what needs you`, c: `tap ${t}, then a digit or ${k('enter')}`};
+    return `board: ${k('←')}${k('→')}${k('↑')}${k('↓')} move cards in every scheme, ${k('enter')} opens. ${back[S.scheme]}`;
+  }
+  return {
+    today: `${k('ctrl')}${k(';')} then one key: arrows move, ${k('1')}-${k('9')} jump, ${k('n')} new, ${k('x')} end, ${k('z')} zoom. after that one key you type again.`,
+    a: `hold ${t} + arrows to move, let go and type. tap ${t}: the sliver, what needs you on top. there: ${k('enter')} go, ${k('1')}-${k('9')} go, ${k('k')} end, ${k('r')} resume, ${k('n')} new, ${k('0')} board, ${k('esc')} close.`,
+    b: `the page rests (yellow ring): arrows move, ${k('enter')} types, tap ${t} steps out. ${k('n')} what needs you, ${k('shift')}${k('n')} new, ${k('k')} end, ${k('space')} zoom, ${k('1')}-${k('9')} jump, ${k('0')} board.`,
+    c: `tap ${t}: one list. ${k('1')}-${k('9')} land, letters filter, ${k('enter')} lands, ${k('shift')}${k('k')} end, ${k('shift')}${k('n')} new. (letters filter, so the actions moved to shift.)`,
+  }[S.scheme];
+}
+
+// layout: tiles in a grid, arrows move spatially
+function cols() { const n = S.sessions.length; return n <= 1 ? 1 : n <= 4 ? 2 : 3; }
+function move(d) {
+  const n = S.sessions.length, c = cols();
+  if (!n) return;
+  let r = Math.floor(S.focus / c), x = S.focus % c;
+  if (d === 'l') x--; if (d === 'r') x++; if (d === 'u') r--; if (d === 'd') r++;
+  x = Math.max(0, Math.min(c - 1, x)); r = Math.max(0, r);
+  S.focus = Math.min(n - 1, r * c + x);
+}
+function moveCard(d) {
+  let {col, row} = S.card;
+  if (d === 'l') col--; if (d === 'r') col++; if (d === 'u') row--; if (d === 'd') row++;
+  col = Math.max(0, Math.min(BOARD.length - 1, col));
+  row = Math.max(0, Math.min(BOARD[col][1].length - 1, row));
+  S.card = {col, row};
+}
+function newSession() {
+  const name = NEW_NAMES[S.newCount++ % NEW_NAMES.length];
+  S.sessions.push(mk(name, 'opus 5.5', 'working', ['❯ (new session, your last pick: opus 5.5)']));
+  S.focus = S.sessions.length - 1;
+  toast(`new session: ${name}`);
+}
+function endSession(i) {
+  const s = S.sessions[i];
+  if (!s) return;
+  S.sessions.splice(i, 1);
+  S.focus = Math.max(0, Math.min(S.focus, S.sessions.length - 1));
+  toast(`ended ${s.name}`);
+}
+function firstWaiting() {
+  let best = -1;
+  S.sessions.forEach((s, i) => { if (s.state === 'waiting' && (best < 0 || s.askAt < S.sessions[best].askAt)) best = i; });
+  return best;
+}
+function landSession(i) { S.page = 'sessions'; S.focus = i; S.typing = true; S.panel = null; }
+
+// typing into a fake terminal; cmd and ctrl combos pass through, like xterm
+function typeInto(e) {
+  const s = S.sessions[S.focus];
+  if (!s || e.ctrlKey || e.metaKey || (S.thumb === 'Alt' && e.altKey)) return false;
+  if (e.key === 'Enter') {
+    const said = s.input.trim();
+    s.input = '';
+    if (s.ask) {
+      answers.unshift(`${S.scheme.padEnd(5)} ${s.name}: ${S.keys - s.askKeys} keys, ${((performance.now() - s.askAt) / 1000).toFixed(1)}s`);
+      s.lines.push(`${s.ask}  ❯ ${said || '(enter)'}`);
+      s.ask = null; s.state = 'working';
+    } else if (said) {
+      s.lines.push(`❯ ${said}`, '· on it'); s.state = 'working';
+    }
+  } else if (e.key === 'Backspace') s.input = s.input.slice(0, -1);
+  else if (e.key.length === 1) s.input += e.key;
+  return true;
+}
+
+// one router per scheme; the panel and the board come first
+function route(e) {
+  if (S.panel) return routePanel(e);
+  if (S.page === 'board') return routeBoard(e);
+  return {today: routeToday, a: routeA, b: routeB, c: typeInto}[S.scheme](e);
+}
+function routeToday(e) {
+  if (e.ctrlKey && e.code === 'Semicolon') { S.armed = !S.armed; return true; }
+  if (!S.armed) return typeInto(e);
+  S.armed = false;
+  if (DIRS[e.key]) move(DIRS[e.key]);
+  else if (/^[1-9]$/.test(e.key) && +e.key <= S.sessions.length) S.focus = +e.key - 1;
+  else if (e.key === 'n') newSession();
+  else if (e.key === 'x') endSession(S.focus);
+  else if (e.key === 'z') S.zoom = !S.zoom;
+  return true;
+}
+function routeA(e) {
+  if (DIRS[e.key] && thumbHeld(e)) { move(DIRS[e.key]); S.steering = true; markArrow(e); return true; }
+  return typeInto(e);
+}
+function routeB(e) {
+  if (S.typing) return typeInto(e);
+  if (otherMods(e)) return false;
+  const key = e.key;
+  if (DIRS[key]) move(DIRS[key]);
+  else if (key === 'Enter') S.typing = true;
+  else if (/^[1-9]$/.test(key) && +key <= S.sessions.length) S.focus = +key - 1;
+  else if (key === 'n') { const i = firstWaiting(); if (i >= 0) landSession(i); else toast('nothing needs you'); }
+  else if (key === 'N') { newSession(); S.typing = true; }
+  else if (key === 'k' || key === 'x') endSession(S.focus);
+  else if (key === ' ') S.zoom = !S.zoom;
+  else if (key === '0') S.page = 'board';
+  return true;
+}
+function panelRows() {
+  const order = ['waiting', 'failed', 'working', 'done', 'idle'];
+  let rows = S.sessions.map((s, i) => ({kind: 'session', i, s, label: s.name}))
+    .sort((x, y) => order.indexOf(x.s.state) - order.indexOf(y.s.state) || x.i - y.i);
+  if (S.scheme === 'c') rows.push({kind: 'page', page: 'board', label: 'board · smortboard'}, {kind: 'page', page: 'sessions', label: 'sessions page'});
+  const f = S.panel.filter;
+  return f ? rows.filter((r) => r.label.includes(f)) : rows;
+}
+function routePanel(e) {
+  if (e.metaKey || e.ctrlKey) return DIRS[e.key] ? true : false;
+  const rows = panelRows(), key = e.key, row = rows[S.panel.sel];
+  if (key === 'Escape') S.panel = null;
+  else if (key === 'ArrowDown') S.panel.sel = Math.min(rows.length - 1, S.panel.sel + 1);
+  else if (key === 'ArrowUp') S.panel.sel = Math.max(0, S.panel.sel - 1);
+  else if (key === 'Enter' && row) row.kind === 'session' ? landSession(row.i) : ((S.page = row.page), (S.panel = null));
+  else if (/^[1-9]$/.test(key) && +key <= S.sessions.length) landSession(+key - 1);
+  else if (key === '0') { S.page = S.page === 'board' ? 'sessions' : 'board'; S.panel = null; }
+  else if (S.scheme === 'a') {
+    if (key === 'k' && row?.kind === 'session') endSession(row.i);
+    else if (key === 'r' && row?.kind === 'session') { row.s.state = 'working'; toast(`resumed ${row.s.name}`); }
+    else if (key === 'n') { newSession(); landSession(S.focus); }
+  } else {
+    if (key === 'K' && row?.kind === 'session') endSession(row.i);
+    else if (key === 'N') { newSession(); landSession(S.focus); }
+    else if (key === 'Backspace') { S.panel.filter = S.panel.filter.slice(0, -1); S.panel.sel = 0; }
+    else if (key.length === 1 && key !== ' ') { S.panel.filter += key; S.panel.sel = 0; }
+  }
+  if (S.panel) S.panel.sel = Math.max(0, Math.min(S.panel.sel, panelRows().length - 1));
+  return true;
+}
+function routeBoard(e) {
+  if (DIRS[e.key] && (!otherMods(e) || (S.scheme === 'a' && thumbHeld(e)))) { moveCard(DIRS[e.key]); if (thumbHeld(e)) markArrow(e); return true; }
+  if (otherMods(e)) return false;
+  if (e.key === 'Enter') { toast('the card opens (not in the playground)'); return true; }
+  if (S.scheme === 'b' && e.key === '0') { S.page = 'sessions'; return true; }
+  if (S.scheme === 'b' && e.key === 'n') { const i = firstWaiting(); if (i >= 0) landSession(i); else toast('nothing needs you'); return true; }
+  return false;
+}
+function onTap() {
+  if (S.scheme === 'today') return;
+  if (S.scheme === 'b') { if (S.page === 'sessions') S.typing = false; return; }
+  S.panel = S.panel ? null : {sel: 0, filter: ''};
+}
+
+// spike: did the page get the key, or did the browser act on it
+function markArrow(e) {
+  const which = e.metaKey ? 'meta' : 'alt';
+  lastArrowTaken[which] = performance.now();
+  if (spike[which] === 'not tried') spike[which] = 'reached the page';
+}
+try { history.pushState({pad: 1}, ''); } catch (err) { console.warn('pushstate refused', err); }
+addEventListener('popstate', () => {
+  const now = performance.now();
+  for (const which of ['meta', 'alt']) {
+    if (now - lastArrowTaken[which] < 600) spike[which] = 'no: the browser went back anyway';
+  }
+  log('the browser went back', 'bad');
+  try { history.pushState({pad: 1}, ''); } catch (err) { console.warn('pushstate refused', err); }
+  render();
+});
+addEventListener('blur', () => {
+  if (performance.now() - lastTapAt < 600) { spike.tap = 'no: focus left the page after the tap'; log('focus left the page', 'bad'); }
+  thumbDown = false;
+  if (S.steering) S.steering = false;
+  render();
+});
+
+const MODS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'];
+const NAMES = {ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ' ': 'space', Escape: 'esc', Enter: 'enter', Backspace: 'bksp'};
+function chord(e) {
+  const m = [e.ctrlKey && 'ctrl', e.altKey && (isMac ? 'opt' : 'alt'), e.metaKey && 'cmd', e.shiftKey && e.key.length > 1 && 'shift'].filter(Boolean);
+  return [...m, NAMES[e.key] || e.key].join('+');
+}
+function log(text, cls = '') { keylog.unshift([text, cls]); keylog.length = Math.min(keylog.length, 6); }
+
+addEventListener('keydown', (e) => {
+  if (e.key === S.thumb) {
+    if (!e.repeat) { thumbDown = true; thumbUsed = false; thumbAt = performance.now(); }
+    return;
+  }
+  if (thumbDown) thumbUsed = true;
+  if (MODS.includes(e.key)) return;
+  if (!e.repeat) S.keys++;
+  const taken = route(e);
+  if (taken) { e.preventDefault(); e.stopPropagation(); }
+  log(`${chord(e)}${taken ? '' : '   (left to the browser)'}`, taken ? '' : 'muted');
+  render();
+}, true);
+addEventListener('keyup', (e) => {
+  if (e.key !== S.thumb) return;
+  const tap = thumbDown && !thumbUsed && performance.now() - thumbAt < 500;
+  thumbDown = false;
+  if (S.steering) S.steering = false;
+  if (tap) {
+    e.preventDefault();
+    S.keys++; lastTapAt = performance.now();
+    if (spike.tap === 'not tried') spike.tap = 'reached the page';
+    log(`tap ${T()}`);
+    onTap();
+  }
+  render();
+}, true);
+addEventListener('mousedown', () => { if (thumbDown) thumbUsed = true; }, true);
+
+document.querySelectorAll('[data-scheme]').forEach((b) => b.onclick = () => {
+  S.scheme = b.dataset.scheme; S.panel = null; S.armed = false; S.zoom = false;
+  S.typing = S.scheme !== 'b';
+  b.blur(); render();
+});
+document.querySelectorAll('[data-page]').forEach((b) => b.onclick = () => { S.page = b.dataset.page; S.panel = null; b.blur(); render(); });
+document.getElementById('thumb').onclick = (e) => { S.thumb = S.thumb === 'Meta' ? 'Alt' : 'Meta'; e.target.blur(); render(); };
+
+// sessions keep moving so something needs you now and then
+let tick = 0;
+setInterval(() => {
+  tick++;
+  for (const s of S.sessions) if (s.state === 'working' && Math.random() < 0.12) s.lines.push(CHATTER[(Math.random() * CHATTER.length) | 0]);
+  const waiting = S.sessions.filter((s) => s.state === 'waiting').length;
+  const busy = S.sessions.filter((s) => s.state === 'working');
+  if (tick % 14 === 0 && waiting < 2 && busy.length) {
+    const s = busy[(Math.random() * busy.length) | 0];
+    s.state = 'waiting'; s.ask = QUESTIONS[(Math.random() * QUESTIONS.length) | 0];
+    s.askAt = performance.now(); s.askKeys = S.keys;
+  }
+  if (tick % 23 === 0 && busy.length > 1) { const s = busy[0]; if (!s.ask) { s.state = 'done'; s.lines.push('✓ done'); } }
+  render();
+}, 1000);
+
+let toastTimer = 0;
+function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.display = 'none'), 1400); }
+
+function render() {
+  document.querySelectorAll('[data-scheme]').forEach((b) => b.classList.toggle('on', b.dataset.scheme === S.scheme));
+  document.querySelectorAll('[data-page]').forEach((b) => b.classList.toggle('on', b.dataset.page === S.page));
+  document.getElementById('thumb').textContent = `${T()} (click to switch)`;
+  document.getElementById('hint').innerHTML = hint();
+  document.getElementById('sliver').innerHTML = S.sessions.map((s, i) => {
+    const fill = s.state === 'waiting' ? `background:${COLOR.waiting};color:var(--bg);` : `color:${COLOR[s.state]};`;
+    return `<div class="pip" style="border-color:${COLOR[s.state]};${fill}">${i + 1}</div>`;
+  }).join('');
+
+  const panel = document.getElementById('panel');
+  panel.hidden = !S.panel;
+  if (S.panel) {
+    let html = S.scheme === 'c' ? `<div class="muted">filter: <span style="color:var(--cream)">${esc(S.panel.filter)}</span><span class="caret"></span></div>` : '';
+    let group = '';
+    panelRows().forEach((r, j) => {
+      const g = r.kind === 'page' ? 'pages' : STATE_WORD[r.s.state];
+      if (g !== group) { html += `<div class="group">${g}</div>`; group = g; }
+      const sel = j === S.panel.sel ? ' sel' : '';
+      if (r.kind === 'page') { html += `<div class="prow${sel}"><span class="muted">→</span>${esc(r.label)}</div>`; return; }
+      const fill = r.s.state === 'waiting' ? `background:${COLOR.waiting};color:var(--bg);` : `color:${COLOR[r.s.state]};`;
+      html += `<div class="prow${sel}"><span class="pip" style="border-color:${COLOR[r.s.state]};${fill}">${r.i + 1}</span><span>${esc(r.s.name)}</span><span class="muted">${esc(r.s.model)}</span></div>`;
+      if (r.s.ask) html += `<div class="muted" style="padding-left:34px;font-size:11px">${esc(r.s.ask)}</div>`;
+    });
+    html += `<div class="muted" style="margin-top:auto;font-size:11px">${S.scheme === 'a' ? 'enter go · 1-9 go · k end · r resume · n new · 0 board · esc' : '1-9 land · type to filter · enter land · shift+k end · shift+n new · esc'}</div>`;
+    panel.innerHTML = html;
+  }
+
+  const stage = document.getElementById('stage'), board = document.getElementById('board');
+  stage.hidden = S.page !== 'sessions'; board.hidden = S.page !== 'board';
+  const shown = S.zoom ? [S.focus] : S.sessions.map((_, i) => i);
+  const c = S.zoom ? 1 : cols();
+  stage.style.gridTemplateColumns = `repeat(${c},minmax(0,1fr))`;
+  stage.style.gridTemplateRows = `repeat(${Math.max(1, Math.ceil(shown.length / c))},minmax(0,1fr))`;
+  stage.innerHTML = shown.map((i) => {
+    const s = S.sessions[i];
+    if (!s) return '';
+    const here = i === S.focus;
+    const steer = here && (S.steering || S.armed || (S.scheme === 'b' && !S.typing));
+    const cls = here ? (steer ? ' steer' : ' typing') : '';
+    const lines = s.lines.slice(-9).map((l) => `<div>${esc(l)}</div>`).join('');
+    const ask = s.ask ? `<div class="ask">${esc(s.ask)}</div>` : '';
+    const input = here && !steer && !S.panel ? `<div>❯ ${esc(s.input)}<span class="caret"></span></div>` : `<div class="muted">❯ ${esc(s.input)}</div>`;
+    return `<div class="tile${cls}"><div class="head"><span style="color:${COLOR[s.state]}">${i + 1}</span><span style="color:var(--text)">${esc(s.name)}</span><span>${esc(s.model)}</span><span style="margin-left:auto;color:${COLOR[s.state]}">${STATE_WORD[s.state]}</span></div><div class="body">${lines}${ask}${input}</div></div>`;
+  }).join('') || '<div class="muted">no sessions</div>';
+  board.innerHTML = BOARD.map(([title, cards], ci) => `<div class="col"><div class="muted">${title}</div>${cards.map((t, ri) => `<div class="card${ci === S.card.col && ri === S.card.row ? ' sel' : ''}">${esc(t)}</div>`).join('')}</div>`).join('');
+
+  document.getElementById('keylog').innerHTML = keylog.map(([t, cls]) => `<li class="${cls}">${esc(t)}</li>`).join('');
+  document.getElementById('answers').innerHTML = answers.slice(0, 6).map((t) => `<li>${esc(t)}</li>`).join('') || '<li class="muted">answer a yellow question to see your count</li>';
+  const verdict = (v) => `<span class="${v.startsWith('no') ? 'bad' : v === 'not tried' ? 'muted' : 'ok'}">${esc(v)}</span>`;
+  document.getElementById('spike').innerHTML = [
+    `<li>cmd + arrows (mac, scheme a): ${verdict(spike.meta)}</li>`,
+    `<li>alt + arrows (windows, linux, scheme a): ${verdict(spike.alt)}</li>`,
+    `<li>a lone tap of ${T()}: ${verdict(spike.tap)}</li>`,
+    `<li class="muted">on a mac, switch the thumb key to alt to try the windows chord</li>`,
+  ].join('');
+}
+render();
+</script>
+</body>
+</html>
