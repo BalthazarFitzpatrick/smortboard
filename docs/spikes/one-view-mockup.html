@@ -20,13 +20,13 @@ kbd{font:inherit;color:var(--cream);border:2px solid var(--line);background:var(
 .dim{color:var(--dim)}.cream{color:var(--cream)}
 hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 
-#floors{position:relative;overflow:hidden}
+#floors{position:relative;overflow:clip}
 .floor{position:absolute;inset:0;transition:transform calc(var(--t)*1.3) var(--ease);transform-origin:0 0}
-.stage{position:absolute;inset:0;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg)}
+.stage{position:absolute;inset:0;overflow:clip;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg)}
 .top{display:flex;gap:10px;align-items:center;padding:6px 12px;border-bottom:2px solid var(--line);z-index:3;background:var(--bg)}
 .top .name{background:var(--on);color:var(--ink);padding:4px 14px}
 .top .sp{flex:1}
-.well{position:relative;overflow:hidden}
+.well{position:relative;overflow:clip}
 .stripes{position:absolute;inset:0;display:grid;place-items:center;padding:0 calc(var(--stripR) + 14px) 0 calc(var(--strip) + 14px);background:repeating-linear-gradient(45deg,var(--row) 0 10px,var(--line) 10px 20px)}
 .note{background:var(--bg);border:2px solid var(--line);padding:18px 22px;max-width:520px}
 .note dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:12px 0 0}
@@ -37,12 +37,16 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .left{left:0;border-left:0;width:calc(100% - var(--stripR) - 14px);transform:translateX(calc(-100% + var(--strip)))}
 .right{right:0;border-right:0;width:calc(100% - var(--strip) - 14px);transform:translateX(calc(100% - var(--stripR)))}
 .drawer.out{transform:none}
-.body{flex:1;overflow:hidden;visibility:hidden;transition:visibility 0s var(--t)}
+.body{flex:1;overflow:clip;visibility:hidden;transition:visibility 0s var(--t)}
 .out .body{visibility:visible;transition:none}
 .strip{flex:0 0 calc(var(--strip) - 2px);background:var(--bg);display:flex;flex-direction:column;gap:6px;padding:6px;overflow:auto;scrollbar-width:none}
 .right .strip{flex-basis:calc(var(--stripR) - 2px)}
 .right.out .strip{flex-basis:44px}
-.right.out .full,.right:not(.out) .slim{display:none}
+.left.out .strip{flex-basis:44px}
+.drawer.out .full,.drawer:not(.out) .slim{display:none}
+.left .full{flex:1}
+.nav .rowb.sel,.nav .tabs .sel{outline:2px solid var(--attention);outline-offset:2px}.nav .say{opacity:.55}
+.crumb{display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}.top .name{border:0}
 .slim{flex:1;padding:8px 0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
 .full{display:flex;flex-direction:column;gap:6px}
 .shead{flex:none;display:flex;gap:8px;align-items:center;padding:2px 6px;border-color:transparent;background:none;white-space:nowrap}
@@ -122,8 +126,6 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .wide{width:100%;margin-bottom:8px}
 
 #foot{display:flex;flex-wrap:wrap;gap:4px 18px;padding:7px 12px;border-top:2px solid var(--line);min-height:40px;align-items:center;z-index:5;background:var(--bg)}
-#foot.lead{background:var(--attention);color:var(--ink)}
-#foot.lead .dim{color:var(--ink)}
 #veil{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);z-index:9;padding:16px}
 #veil[hidden]{display:none}
 .pop{background:var(--bg);border:2px solid var(--cream);padding:16px 18px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 2px 14px rgba(0,0,0,.5)}
@@ -143,7 +145,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .over .floor.cur{outline:calc(3px/var(--s)) solid var(--cream)}
 .over .stage{pointer-events:none}
 @media(max-width:900px){.sess{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.rail{display:flex;gap:6px;border:0;border-bottom:2px solid var(--line);padding:8px}.rail .wide,.rail .dim{display:none}.rowb{width:auto;margin:0}.sess .crew{border:0;border-top:2px solid var(--line);padding:8px;max-height:44vh}.crew .cbox{display:none}.crew .ovb{min-height:0}.top .opt2{display:none}}
-@media(max-width:600px){:root{--strip:56px;--stripR:100px}.strip{padding:4px}.lane{flex-direction:row;gap:1px}.lane span{writing-mode:vertical-rl;font-size:11px}.lane b{font-size:17px}.sbox .sw,.shead .long{display:none}.sbox .sh,.sbox .dots{font-size:11px;padding-left:4px;padding-right:4px}.sbox .sn{padding:0 4px;font-size:12px}.shead{padding:2px;gap:4px;font-size:11px}.shead kbd{padding:0 4px}.right .shead{font-size:10px}.top .path{display:none}.note{padding:12px}.board{grid-template-columns:repeat(6,190px)}}
+@media(max-width:600px){:root{--strip:56px;--stripR:100px}.strip{padding:4px}.lane{flex-direction:row;gap:1px}.lane span{writing-mode:vertical-rl;font-size:11px}.lane b{font-size:17px}.sbox .sw,.shead .long{display:none}.sbox .sh,.sbox .dots{font-size:11px;padding-left:4px;padding-right:4px}.sbox .sn{padding:0 4px;font-size:12px}.shead{padding:2px;gap:4px;font-size:11px}.shead kbd{padding:0 4px}.right .shead{font-size:10px}.crumb{display:none}.note{padding:12px}.board{grid-template-columns:repeat(6,190px)}}
 @media(prefers-reduced-motion:reduce){:root{--t:0ms}}
 </style>
 </head>
@@ -160,15 +162,21 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 <li>roster option 1, "now": one short row per agent with state, current action, model, mode and memory used. the selected agent opens up.</li>
 <li>roster option 2, "who talks": a map of messages between agents, with unanswered ones dashed</li>
 <li>roster option 3, "in order": one column per agent, every step from top to bottom. a click finds it in the transcript.</li>
-<li>switch with the buttons or ctrl+x, v</li></ul>
+<li>switch with the buttons, or v when not typing</li></ul>
 <div class="cream">claude's suggestion, fabian has not decided</div>
 <ul><li>keep "now" as the default and "in order" as the second view. drop "who talks" unless sessions often have four or more agents.</li></ul>
 <div class="cream">second round: no native shells</div>
 <ul><li>fabian: every session window is ours. no claude or codex terminal inside it, only the commands we support.</li>
 <li>eight commands: hire, fire, model, effort, mode, skill, stop, team. / opens the list and completes each word. @name talks to one agent. an unknown command is never passed on.</li>
-<li>the same things by key, after ctrl+x: h hire, f fire, e adjust, + and - effort (all agents, or the open one), s skill, t together or split.</li>
-<li>ctrl+x no longer collides with claude code's own chords, because no native terminal reads the keys.</li>
+<li>the same things by key, when not typing: h hire, f fire, e adjust, + and - effort (all agents, or the open one), s skill, t together or split.</li>
 <li>model, effort and mode change from the next turn. another lab means another agent, since memory does not carry over.</li></ul>
+<div class="cream">third round: one map</div>
+<ul><li>arrows follow the screen. board left, session right, projects above and below. moving past the edge of a panel slides to the next one.</li>
+<li>in a session: up and down pick the session, left and right pick the agent, one more left is the board.</li>
+<li>enter goes in, esc comes out: typing, moving around, stripes, all projects. ctrl+x also stops typing.</li>
+<li>the bottom bar names where each arrow leads. it uses the same function as the arrows, dest(), so it cannot be wrong.</li>
+<li>this replaces the ctrl+x first idea from round two. the letters now work whenever you are not typing.</li>
+<li>the lane counts show only while the board is slid back.</li></ul>
 <div class="cream">what a card is</div>
 <ul><li>fabian: a card is a distinct unit of work that agents tackle, not a fine-grained task.</li>
 <li>so the crew plans the steps inside it. they show on the card (3 of 6) and in the open card, and never become cards of their own.</li></ul>
@@ -256,7 +264,7 @@ const STEPS={'rate-limit':[['agree on a limit','lead',2],['middleware and config
 P.forEach(p=>p.sessions.forEach(s=>s.steps=STEPS[s.name]||[]));
 const stepsOf=s=>s.steps?.length?`${s.steps.filter(x=>x[2]===2).length} of ${s.steps.length} steps`:'';
 P.forEach(p=>{p.out='';p.sel=0;p.s=0});
-let cur=0,lead=false,over=false,pop=null;
+let cur=0,typ=false,over=false,pop=null;
 const $=(q,r=document)=>r.querySelector(q),floors=$('#floors'),foot=$('#foot'),veil=$('#veil');
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const col=(p,c)=>p.cards.filter(x=>x.col===c);
@@ -267,12 +275,10 @@ const sessOf=(p,c)=>p.sessions.findIndex(s=>s.card!=null&&p.cards[s.card]===c);
 const pip=(s,i)=>`<span class="pip ${s.state==='waiting'?'fill':''}" style="--c:var(${STATE[s.state]})">${i+1}</span>`;
 
 floors.innerHTML=P.map((p,i)=>`<section class="floor" data-floor="${i}"><div class="stage">
-<div class="top"><span class="name">${p.name}</span><span class="dim path">${p.path}</span><span class="sp"></span><span class="need"></span>
+<div class="top"><button class="name" data-do="Home">${p.name}</button><span class="crumb"></span><span class="sp"></span><span class="need"></span>
 <button data-do="ArrowUp" class="opt2" ${i?'':'disabled'}>↑ ${i?P[i-1].name:'first project'}</button><button data-do="ArrowDown" class="opt2" ${i<P.length-1?'':'disabled'}>↓ ${i<P.length-1?P[i+1].name:'last project'}</button><button data-do="KeyP">all projects</button><button data-do="Notes" class="opt2">? notes</button></div>
 <div class="well"><div class="stripes"><div class="note"><span class="cream">${p.name}</span> <span class="dim sum"></span><dl>
-<dt><kbd>,</kbd></dt><dd>slide the board in and out</dd><dt><kbd>.</kbd></dt><dd>slide the session in and out</dd>
-<dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>next project</dd><dt><kbd>p</kbd></dt><dd>step back and see all projects</dd>
-<dt><kbd>ctrl+x</kbd></dt><dd>inside a session, press this first. then the same keys work.</dd><dt><kbd>/</kbd></dt><dd>inside a session: hire, fire and adjust agents, run skills</dd></dl></div></div>
+<dt><kbd>←</kbd></dt><dd>the board, also <kbd>,</kbd></dd><dt><kbd>→</kbd></dt><dd>the session, also <kbd>.</kbd></dd><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>the project above or below</dd><dt><kbd>enter</kbd></dt><dd>go in: open a card, type in a session</dd><dt><kbd>esc</kbd></dt><dd>come back out, one step at a time</dd></dl></div></div>
 <div class="drawer left"><div class="body"><div class="board"></div></div><div class="strip"></div></div>
 <div class="drawer right"><div class="strip"></div><div class="body"><div class="sess"><div class="rail"></div>
 <div class="term"><div class="tabs"></div><div class="log"></div><div class="menu" hidden></div><label class="say"><span class="cream to"></span><input id="say${i}" autocomplete="off" spellcheck="false" aria-label="message" placeholder="say something, or / for commands"></label></div><div class="crew"></div></div></div></div>
@@ -280,7 +286,7 @@ floors.innerHTML=P.map((p,i)=>`<section class="floor" data-floor="${i}"><div cla
 const F=[...floors.children];
 
 function drawBoard(i){const p=P[i],f=F[i],list=flat(p);p.sel=Math.max(0,Math.min(p.sel,list.length-1));
- $('.left .strip',f).innerHTML='<button class="shead" data-do="Comma" aria-label="slide the board"><kbd>,</kbd><span class="long">board</span></button>'+COLS.map(c=>{const n=col(p,c).length;return `<button class="lane ${n?c==='attention'?'hot':'':'none'}" data-lane="${c}" style="--c:var(${CV(c)})"><b>${n}</b><span>${c}</span></button>`}).join('');
+ $('.left .strip',f).innerHTML='<button class="slim" data-do="Comma" aria-label="slide the board back"><kbd>,</kbd><span>←</span></button><div class="full"><button class="shead" data-do="Comma" aria-label="slide the board"><kbd>,</kbd><span class="long">board</span></button>'+COLS.map(c=>{const n=col(p,c).length;return `<button class="lane ${n?c==='attention'?'hot':'':'none'}" data-lane="${c}" style="--c:var(${CV(c)})"><b>${n}</b><span>${c}</span></button>`}).join('')+'</div>';
  $('.board',f).innerHTML=COLS.map(c=>`<div class="col"><h3><span>${c}</span><span>${col(p,c).length}</span></h3>${col(p,c).map(x=>{const k=list.indexOf(x),si=sessOf(p,x),s=p.sessions[si];
   return `<div class="card ${k===p.sel?'sel':''}" data-card="${k}" style="${c==='to do'?'':`--c:var(${CV(c)})`}"><div class="t">${esc(x.t)}</div><div class="f"><span>${s?s.agents.length+(s.agents.length>1?' agents':' agent'):c==='to do'?'not started':'closed'}</span>${s?`<span>${stepsOf(s).replace(' steps','')||'new'}</span>`:''}</div></div>`}).join('')}</div>`).join('');
  const n=needs(p);$('.need',f).innerHTML=n?`<span style="color:var(--attention)">${n} need${n>1?'':'s'} you</span>`:'';
@@ -339,31 +345,42 @@ function place(){const n=P.length,H=floors.clientHeight,W=floors.clientWidth,s=M
   $('.left',f).classList.toggle('out',P[i].out==='board');$('.right',f).classList.toggle('out',P[i].out==='sess')});
 }
 const K=(k,t)=>`<span><kbd>${k}</kbd> ${t}</span>`;
-function drawFoot(){foot.classList.toggle('lead',lead);const o=pr().out;
+function crumb(){P.forEach((p,i)=>{const s=ses(p),a=s.agents[s.view-1];$('.crumb',F[i]).innerHTML=p.out==='board'?'<span class="dim">›</span> board':p.out==='sess'?`<span class="dim">›</span> ${esc(s.name)} <span class="dim">›</span> ${a?a.n:'everyone'}`:`<span class="dim">${p.path}</span>`;F[i].classList.toggle('nav',i===cur&&p.out==='sess'&&!typ);$('.say input',F[i]).placeholder=typ?'say something, or / for commands':'press enter to type here'})}
+// the four arrows as a map: board on the left, session on the right, projects above and below. edge = leaves this panel
+function dest(c){const p=pr(),s=ses(),d=c==='ArrowUp'?-1:c==='ArrowDown'?1:0,x=c==='ArrowLeft'?-1:c==='ArrowRight'?1:0,far=d&&P[cur+d]?{t:'project '+P[cur+d].name,edge:1,go(){cross(d)}}:null;
+ if(!p.out)return d?far:x<0?{t:'board',go(){p.out='board'}}:{t:'session '+s.name,go(){p.out='sess';typ=false}};
+ if(p.out==='board'){const was=p.sel;moveSel(c);const now=p.sel;p.sel=was;if(now!==was)return{t:'cards',in:1,go(){p.sel=now}};return d?far:x>0?{t:'session '+s.name,edge:1,go(){p.out='sess';typ=false}}:null}
+ if(d){const n=p.sessions[p.s+d];return n?{t:n.name,go(){p.s+=d}}:far}
+ const v=s.view+x;if(v<0)return{t:'board',edge:1,go(){p.out='board';const k=flat(p).indexOf(p.cards[s.card]);if(k>=0)p.sel=k}};
+ return v<=s.agents.length?{t:v?s.agents[v-1].n:'everyone',go(){s.view=v}}:null}
+function cross(d){const o=pr().out;if(!P[cur+d])return;cur+=d;const p=pr();p.out=o;typ=false;if(o==='sess')p.s=d>0?0:p.sessions.length-1}
+const A4=[['↑','ArrowUp'],['↓','ArrowDown'],['←','ArrowLeft'],['→','ArrowRight']];
+function arrows(){const l=A4.map(([k,c])=>[k,dest(c)]).filter(x=>x[1]),i=l.filter(x=>x[1].in).map(x=>x[0]).join(' ');return(i?K(i,'cards'):'')+l.filter(x=>!x[1].in).map(([k,d])=>K(k,esc(d.t))).join('')}
+function drawFoot(){const o=pr().out;crumb();
  foot.innerHTML=over?K('↑ ↓','pick a project')+K('enter','go in'):
- lead?'<span>ctrl+x, then</span>'+K(',','board')+K('.','close')+K('1-9','session')+K('← →','agent')+K('↑ ↓','project')+K('p','all projects')+K('h','hire')+K('f','fire')+K('e','adjust')+K('+ -','effort')+K('s','skill')+K('t','split')+K('v','overview')+K('n','new'):
- o==='sess'?K('/','commands')+K('@','one agent')+K('ctrl+x','move around and shortcuts'):
- o==='board'?K('← → ↑ ↓','cards')+K('enter','open card')+K('.','go to its session')+K(',','close board')+K('shift+↑ ↓','project')+K('p','all projects'):
- K(',','board')+K('.','session')+K('1-9','a session')+K('↑ ↓','project')+K('p','all projects')+'<span class="dim">mockup, sample data</span>';
+ o==='sess'&&typ?K('enter','send')+K('/','commands')+K('@','one agent')+K('esc','stop typing, move around'):
+ o==='sess'?arrows()+K('enter','type')+K('esc','close')+'<span class="dim">│</span>'+K('h','hire')+K('f','fire')+K('e','adjust')+K('+ -','effort')+K('s','skill')+K('t','split'):
+ o==='board'?arrows()+K('enter','open card')+K('.','its session')+K('esc','close'):
+ arrows()+K('1-9','a session')+K('esc','all projects')+'<span class="dim">mockup, sample data</span>';
 }
 function draw(){P.forEach((_,i)=>{drawBoard(i);drawSess(i)});place();drawFoot();focus()}
-function focus(){if(pr().out==='sess'&&!pop&&!over)$('#say'+cur).focus({preventScroll:true});else if(document.activeElement?.tagName==='INPUT'||document.activeElement?.tagName==='BUTTON')document.activeElement.blur()}
+function focus(){if(pr().out==='sess'&&typ&&!pop&&!over)$('#say'+cur).focus({preventScroll:true});else if(document.activeElement?.tagName==='INPUT'||document.activeElement?.tagName==='BUTTON')document.activeElement.blur()}
 
 function go(d){cur=Math.max(0,Math.min(P.length-1,cur+d))}
 function openCard(c){const p=pr();let i=sessOf(p,c);
  if(i<0){if(c.col!=='to do')return card(c);
   p.sessions.push(S(c.t.split(' ').slice(0,2).join('-'),p.cards.indexOf(c),'working',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started for this card'],['say','lead','i have read the card. hire someone to build it, or tell me to do it alone.','everyone']]));c.col='doing';p.sel=flat(p).indexOf(c);i=p.sessions.length-1}
- p.s=i;p.out='sess'}
+ p.s=i;p.out='sess';typ=true}
 // the same keys everywhere; inside a session they come after ctrl+x
 function run(code){const p=pr(),s=ses();
  if(code==='Comma')p.out=p.out==='board'?'':'board';
- else if(code==='Period'){if(p.out==='board'&&flat(p).length)openCard(flat(p)[p.sel]);else p.out=p.out==='sess'?'':'sess'}
- else if(code==='ArrowUp')go(-1);else if(code==='ArrowDown')go(1);
- else if(code==='ArrowLeft'||code==='ArrowRight'){const n=s.agents.length+1;s.view=(s.view+(code==='ArrowLeft'?n-1:1))%n}
+ else if(code==='Period'){if(p.out==='board'&&flat(p).length)openCard(flat(p)[p.sel]);else{p.out=p.out==='sess'?'':'sess';typ=true}}
+ else if(code==='Home')p.out='';
+ else if(code==='ArrowUp')cross(-1);else if(code==='ArrowDown')cross(1);
  else if(code==='KeyP')over=!over;
  else if(code==='Notes')pop={kind:'notes'};
- else if(/^Digit[1-9]$/.test(code)){const n=+code[5]-1;if(p.sessions[n]){p.s=n;p.out='sess'}}
- else if(code==='KeyN'){p.sessions.push(S('session-'+(p.sessions.length+1),null,'idle',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started'],['say','lead','ready. what are we doing?','everyone']]));p.s=p.sessions.length-1;p.out='sess'}
+ else if(/^Digit[1-9]$/.test(code)){const n=+code[5]-1;if(p.sessions[n]){p.s=n;p.out='sess';typ=true}}
+ else if(code==='KeyN'){p.sessions.push(S('session-'+(p.sessions.length+1),null,'idle',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started'],['say','lead','ready. what are we doing?','everyone']]));p.s=p.sessions.length-1;p.out='sess';typ=true}
  else if(code==='KeyH'&&p.out==='sess')pop={kind:'add',row:0,v:{lab:'codex',model:'gpt-6.2-sol',effort:'medium',mode:'edit',role:'builder'}};
  else if(p.out==='sess'&&'KeyF KeyE KeyS'.includes(code)){const a=target(s);
   if(code==='KeyS')prefill('/skill ');else if(!a)prefill(code==='KeyF'?'/fire ':'/effort ');else if(code==='KeyF')off(s.agents.indexOf(a));else pop={kind:'dial',row:1,a,v:{lab:a.lab,model:a.model,effort:a.effort,mode:a.mode}}}
@@ -378,7 +395,7 @@ const CMDS={hire:['bring an agent in',['lab','model','effort']],fire:['send an a
 const slug=x=>x.replace(/ /g,'-'),box=()=>$('#say'+cur);let msel=0;
 const target=s=>s.agents.length===1?s.agents[0]:s.agents[s.view-1];
 function note(s,key,t){const l=s.log[s.log.length-1];if(l[0]==='sys'&&l[3]===key)l[2]=t;else s.log.push(['sys','',t,key])}
-function prefill(t){box().value=t;msel=0}
+function prefill(t){typ=true;box().value=t;msel=0}
 function menu(){const s=ses(),t=box().value,only=target(s);
  if(/^@\S*$/.test(t))return{cap:'talk to one agent',items:s.agents.filter(a=>a.n.startsWith(t.slice(1))).map(a=>[a.n,a.lab+' '+a.model]),at:true};
  if(t[0]!=='/')return null;
@@ -388,7 +405,7 @@ function menu(){const s=ses(),t=box().value,only=target(s);
  const args=c[1].filter(a=>a!=='agent'||!only),i=w.length-2,kind=args[i];if(!kind)return{cap:w[0],items:[],none:'that is one word too many'};
  const ag=only||s.agents.find(a=>a.n===w[1]),L={lab:()=>Object.keys(LABS).map(x=>[x,LABS[x].join(', ')]),model:()=>(LABS[w[0]==='hire'?w[1]:ag?.lab]||[]).map(x=>[x,ag?.model===x&&w[0]!=='hire'?'now':'']),effort:()=>EFFORT.map(x=>[x,ag?.effort===x&&w[0]!=='hire'?'now':'']),mode:()=>MODE.map(x=>[x,ag?.mode===x?'now':'']),agent:()=>s.agents.map(a=>[a.n,`${a.lab} ${a.model}, ${a.effort}, ${a.mode}`]),skill:()=>Object.entries(SKILLS),how:()=>[['together','everyone thinks about the same thing'],['split','one part each']]};
  return{cap:`${w[0]}${only&&c[1].includes('agent')?' '+only.n:''}: pick ${kind==='how'?'one':kind==='agent'?'an agent':'the '+kind}`,items:L[kind]().filter(([x])=>slug(x).includes(last)),none:'nothing matches',done:w.slice(0,-1),end:i===args.length-1,ag}}
-function drawMenu(){const el=$('.menu',F[cur]),m=pr().out==='sess'&&!pop?menu():null;el.hidden=!m;if(!m)return;msel=Math.max(0,Math.min(msel,m.items.length-1));
+function drawMenu(){const el=$('.menu',F[cur]),m=pr().out==='sess'&&typ&&!pop?menu():null;el.hidden=!m;if(!m)return;msel=Math.max(0,Math.min(msel,m.items.length-1));
  el.innerHTML=`<div class="cap dim">${esc(m.cap)}</div>`+(m.items.map(([k,d],i)=>`<button data-take="${i}" class="${i===msel?'sel':''}"><span>${esc(k)}</span><span class="dim">${esc(d)}</span></button>`).join('')||`<div class="cap">${esc(m.none||'nobody by that name')}</div>`);$('.sel',el)?.scrollIntoView({block:'nearest'})}
 function take(k){const m=menu(),it=m?.items[k];if(!it)return;const b=box();msel=0;
  if(m.at){b.value='@'+it[0]+' ';return}
@@ -430,7 +447,7 @@ function moveSel(code){const p=pr(),list=flat(p),c=list[p.sel];if(!c)return;cons
  if(code==='ArrowUp')r--;if(code==='ArrowDown')r++;if(code==='ArrowLeft')ci--;if(code==='ArrowRight')ci++;
  ci=Math.max(0,Math.min(cs.length-1,ci));const l=col(p,cs[ci]);p.sel=list.indexOf(l[Math.max(0,Math.min(l.length-1,r))])}
 
-addEventListener('keydown',e=>{const typing=pr().out==='sess'&&!lead&&!pop&&!over,c=typing?e.code:({'?':'Notes','+':'Up','=':'Up','-':'Dn'}[e.key]||e.code);if(/^(Shift|Control|Alt|Meta)/.test(e.key))return;
+addEventListener('keydown',e=>{const typing=pr().out==='sess'&&typ&&!pop&&!over,c=typing?e.code:({'?':'Notes','+':'Up','=':'Up','-':'Dn'}[e.key]||e.code);if(/^(Shift|Control|Alt|Meta)/.test(e.key))return;
  const eat=()=>{e.preventDefault();all();if(pr().out==='board')$('.card.sel',F[cur])?.scrollIntoView({block:'nearest',inline:'nearest'})};
  if(pop){if(c==='Escape'){pop=null;return eat()}
   if(pop.kind==='notes')return;
@@ -439,24 +456,26 @@ addEventListener('keydown',e=>{const typing=pr().out==='sess'&&!lead&&!pop&&!ove
   if(c==='ArrowUp'||c==='ArrowDown'){pop.row=(pop.row+(c==='ArrowUp'?o.length-1:1))%o.length;return eat()}
   if(c==='ArrowLeft'||c==='ArrowRight'){const[k,l]=o[pop.row];pick(pop.row,l[(l.indexOf(pop.v[k])+(c==='ArrowLeft'?l.length-1:1))%l.length]);return eat()}return}
  if(over){if(c==='ArrowUp')go(-1);else if(c==='ArrowDown')go(1);else if(c==='Enter'||c==='KeyP'||c==='Escape')over=false;else return;return eat()}
- if(e.ctrlKey&&c==='KeyX'){lead=!lead;return eat()}
+ if(e.ctrlKey&&c==='KeyX'){if(pr().out==='sess')typ=!typ;return eat()}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
- if(lead){const stay=c.startsWith('Arrow')||c==='Up'||c==='Dn';run(c);if(!stay)lead=false;return eat()}
  const o=pr().out;
- if(o==='sess'){const m=menu(),i=box();
+ if(typing){const m=menu(),i=box();
   if(m){if(c==='Escape'){i.value='';return eat()}if(c==='ArrowUp'||c==='ArrowDown'){const n=m.items.length||1;msel=(msel+(c==='ArrowUp'?n-1:1))%n;e.preventDefault();return drawMenu()}if(c==='Enter'||c==='Tab'){take(msel);return eat()}}
+  if(c==='Escape'){typ=false;return eat()}
   if(c==='Tab')return e.preventDefault();
   if(c==='Enter'){const t=i.value.trim();if(t){i.value='';send(t)}eat()}return}
- if(o==='board'&&c.startsWith('Arrow')&&!e.shiftKey){moveSel(c);return eat()}
  if(o==='board'&&c==='Enter'){const x=flat(pr())[pr().sel];if(x)card(x);return eat()}
- if(c==='Escape'){pr().out='';return eat()}
- if(o!=='sess'&&/^Arrow(Left|Right)$/.test(c))return;
+ if(o==='sess'&&c==='Enter'){typ=true;return eat()}
+ if(o==='sess'&&(e.key==='/'||e.key==='@')){prefill(e.key);return eat()}
+ if(c==='Escape'){if(o)pr().out='';else over=true;return eat()}
+ // a held key stops at the edge, so nobody slides into the next panel by accident
+ if(c.startsWith('Arrow')&&!e.shiftKey){const d=dest(c);if(d&&!(e.repeat&&d.edge))d.go();return eat()}
  if(run(c))eat()});
 addEventListener('input',()=>{msel=0;drawMenu()});
 addEventListener('click',e=>{const t=q=>e.target.closest(q);let b;
  if(pop){if(b=t('[data-opt]')){const[r,x]=b.dataset.opt.split('|');pick(+r,x)}else if(b=t('[data-pop]'))popDo(b.dataset.pop);else if(e.target===veil)pop=null;else return;return all()}
  if(over){if(b=t('[data-floor]')){cur=+b.dataset.floor}over=false;return all()}
- lead=false;
+ if(t('.say'))typ=true;
  if(b=t('[data-do]')){run(b.dataset.do==='Period'&&pr().out==='board'?(pr().out='','Period'):b.dataset.do)}
  else if(t('[data-cardof]'))card(pr().cards[ses().card]);
  else if(b=t('[data-take]'))take(+b.dataset.take);
@@ -464,10 +483,10 @@ addEventListener('click',e=>{const t=q=>e.target.closest(q);let b;
  else if(b=t('[data-ov]'))ov=+b.dataset.ov;
  else if(b=t('[data-line]')){const l=b.dataset.line;ses().view=0;all();const q=$(`.log [data-l="${l}"]`,F[cur]);if(q){q.scrollIntoView({block:'center'});q.classList.add('flash')}return}
  else if(b=t('[data-view]'))ses().view=+b.dataset.view;
- else if(b=t('[data-sess]')){pr().s=+b.dataset.sess;pr().out='sess'}
+ else if(b=t('[data-sess]')){pr().s=+b.dataset.sess;pr().out='sess';typ=true}
  else if(b=t('[data-lane]')){const p=pr(),x=col(p,b.dataset.lane)[0];p.out='board';if(x)p.sel=flat(p).indexOf(x);all();$('.card.sel',F[cur])?.scrollIntoView({block:'nearest',inline:'nearest'});return}
  else if(b=t('[data-card]')){const k=+b.dataset.card;if(pr().sel===k)card(flat(pr())[k]);pr().sel=k}
- else{if(!getSelection().toString())focus();return drawFoot()}
+ else if(getSelection().toString()&&!t('.say'))return;
  all()});
 let wheel=0;addEventListener('wheel',e=>{if(pop||over||pr().out||Math.abs(e.deltaY)<20||Date.now()-wheel<700)return;wheel=Date.now();go(e.deltaY>0?1:-1);all()},{passive:true});
 const ro=new ResizeObserver(place);ro.observe(floors);
