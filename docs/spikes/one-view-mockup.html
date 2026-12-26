@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:dark;--bg:#17171b;--row:#1e1e23;--cream:#e8ddc3;--line:#4a4a52;--text:#cfc9bd;--dim:#9a9aa0;--on:#fbf3dd;--ink:#17171b;
 --todo:#8b8b90;--doing:#77b7c7;--attention:#edd780;--checking:#52bed9;--accepted:#c7ed5f;--rejected:#ad796f;
---strip:92px;--ease:cubic-bezier(.22,.61,.36,1);--t:320ms}
+--strip:92px;--stripR:196px;--ease:cubic-bezier(.22,.61,.36,1);--t:320ms}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "SF Mono",Menlo,Consolas,monospace;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
@@ -27,22 +27,38 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .top .name{background:var(--on);color:var(--ink);padding:4px 14px}
 .top .sp{flex:1}
 .well{position:relative;overflow:hidden}
-.stripes{position:absolute;inset:0;display:grid;place-items:center;padding:0 calc(var(--strip) + 14px);background:repeating-linear-gradient(45deg,var(--row) 0 10px,var(--line) 10px 20px)}
+.stripes{position:absolute;inset:0;display:grid;place-items:center;padding:0 calc(var(--stripR) + 14px) 0 calc(var(--strip) + 14px);background:repeating-linear-gradient(45deg,var(--row) 0 10px,var(--line) 10px 20px)}
 .note{background:var(--bg);border:2px solid var(--line);padding:18px 22px;max-width:520px}
 .note dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:12px 0 0}
 .note dt{text-align:right}.note dd{margin:0}
 
-.drawer{position:absolute;top:10px;bottom:10px;width:calc(100% - var(--strip) - 14px);display:flex;background:var(--bg);border:2px solid var(--line);transition:transform var(--t) var(--ease),border-color var(--t);box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:1}
+.drawer{position:absolute;top:10px;bottom:10px;display:flex;background:var(--bg);border:2px solid var(--line);transition:transform var(--t) var(--ease),border-color var(--t);box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:1}
 .drawer.out{border-color:var(--cream);z-index:2}
-.left{left:0;border-left:0;transform:translateX(calc(-100% + var(--strip)))}
-.right{right:0;border-right:0;transform:translateX(calc(100% - var(--strip)))}
+.left{left:0;border-left:0;width:calc(100% - var(--stripR) - 14px);transform:translateX(calc(-100% + var(--strip)))}
+.right{right:0;border-right:0;width:calc(100% - var(--strip) - 14px);transform:translateX(calc(100% - var(--stripR)))}
 .drawer.out{transform:none}
 .body{flex:1;overflow:hidden;visibility:hidden;transition:visibility 0s var(--t)}
 .out .body{visibility:visible;transition:none}
-.strip{flex:0 0 calc(var(--strip) - 2px);border:0;background:var(--row);display:flex;flex-direction:column;align-items:center;gap:11px;padding:12px 4px;text-align:center;overflow:hidden}
+.strip{flex:0 0 calc(var(--strip) - 2px);background:var(--bg);display:flex;flex-direction:column;gap:6px;padding:6px;overflow:auto;scrollbar-width:none}
+.right .strip{flex-basis:calc(var(--stripR) - 2px)}
+.right.out .strip{flex-basis:44px}
+.right.out .full,.right:not(.out) .slim{display:none}
+.slim{flex:1;padding:8px 0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
+.full{display:flex;flex-direction:column;gap:6px}
+.shead{flex:none;display:flex;gap:8px;align-items:center;padding:2px 6px;border-color:transparent;background:none;white-space:nowrap}
+.lane{flex:1 1 0;min-height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;border-color:var(--c);color:var(--c);line-height:1.25;font-size:12px}
+.lane b{font-weight:400;font-size:22px}
+.lane.none{border-color:var(--line);color:var(--dim)}
+.lane.hot{background:var(--c);color:var(--ink)}
+.sbox{flex:none;display:block;padding:0;border-color:var(--c)}
+.sbox>span{display:block;padding:0 8px}
+.sbox .sh{display:flex;justify-content:space-between;gap:4px;color:var(--c);border-bottom:2px solid var(--c);padding:2px 8px;white-space:nowrap}
+.sbox.hot .sh{background:var(--c);color:var(--ink)}
+.sbox .sn{color:var(--cream);margin-top:5px;overflow-wrap:anywhere}
+.sbox .sw{font-size:12px;line-height:1.4;padding:0;margin:2px 8px 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.sbox .dots{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px 8px 7px;color:var(--dim);font-size:12px}
+.dot{flex:none;width:10px;height:10px;border:2px solid var(--c)}.dot.f{background:var(--c)}
 .left .strip{border-left:2px solid var(--line)}.right .strip{border-right:2px solid var(--line)}
-.strip b{display:block;font-weight:400;font-size:21px;line-height:1.15}
-.strip .cnt{line-height:1.3}
 .pip{display:inline-grid;place-items:center;width:27px;height:27px;border:2px solid var(--c);color:var(--c);flex:none}
 .pip.fill{background:var(--c);color:var(--ink)}
 
@@ -53,7 +69,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .card .t{color:var(--cream);line-height:1.35}
 .card .f{display:flex;justify-content:space-between;gap:6px;border-top:2px solid var(--line);margin-top:8px;padding-top:6px;color:var(--c,var(--dim))}
 
-.sess{height:100%;display:grid;grid-template-columns:176px minmax(0,1fr) 234px;overflow:hidden}
+.sess{height:100%;display:grid;grid-template-columns:176px minmax(0,1fr) 296px;overflow:hidden}
 .sess>*{overflow:auto;padding:12px}
 .rail{border-right:2px solid var(--line)}.crew{border-left:2px solid var(--line)}
 .rowb{display:flex;gap:8px;align-items:center;width:100%;margin-bottom:6px;border-color:transparent;background:none;padding:3px 6px}
@@ -73,8 +89,36 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .say input{flex:1;background:none;border:0;outline:0!important;color:var(--on);min-height:31px;font-size:inherit}
 .agent{border:2px solid var(--line);background:var(--row);padding:8px 10px;margin-bottom:10px;cursor:pointer}
 .agent.sel{border-color:var(--cream)}
-.agent .h{display:flex;justify-content:space-between}
+.agent .h{display:flex;justify-content:space-between;gap:8px}
+.sess .crew{display:flex;flex-direction:column;overflow:hidden}
+.crew .ovb{flex:1;overflow:auto;margin-right:-6px;padding-right:6px}
+.crew .cbox .ct{display:flex;justify-content:space-between;gap:8px}.crew .cbox .dim{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crew .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px}.crew .btns button{padding:2px 8px;white-space:nowrap}
+.sum4{display:flex;flex-wrap:wrap;gap:2px 12px;margin-bottom:8px;font-size:12px}
+.agent{padding:5px 9px 6px;margin-bottom:7px}
+.agent .low{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}.agent .low>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis}
+.agent .low .bar{width:44px;margin:0;flex:none}
+.agent .cream{white-space:nowrap}.crew .cbox[data-cardof]{cursor:pointer}
+.steps{display:grid;grid-template-columns:auto 1fr auto;gap:3px 12px;align-items:center;margin-top:6px}
+.agent .st{white-space:nowrap;display:flex;gap:7px;align-items:center;color:var(--c)}
+.agent .now{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agent.sel .now{white-space:normal;margin:3px 0}
+.agent .meta{font-size:12px;color:var(--dim)}
+.bar{height:6px;border:1px solid var(--line);margin-top:5px}.bar i{display:block;height:100%;background:var(--dim)}
+.ovt{display:flex;gap:6px;margin-bottom:10px}.ovt button{flex:1;padding:2px 4px;text-align:center}.ovt .sel{background:var(--on);color:var(--ink);border-color:var(--on)}
+.crew svg{display:block;width:100%;overflow:visible;font-size:12px}
+.crew svg [data-line],.crew svg [data-view]{cursor:pointer}
+.crew svg [data-line]:hover .hit{fill:var(--row)}
+.wait{border-left:4px solid var(--c);padding:2px 0 2px 9px;margin:8px 0}
+.log .flash{outline:2px solid var(--cream);outline-offset:4px}
 .agent button{min-height:26px;padding:0 8px;margin-top:6px}
+.eff{flex:none;display:inline-flex;gap:2px}.eff i{width:6px;height:11px;border:1px solid var(--dim)}.eff i.f{background:var(--cream);border-color:var(--cream)}
+.sess .term{position:relative}
+.menu{position:absolute;left:10px;right:10px;bottom:54px;max-width:620px;max-height:60%;overflow:auto;background:var(--bg);border:2px solid var(--cream);padding:6px;box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:3}
+.menu[hidden]{display:none}
+.menu button{display:flex;gap:16px;width:100%;border-color:transparent;background:none;padding:2px 8px;min-height:28px}
+.menu button span:first-child{flex:0 0 130px}
+.menu .sel{background:var(--on);color:var(--ink)}.menu .sel .dim{color:var(--ink)}
+.menu .cap{padding:2px 10px 6px;border-bottom:2px solid var(--line);margin-bottom:4px}
 .wide{width:100%;margin-bottom:8px}
 
 #foot{display:flex;flex-wrap:wrap;gap:4px 18px;padding:7px 12px;border-top:2px solid var(--line);min-height:40px;align-items:center;z-index:5;background:var(--bg)}
@@ -90,6 +134,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .opt span{padding-top:4px}
 .opt .on{background:var(--on);color:var(--ink);border-color:var(--on)}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pop ul{margin:4px 0 12px;padding-left:20px}
 .prime{border-color:var(--cream);color:var(--cream)}
 
 .tag{position:absolute;left:103%;top:0;height:100%;width:max-content;display:none;flex-direction:column;justify-content:center;font-size:calc(13px/var(--s));line-height:1.6}
@@ -97,12 +142,42 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .over .floor{cursor:pointer;outline:calc(2px/var(--s)) solid var(--line)}
 .over .floor.cur{outline:calc(3px/var(--s)) solid var(--cream)}
 .over .stage{pointer-events:none}
-@media(max-width:900px){.sess{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.rail{display:flex;gap:6px;border:0;border-bottom:2px solid var(--line);padding:8px}.rail .wide,.rail .dim{display:none}.rowb{width:auto;margin:0}.crew{display:flex;gap:8px;border:0;border-top:2px solid var(--line);padding:8px}.crew>*{flex:0 0 170px;margin:0}.top .opt2{display:none}}
-@media(max-width:600px){:root{--strip:52px}.strip .cnt span{display:none}.top .path{display:none}.note{padding:12px}.board{grid-template-columns:repeat(6,190px)}}
+@media(max-width:900px){.sess{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.rail{display:flex;gap:6px;border:0;border-bottom:2px solid var(--line);padding:8px}.rail .wide,.rail .dim{display:none}.rowb{width:auto;margin:0}.sess .crew{border:0;border-top:2px solid var(--line);padding:8px;max-height:44vh}.crew .cbox{display:none}.crew .ovb{min-height:0}.top .opt2{display:none}}
+@media(max-width:600px){:root{--strip:56px;--stripR:100px}.strip{padding:4px}.lane{flex-direction:row;gap:1px}.lane span{writing-mode:vertical-rl;font-size:11px}.lane b{font-size:17px}.sbox .sw,.shead .long{display:none}.sbox .sh,.sbox .dots{font-size:11px;padding-left:4px;padding-right:4px}.sbox .sn{padding:0 4px;font-size:12px}.shead{padding:2px;gap:4px;font-size:11px}.shead kbd{padding:0 4px}.right .shead{font-size:10px}.top .path{display:none}.note{padding:12px}.board{grid-template-columns:repeat(6,190px)}}
 @media(prefers-reduced-motion:reduce){:root{--t:0ms}}
 </style>
 </head>
 <body>
+<!-- HANDOVER: the template below is written for the next session working on this. It is also shown in the page (press ? or "notes"). -->
+<template id="notes">
+<h2>notes for the next session</h2>
+<div class="dim">26 dec 2026, written by claude after fabian's feedback</div><hr>
+<div class="cream">what fabian asked for</div>
+<ul><li>left strip: one box per board lane</li><li>right strip: a summary that makes sense at a glance when the session is slid back</li><li>a better overview of the agent roster in each session, with a few options to choose from</li><li>everything has to work on a 13 inch laptop screen</li></ul>
+<div class="cream">what is built here</div>
+<ul><li>left: six lane boxes with count and colour. attention fills in when it is not empty. a click opens the board on that lane.</li>
+<li>right: one box per session with number, state, name, latest line (or the open question) and one square per agent. filled = busy or waiting for you.</li>
+<li>roster option 1, "now": one short row per agent with state, current action, model, mode and memory used. the selected agent opens up.</li>
+<li>roster option 2, "who talks": a map of messages between agents, with unanswered ones dashed</li>
+<li>roster option 3, "in order": one column per agent, every step from top to bottom. a click finds it in the transcript.</li>
+<li>switch with the buttons or ctrl+x, v</li></ul>
+<div class="cream">claude's suggestion, fabian has not decided</div>
+<ul><li>keep "now" as the default and "in order" as the second view. drop "who talks" unless sessions often have four or more agents.</li></ul>
+<div class="cream">second round: no native shells</div>
+<ul><li>fabian: every session window is ours. no claude or codex terminal inside it, only the commands we support.</li>
+<li>eight commands: hire, fire, model, effort, mode, skill, stop, team. / opens the list and completes each word. @name talks to one agent. an unknown command is never passed on.</li>
+<li>the same things by key, after ctrl+x: h hire, f fire, e adjust, + and - effort (all agents, or the open one), s skill, t together or split.</li>
+<li>ctrl+x no longer collides with claude code's own chords, because no native terminal reads the keys.</li>
+<li>model, effort and mode change from the next turn. another lab means another agent, since memory does not carry over.</li></ul>
+<div class="cream">what a card is</div>
+<ul><li>fabian: a card is a distinct unit of work that agents tackle, not a fine-grained task.</li>
+<li>so the crew plans the steps inside it. they show on the card (3 of 6) and in the open card, and never become cards of their own.</li></ul>
+<div class="cream">rules to keep</div>
+<ul><li>check at 1280 x 665, a 13 inch laptop minus browser bars. four agents must fit in "now" without scrolling. hire and split stay pinned at the bottom.</li>
+<li>agent state comes from the transcript, see upTo() in the source: a question to someone who has not answered since = waiting for them.</li>
+<li>memory used is an invented number here. the real app needs context tokens used / limit for each agent.</li></ul>
+<div class="acts"><button data-pop="no">esc: close</button></div>
+</template>
 <div id="floors"></div>
 <div id="foot"></div>
 <div id="veil" hidden></div>
@@ -111,7 +186,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 const COLS=['to do','doing','attention','checking','accepted','rejected'];
 const CV=c=>c==='to do'?'--todo':'--'+c;
 const LABS={claude:['opus 5.6','sonnet 5.5','haiku 5.5'],codex:['gpt-6.2-sol','gpt-6.2-mini'],gemini:['pro','flash'],local:['qwen','mistral']};
-const EFFORT=['low','medium','high','max'],MODE=['plan','edit','review only'],ROLE=['builder','reviewer','tester','researcher','lead'];
+const EFFORT=['low','medium','high','max'],MODE=['plan','edit','review'],ROLE=['builder','reviewer','tester','researcher','lead'];
 const STATE={working:'--doing',waiting:'--attention',done:'--accepted',idle:'--todo'};
 const WORD={working:'working',waiting:'needs you',done:'done',idle:'idle'};
 const A=(n,lab,model,effort,mode)=>({n,lab,model,effort,mode});
@@ -131,7 +206,7 @@ const P=[
   C('currency conversion quotes expire','accepted','merged in pr #401.'),
   C('refund receipts carry the original reference','rejected','changed the receipt format for every customer. needs a smaller scope.')],
   sessions:[
-  S('rate-limit',3,'working',[A('lead','claude','opus 5.6','high','plan'),A('builder','codex','gpt-6.2-sol','medium','edit'),A('reviewer','gemini','pro','high','review only')],[
+  S('rate-limit',3,'working',[A('lead','claude','opus 5.6','high','plan'),A('builder','codex','gpt-6.2-sol','medium','edit'),A('reviewer','gemini','pro','high','review')],[
    ['you','','limit tokenisation per merchant. sort it out between you.'],
    ['say','lead','plan: a token bucket per merchant id in redis. builder writes it, reviewer tries to break it.','everyone'],
    ['say','builder','taking the middleware and the config. what limit do we default to?','lead'],
@@ -152,7 +227,7 @@ const P=[
    ['tool','builder','searched for key prefix checks'],
    ['tool','builder','edited auth/keys.py'],
    ['say','builder','the check is in. writing a test for the error message.','everyone']]),
-  S('decline-reasons',6,'done',[A('builder','claude','sonnet 5.5','medium','edit'),A('reviewer','codex','gpt-6.2-sol','high','review only')],[
+  S('decline-reasons',6,'done',[A('builder','claude','sonnet 5.5','medium','edit'),A('reviewer','codex','gpt-6.2-sol','high','review')],[
    ['say','reviewer','all 41 acquirer codes map to a reason. no objections.','builder'],
    ['say','builder','opened pr #412. it is yours to accept.','everyone']])]},
  {name:'lantern-cms',path:'github.com/acme/lantern-cms',cards:[
@@ -170,6 +245,16 @@ const P=[
   sessions:[S('timeout-retry',2,'done',[A('builder','codex','gpt-6.2-sol','medium','edit')],[['tool','builder','ran 112 tests, 112 passed'],['say','builder','opened pr #56.','everyone']])]},
  {name:'loose-ideas',path:'no repo yet',cards:[],sessions:[S('pricing-page',null,'idle',[A('researcher','claude','opus 5.6','high','plan'),A('critic','gemini','pro','high','plan')],[['you','','argue about how we should price this.'],['say','researcher','per seat is what buyers expect.','critic'],['say','critic','agents do the work, so seats count the wrong thing. charge per finished task.','researcher'],['say','researcher','a finished task is hard to define on an invoice. want us to draft both?','everyone']])]}
 ];
+// a card is one unit of work; the crew breaks it into steps on its own. [step, who, 2 done 1 busy 0 open]
+const STEPS={'rate-limit':[['agree on a limit','lead',2],['middleware and config','builder',2],['tests','builder',2],['make the check atomic','builder',1],['try to break it','reviewer',0],['open the pr','lead',0]],
+ 'partial-capture':[['find out what the acquirers do','tester',2],['choose: release or hold','you',1],['build it','lead',0],['test all three acquirers','tester',0]],
+ 'sandbox-keys':[['check the key prefix','builder',2],['test the error message','builder',1],['open the pr','builder',0]],
+ 'decline-reasons':[['list all 41 codes','builder',2],['map them to one list','builder',2],['review','reviewer',2]],
+ 'focal-crops':[['16:9 crop','builder',2],['square crop','builder',1],['portrait crop','builder',0]],
+ 'edit-locking':[['compare both ways','researcher',2],['choose: lock or merge','you',1],['build it','lead',0]],
+ 'timeout-retry':[['retry with a pause','builder',2],['tests','builder',2]]};
+P.forEach(p=>p.sessions.forEach(s=>s.steps=STEPS[s.name]||[]));
+const stepsOf=s=>s.steps?.length?`${s.steps.filter(x=>x[2]===2).length} of ${s.steps.length} steps`:'';
 P.forEach(p=>{p.out='';p.sel=0;p.s=0});
 let cur=0,lead=false,over=false,pop=null;
 const $=(q,r=document)=>r.querySelector(q),floors=$('#floors'),foot=$('#foot'),veil=$('#veil');
@@ -183,37 +268,68 @@ const pip=(s,i)=>`<span class="pip ${s.state==='waiting'?'fill':''}" style="--c:
 
 floors.innerHTML=P.map((p,i)=>`<section class="floor" data-floor="${i}"><div class="stage">
 <div class="top"><span class="name">${p.name}</span><span class="dim path">${p.path}</span><span class="sp"></span><span class="need"></span>
-<button data-do="ArrowUp" class="opt2" ${i?'':'disabled'}>↑ ${i?P[i-1].name:'first project'}</button><button data-do="ArrowDown" class="opt2" ${i<P.length-1?'':'disabled'}>↓ ${i<P.length-1?P[i+1].name:'last project'}</button><button data-do="KeyP">all projects</button></div>
+<button data-do="ArrowUp" class="opt2" ${i?'':'disabled'}>↑ ${i?P[i-1].name:'first project'}</button><button data-do="ArrowDown" class="opt2" ${i<P.length-1?'':'disabled'}>↓ ${i<P.length-1?P[i+1].name:'last project'}</button><button data-do="KeyP">all projects</button><button data-do="Notes" class="opt2">? notes</button></div>
 <div class="well"><div class="stripes"><div class="note"><span class="cream">${p.name}</span> <span class="dim sum"></span><dl>
 <dt><kbd>,</kbd></dt><dd>slide the board in and out</dd><dt><kbd>.</kbd></dt><dd>slide the session in and out</dd>
 <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>next project</dd><dt><kbd>p</kbd></dt><dd>step back and see all projects</dd>
-<dt><kbd>ctrl+x</kbd></dt><dd>inside a session, press this first. then the same keys work.</dd></dl></div></div>
-<div class="drawer left"><div class="body"><div class="board"></div></div><button class="strip" data-do="Comma" aria-label="board"></button></div>
-<div class="drawer right"><button class="strip" data-do="Period" aria-label="session"></button><div class="body"><div class="sess"><div class="rail"></div>
-<div class="term"><div class="tabs"></div><div class="log"></div><label class="say"><span class="cream to"></span><input id="say${i}" autocomplete="off" spellcheck="false" aria-label="message"></label></div><div class="crew"></div></div></div></div>
+<dt><kbd>ctrl+x</kbd></dt><dd>inside a session, press this first. then the same keys work.</dd><dt><kbd>/</kbd></dt><dd>inside a session: hire, fire and adjust agents, run skills</dd></dl></div></div>
+<div class="drawer left"><div class="body"><div class="board"></div></div><div class="strip"></div></div>
+<div class="drawer right"><div class="strip"></div><div class="body"><div class="sess"><div class="rail"></div>
+<div class="term"><div class="tabs"></div><div class="log"></div><div class="menu" hidden></div><label class="say"><span class="cream to"></span><input id="say${i}" autocomplete="off" spellcheck="false" aria-label="message" placeholder="say something, or / for commands"></label></div><div class="crew"></div></div></div></div>
 </div></div><div class="tag"></div></section>`).join('');
 const F=[...floors.children];
 
 function drawBoard(i){const p=P[i],f=F[i],list=flat(p);p.sel=Math.max(0,Math.min(p.sel,list.length-1));
- $('.left .strip',f).innerHTML='<kbd>,</kbd>'+COLS.map(c=>`<span class="cnt" style="color:var(${CV(c)})"><b>${col(p,c).length}</b><span>${c}</span></span>`).join('');
+ $('.left .strip',f).innerHTML='<button class="shead" data-do="Comma" aria-label="slide the board"><kbd>,</kbd><span class="long">board</span></button>'+COLS.map(c=>{const n=col(p,c).length;return `<button class="lane ${n?c==='attention'?'hot':'':'none'}" data-lane="${c}" style="--c:var(${CV(c)})"><b>${n}</b><span>${c}</span></button>`}).join('');
  $('.board',f).innerHTML=COLS.map(c=>`<div class="col"><h3><span>${c}</span><span>${col(p,c).length}</span></h3>${col(p,c).map(x=>{const k=list.indexOf(x),si=sessOf(p,x),s=p.sessions[si];
-  return `<div class="card ${k===p.sel?'sel':''}" data-card="${k}" style="${c==='to do'?'':`--c:var(${CV(c)})`}"><div class="t">${esc(x.t)}</div><div class="f"><span>${s?s.agents.length+(s.agents.length>1?' agents':' agent'):c==='to do'?'not started':'closed'}</span>${s?`<span>. ${si+1}</span>`:''}</div></div>`}).join('')}</div>`).join('');
+  return `<div class="card ${k===p.sel?'sel':''}" data-card="${k}" style="${c==='to do'?'':`--c:var(${CV(c)})`}"><div class="t">${esc(x.t)}</div><div class="f"><span>${s?s.agents.length+(s.agents.length>1?' agents':' agent'):c==='to do'?'not started':'closed'}</span>${s?`<span>${stepsOf(s).replace(' steps','')||'new'}</span>`:''}</div></div>`}).join('')}</div>`).join('');
  const n=needs(p);$('.need',f).innerHTML=n?`<span style="color:var(--attention)">${n} need${n>1?'':'s'} you</span>`:'';
  $('.sum',f).textContent=`· ${p.cards.length} cards · ${p.sessions.length} session${p.sessions.length>1?'s':''}${n?` · ${n} need${n>1?'':'s'} you`:''}`;
  $('.tag',f).innerHTML=`<span class="cream">${p.name}</span><span class="dim">${p.cards.length} cards, ${p.sessions.length} session${p.sessions.length>1?'s':''}</span><span style="color:var(--attention)">${n?`${n} need${n>1?'':'s'} you`:'&nbsp;'}</span>`;
 }
+// what one agent is up to, read from the transcript
+function upTo(s,a){if(a.stop)return{c:'var(--rejected)',w:'stopped',text:'waiting until you say something to it'};const L=s.log,end=L[L.length-1],i=L.findLastIndex(l=>l[1]===a.n),m=L[i],r=(c,w,on)=>({c:`var(${c})`,w,on,text:m?m[2]:'nothing yet',busy:c==='--doing'});
+ if(m&&m[0]==='ask')return r('--attention','waiting for you','you');
+ if(s.state==='done')return r('--accepted','done');
+ if(s.state!=='working')return r('--todo',s.state==='idle'?'idle':'standing by');
+ if(end[0]==='you'&&(!end[3]||end[3]===a.n))return r('--doing','reading your message');
+ if(!m)return r('--doing','reading the transcript');
+ if(m[0]==='say'&&s.agents.some(x=>x.n===m[3])&&!L.slice(i+1).some(l=>l[1]===m[3]))return r('--checking','waiting for '+m[3],m[3]);
+ return m[0]==='tool'||i===L.length-1?r('--doing','working'):r('--todo','standing by')}
+const dot=u=>`<span class="dot ${u.busy||u.on==='you'?'f':''}" style="--c:${u.c}"></span>`;
+function sbox(s,k){const us=s.agents.map(a=>upTo(s,a)),busy=us.filter(u=>u.busy).length,l=s.log.findLast(x=>x[0]===(s.state==='waiting'?'ask':x[0])&&x[0]!=='sys'),n=us.length;
+ return `<button class="sbox ${s.state==='waiting'?'hot':''}" data-sess="${k}" style="--c:var(${STATE[s.state]})"><span class="sh"><span>${k+1}</span><span>${WORD[s.state]}</span></span><span class="sn">${esc(s.name)}</span>${l?`<span class="sw">${s.state==='waiting'?'':(l[1]||'you')+': '}${esc(l[2])}</span>`:''}<span class="dots">${us.map(dot).join('')} ${busy?`${busy} of ${n} busy`:n+(n>1?' agents':' agent')}</span></button>`}
+const OV=['now','who talks','in order'];let ov=0;
+function ovNow(s){const by={};s.agents.forEach(a=>{const u=upTo(s,a),g=u.on?'waiting':u.w.startsWith('reading')?'working':u.w;(by[g]??={n:0,c:u.c}).n++});
+ return `<div class="sum4">${Object.entries(by).map(([w,o])=>`<span style="color:${o.c}">${o.n} ${w}</span>`).join('')}</div>`+s.agents.map((x,k)=>{const u=upTo(s,x),mine=s.log.filter(l=>l[1]===x.n),t=mine.filter(l=>l[0]==='tool').length,ctx=Math.min(94,14+s.log.length*3+mine.length*5);
+ return `<div class="agent ${k+1===s.view?'sel':''}" data-view="${k+1}"><div class="h"><span class="cream">${x.n}</span><span class="st" style="--c:${u.c}">${dot(u)}${u.w}</span></div><div class="now" title="${esc(u.text)}">${esc(u.text)}</div><div class="low"><span>${x.model}, ${x.mode}</span><span class="eff" title="${x.effort} effort">${EFFORT.map((_,j)=>`<i class="${j<=EFFORT.indexOf(x.effort)?'f':''}"></i>`).join('')}</span><span>${ctx}%</span><span class="bar" title="memory used"><i style="width:${ctx}%${ctx>80?';background:var(--attention)':''}"></i></span></div>${k+1===s.view?`<div class="meta">${x.lab}, ${x.effort} effort<br>${t} action${t===1?'':'s'}, ${mine.length-t} message${mine.length-t===1?'':'s'}, memory ${ctx}% full</div><button data-do="KeyE">adjust</button> <button data-do="KeyS">skill</button> <button data-off="${k}">fire</button>`:''}</div>`}).join('')}
+function ovTalk(s){const N=['you',...s.agents.map(a=>a.n)],E={},key=(a,b)=>N.indexOf(a)<N.indexOf(b)?a+'|'+b:b+'|'+a;let last='';
+ const hit=(a,b)=>{if(N.includes(a)&&N.includes(b)&&a!==b){last=key(a,b);E[last]=(E[last]||0)+1}};
+ s.log.forEach(([k,w,,to])=>{if(k==='you')(to?[to]:N.slice(1)).forEach(n=>hit('you',n));else if(k==='say'||k==='ask')hit(w,!to||to==='everyone'?'you':to)});
+ const at=n=>{const g=N.indexOf(n)/N.length*2*Math.PI-Math.PI/2;return[133+84*Math.cos(g),100+78*Math.sin(g)]},us=s.agents.map(a=>[a.n,upTo(s,a)]),W=us.filter(([,u])=>u.on);
+ const stuck=Object.fromEntries(W.map(([n,u])=>[key(n,u.on),u.c]));
+ return `<svg viewBox="0 0 266 204" role="img" aria-label="who talks to whom">${Object.entries(E).map(([k,n])=>{const[a,b]=k.split('|').map(at),x=a[0]*.55+b[0]*.45,y=a[1]*.55+b[1]*.45,c=stuck[k]||(k===last?'var(--cream)':'var(--line)');return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${Math.min(8,1+n)}" ${stuck[k]?'stroke-dasharray="6 5"':''}/><rect x="${x-9}" y="${y-9}" width="18" height="18" fill="var(--bg)"/><text x="${x}" y="${y+4}" text-anchor="middle" fill="var(--text)">${n}</text>`}).join('')}${N.map((n,k)=>{const[x,y]=at(n),w=n.length*7.3+14,u=k&&us[k-1][1],c=k?u.c:'var(--cream)';return `<g data-view="${k}"><rect x="${x-w/2}" y="${y-13}" width="${w}" height="26" fill="var(--row)" stroke="${c}" stroke-width="2"/><text x="${x}" y="${y+4}" text-anchor="middle" fill="var(--cream)">${n}</text></g>`}).join('')}</svg><div class="dim" style="margin:8px 0;font-size:12px">number = messages between them. bright = latest, dashed = no answer yet.</div>${W.map(([n,u])=>`<div class="wait" style="--c:${u.c}"><span class="cream">${n}</span> is ${u.w}<div>${esc(u.text)}</div></div>`).join('')||'<div class="wait" style="--c:var(--accepted)">nobody is waiting for an answer</div>'}`}
+function ovOrder(s){const N=['you',...s.agents.map(a=>a.n)],w=266/N.length,X=n=>(N.indexOf(n)+.5)*w,h=24,H=s.log.length*h+30;
+ return `<svg viewBox="0 0 266 ${H}" role="img" aria-label="what happened, in order">${N.map((n,k)=>`<line x1="${X(n)}" x2="${X(n)}" y1="20" y2="${H}" stroke="var(--line)" stroke-width="2"/><text x="${X(n)}" y="12" text-anchor="middle" fill="var(--cream)" font-size="${Math.min(12,w/n.length*1.55)}" data-view="${k}">${n}</text>`).join('')}${s.log.map(([k,f,t,to],r)=>{const y=r*h+34,from=k==='you'?'you':f,x=X(from),all=!to||to==='everyone',c=k==='ask'?'var(--attention)':k==='you'?'var(--on)':'var(--checking)';let m;
+  if(k==='sys')m=`<line x1="0" x2="266" y1="${y}" y2="${y}" stroke="var(--dim)" stroke-width="2" stroke-dasharray="3 5"/>`;
+  else if(!N.includes(from))m='';
+  else if(k==='tool')m=`<rect x="${x-6}" y="${y-6}" width="12" height="12" fill="var(--accepted)"/>`;
+  else if(k!=='ask'&&all)m=`<line x1="${X(N[0])}" x2="${X(N[N.length-1])}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="6" fill="${c}"/>`;
+  else{const T=k==='ask'?'you':to;if(!N.includes(T))m=`<circle cx="${x}" cy="${y}" r="6" fill="${c}"/>`;else{const e=X(T),d=e>x?-1:1;m=`<line x1="${x}" x2="${e+d*7}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="6" fill="${c}"/><path d="M${e} ${y}l${d*9} -5v10z" fill="${c}"/>`}}
+  return `<g data-line="${r}"><title>${esc((from||'')+' '+t)}</title><rect class="hit" x="0" y="${y-h/2}" width="266" height="${h}" fill="transparent"/>${m}</g>`}).join('')}</svg><div class="dim" style="margin:10px 0;font-size:12px"><span style="color:var(--accepted)">■</span> did something, <span style="color:var(--checking)">●</span> said something. a line across is to everyone. click a row to find it in the transcript.</div>`}
 function drawSess(i){const p=P[i],f=F[i],s=ses(p);
- $('.right .strip',f).innerHTML='<kbd>.</kbd>'+p.sessions.map(pip).join('')+`<span class="cnt">${p.sessions.reduce((n,x)=>n+x.agents.length,0)}<br><span>agents</span></span>`;
+ const nd=needs(p),wk=p.sessions.filter(x=>x.state==='working').length;
+ $('.right .strip',f).innerHTML=`<button class="slim" data-do="Period" aria-label="slide the session back"><kbd>.</kbd><span>→</span></button><div class="full"><button class="shead" data-do="Period" aria-label="slide the session in"><kbd>.</kbd><span ${nd?'style="color:var(--attention)"':''}>${nd?`${nd} need${nd>1?'':'s'} you`:wk?wk+' working':'all quiet'}</span></button>${p.sessions.map(sbox).join('')}</div>`;
  $('.rail',f).innerHTML='<div class="dim" style="margin-bottom:8px">sessions</div>'+p.sessions.map((x,k)=>`<button class="rowb ${k===p.s?'sel':''}" data-sess="${k}">${pip(x,k)}<span>${esc(x.name)}</span></button>`).join('')+'<button class="wide" data-do="KeyN" style="margin-top:8px">new session</button>';
  s.view=Math.min(s.view,s.agents.length);
  $('.tabs',f).innerHTML=['everyone',...s.agents.map(a=>a.n)].map((n,k)=>`<button data-view="${k}" class="${k===s.view?'sel':''}">${n}</button>`).join('');
- const a=s.agents[s.view-1],lines=a?s.log.filter(l=>l[1]===a.n||l[3]===a.n||l[0]==='you'&&(!l[3]||l[3]===a.n)):s.log;
- const log=$('.log',f);log.innerHTML=(a?`<p class="dim">only what ${a.n} said, did and heard. what you type here goes to ${a.n} alone.</p>`:'')+lines.map(([k,w,t,to])=>k==='you'?`<p class="you">❯ ${to?`<span class="dim">to ${to}:</span> `:''}${esc(t)}</p>`:k==='tool'?`<p class="tool">· ${s.agents.length>1?w+' ':''}${esc(t)}</p>`:k==='ask'?`<p class="ask">${w} asks you: ${esc(t)}</p>`:k==='sys'?`<p class="sys">${esc(t)}</p>`:`<p><span class="who">${w}</span>${to&&to!=='everyone'?` <span class="dim">→ ${to}</span>`:''}  ${esc(t)}</p>`).join('');log.scrollTop=log.scrollHeight;
+ const a=s.agents[s.view-1],lines=a?s.log.filter(l=>l[1]===a.n||l[3]===a.n||l[0]==='you'&&(!l[3]||l[3]===a.n)||l[0]==='sys'&&l[2].startsWith(a.n+' ')):s.log;
+ const log=$('.log',f);log.innerHTML=(a?`<p class="dim">only what ${a.n} said, did and heard. what you type here goes to ${a.n} alone.</p>`:'')+lines.map(([k,w,t,to])=>k==='you'?`<p class="you">❯ ${to?`<span class="dim">to ${to}:</span> `:''}${esc(t)}</p>`:k==='tool'?`<p class="tool">· ${s.agents.length>1?w+' ':''}${esc(t)}</p>`:k==='ask'?`<p class="ask">${w} asks you: ${esc(t)}</p>`:k==='sys'?`<p class="sys">${esc(t)}</p>`:`<p><span class="who">${w}</span>${to&&to!=='everyone'?` <span class="dim">→ ${to}</span>`:''}  ${esc(t)}</p>`).join('');[...log.children].slice(a?1:0).forEach((e,k)=>e.dataset.l=s.log.indexOf(lines[k]));log.scrollTop=log.scrollHeight;
  $('.to',f).textContent=(a?a.n:'everyone')+' ❯';
  const c=p.cards[s.card];
- $('.crew',f).innerHTML=`<div><span style="color:var(${STATE[s.state]})">${WORD[s.state]}</span><div class="dim">${c?esc(c.t):'no card, just talking'}</div><div class="dim">container ${esc(s.box)}</div><hr></div>`+
-  s.agents.map((x,k)=>`<div class="agent ${k+1===s.view?'sel':''}" data-view="${k+1}"><div class="h"><span class="cream">${x.n}</span><span class="dim">${x.lab}</span></div><div>${x.model}</div><div class="dim">${x.effort} effort, ${x.mode}</div><button data-off="${k}">offboard</button></div>`).join('')+
-  `<button class="wide prime" data-do="KeyA">onboard an agent</button><button class="wide" data-do="KeyT">${s.split?'splitting the work':'working it out together'}</button>`;
+ $('.crew',f).innerHTML=`<div class="cbox" ${c?'data-cardof="1"':''}><div class="ct"><span style="color:var(${STATE[s.state]})">${WORD[s.state]}</span><span class="dim" title="container ${esc(s.box)}">${stepsOf(s)||esc(s.box)}</span></div><div class="dim" title="${c?esc(c.t):''}">${c?esc(c.t):'no card, just talking'}</div><hr></div>`+
+  `<div class="ovt">${OV.map((n,k)=>`<button data-ov="${k}" class="${k===ov?'sel':''}">${n}</button>`).join('')}</div><div class="ovb">`+[ovNow,ovTalk,ovOrder][ov](s)+'</div>'+
+  `<div class="btns"><button class="prime" data-do="KeyH">+ hire</button><button data-do="KeyT" title="how they share the work">${s.split?'split work':'together'}</button></div>`;
 }
 function place(){const n=P.length,H=floors.clientHeight,W=floors.clientWidth,s=Math.min(.3,(H-40)/(n*H*1.12));
  floors.classList.toggle('over',over);
@@ -225,8 +341,8 @@ function place(){const n=P.length,H=floors.clientHeight,W=floors.clientWidth,s=M
 const K=(k,t)=>`<span><kbd>${k}</kbd> ${t}</span>`;
 function drawFoot(){foot.classList.toggle('lead',lead);const o=pr().out;
  foot.innerHTML=over?K('↑ ↓','pick a project')+K('enter','go in'):
- lead?'<span>ctrl+x, then</span>'+K(',','board')+K('.','close')+K('1-9','session')+K('← →','agent')+K('↑ ↓','project')+K('p','all projects')+K('a','onboard')+K('o','offboard')+K('t','split')+K('n','new')+K('esc','type'):
- o==='sess'?K('ctrl+x','then any key to move')+'<span class="dim">everything else you type goes to the agents</span>':
+ lead?'<span>ctrl+x, then</span>'+K(',','board')+K('.','close')+K('1-9','session')+K('← →','agent')+K('↑ ↓','project')+K('p','all projects')+K('h','hire')+K('f','fire')+K('e','adjust')+K('+ -','effort')+K('s','skill')+K('t','split')+K('v','overview')+K('n','new'):
+ o==='sess'?K('/','commands')+K('@','one agent')+K('ctrl+x','move around and shortcuts'):
  o==='board'?K('← → ↑ ↓','cards')+K('enter','open card')+K('.','go to its session')+K(',','close board')+K('shift+↑ ↓','project')+K('p','all projects'):
  K(',','board')+K('.','session')+K('1-9','a session')+K('↑ ↓','project')+K('p','all projects')+'<span class="dim">mockup, sample data</span>';
 }
@@ -236,7 +352,7 @@ function focus(){if(pr().out==='sess'&&!pop&&!over)$('#say'+cur).focus({preventS
 function go(d){cur=Math.max(0,Math.min(P.length-1,cur+d))}
 function openCard(c){const p=pr();let i=sessOf(p,c);
  if(i<0){if(c.col!=='to do')return card(c);
-  p.sessions.push(S(c.t.split(' ').slice(0,2).join('-'),p.cards.indexOf(c),'working',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started for this card'],['say','lead','i have read the card. onboard someone to build it, or tell me to do it alone.','everyone']]));c.col='doing';p.sel=flat(p).indexOf(c);i=p.sessions.length-1}
+  p.sessions.push(S(c.t.split(' ').slice(0,2).join('-'),p.cards.indexOf(c),'working',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started for this card'],['say','lead','i have read the card. hire someone to build it, or tell me to do it alone.','everyone']]));c.col='doing';p.sel=flat(p).indexOf(c);i=p.sessions.length-1}
  p.s=i;p.out='sess'}
 // the same keys everywhere; inside a session they come after ctrl+x
 function run(code){const p=pr(),s=ses();
@@ -245,65 +361,111 @@ function run(code){const p=pr(),s=ses();
  else if(code==='ArrowUp')go(-1);else if(code==='ArrowDown')go(1);
  else if(code==='ArrowLeft'||code==='ArrowRight'){const n=s.agents.length+1;s.view=(s.view+(code==='ArrowLeft'?n-1:1))%n}
  else if(code==='KeyP')over=!over;
+ else if(code==='Notes')pop={kind:'notes'};
  else if(/^Digit[1-9]$/.test(code)){const n=+code[5]-1;if(p.sessions[n]){p.s=n;p.out='sess'}}
  else if(code==='KeyN'){p.sessions.push(S('session-'+(p.sessions.length+1),null,'idle',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started'],['say','lead','ready. what are we doing?','everyone']]));p.s=p.sessions.length-1;p.out='sess'}
- else if(code==='KeyA'&&p.out==='sess')pop={kind:'add',row:0,v:{lab:'codex',model:'gpt-6.2-sol',effort:'medium',mode:'edit',role:'builder'}};
- else if(code==='KeyO'&&p.out==='sess'&&s.view)off(s.view-1);
+ else if(code==='KeyH'&&p.out==='sess')pop={kind:'add',row:0,v:{lab:'codex',model:'gpt-6.2-sol',effort:'medium',mode:'edit',role:'builder'}};
+ else if(p.out==='sess'&&'KeyF KeyE KeyS'.includes(code)){const a=target(s);
+  if(code==='KeyS')prefill('/skill ');else if(!a)prefill(code==='KeyF'?'/fire ':'/effort ');else if(code==='KeyF')off(s.agents.indexOf(a));else pop={kind:'dial',row:1,a,v:{lab:a.lab,model:a.model,effort:a.effort,mode:a.mode}}}
+ else if(p.out==='sess'&&(code==='Up'||code==='Dn'))(target(s)?[target(s)]:s.agents).forEach((a,i,l)=>{a.effort=EFFORT[Math.max(0,Math.min(3,EFFORT.indexOf(a.effort)+(code==='Up'?1:-1)))];if(i===l.length-1)note(s,'effort',l.length>1?'effort is now '+l.map(x=>x.n+' '+x.effort).join(', '):`${a.n} is now on ${a.effort} effort, from its next turn`)});
+ else if(code==='KeyV'&&p.out==='sess')ov=(ov+1)%OV.length;
  else if(code==='KeyT'&&p.out==='sess'){s.split=!s.split;s.log.push(['sys','',s.split?'from now on: split the work, one part each':'from now on: work it out together'])}
  else return false;
  return true}
+// our own command line: a fixed list, nothing else is passed through
+const SKILLS={'code-review':'look for bugs in the change','write-tests':'cover the change with tests','simplify':'make the change smaller','security-review':'look for holes','ship':'commit, push, open a pr','write-like-fabs':'rewrite text in your voice'};
+const CMDS={hire:['bring an agent in',['lab','model','effort']],fire:['send an agent home, its transcript stays',['agent']],model:['switch the model of an agent',['agent','model']],effort:['turn the effort up or down',['agent','effort']],mode:['plan, edit or review',['agent','mode']],skill:['run a skill',['agent','skill']],stop:['stop an agent mid-turn',['agent']],team:['work together or split the work',['how']]};
+const slug=x=>x.replace(/ /g,'-'),box=()=>$('#say'+cur);let msel=0;
+const target=s=>s.agents.length===1?s.agents[0]:s.agents[s.view-1];
+function note(s,key,t){const l=s.log[s.log.length-1];if(l[0]==='sys'&&l[3]===key)l[2]=t;else s.log.push(['sys','',t,key])}
+function prefill(t){box().value=t;msel=0}
+function menu(){const s=ses(),t=box().value,only=target(s);
+ if(/^@\S*$/.test(t))return{cap:'talk to one agent',items:s.agents.filter(a=>a.n.startsWith(t.slice(1))).map(a=>[a.n,a.lab+' '+a.model]),at:true};
+ if(t[0]!=='/')return null;
+ const w=t.slice(1).split(' '),last=w[w.length-1];
+ if(w.length===1)return{cap:'commands',items:Object.entries(CMDS).filter(([k])=>k.startsWith(last)).map(([k,v])=>[k,v[0]]),none:'there is no such command. these are all: '+Object.keys(CMDS).join(', '),done:[]};
+ const c=CMDS[w[0]];if(!c)return{cap:'commands',items:[],none:'there is no such command. these are all: '+Object.keys(CMDS).join(', ')};
+ const args=c[1].filter(a=>a!=='agent'||!only),i=w.length-2,kind=args[i];if(!kind)return{cap:w[0],items:[],none:'that is one word too many'};
+ const ag=only||s.agents.find(a=>a.n===w[1]),L={lab:()=>Object.keys(LABS).map(x=>[x,LABS[x].join(', ')]),model:()=>(LABS[w[0]==='hire'?w[1]:ag?.lab]||[]).map(x=>[x,ag?.model===x&&w[0]!=='hire'?'now':'']),effort:()=>EFFORT.map(x=>[x,ag?.effort===x&&w[0]!=='hire'?'now':'']),mode:()=>MODE.map(x=>[x,ag?.mode===x?'now':'']),agent:()=>s.agents.map(a=>[a.n,`${a.lab} ${a.model}, ${a.effort}, ${a.mode}`]),skill:()=>Object.entries(SKILLS),how:()=>[['together','everyone thinks about the same thing'],['split','one part each']]};
+ return{cap:`${w[0]}${only&&c[1].includes('agent')?' '+only.n:''}: pick ${kind==='how'?'one':kind==='agent'?'an agent':'the '+kind}`,items:L[kind]().filter(([x])=>slug(x).includes(last)),none:'nothing matches',done:w.slice(0,-1),end:i===args.length-1,ag}}
+function drawMenu(){const el=$('.menu',F[cur]),m=pr().out==='sess'&&!pop?menu():null;el.hidden=!m;if(!m)return;msel=Math.max(0,Math.min(msel,m.items.length-1));
+ el.innerHTML=`<div class="cap dim">${esc(m.cap)}</div>`+(m.items.map(([k,d],i)=>`<button data-take="${i}" class="${i===msel?'sel':''}"><span>${esc(k)}</span><span class="dim">${esc(d)}</span></button>`).join('')||`<div class="cap">${esc(m.none||'nobody by that name')}</div>`);$('.sel',el)?.scrollIntoView({block:'nearest'})}
+function take(k){const m=menu(),it=m?.items[k];if(!it)return;const b=box();msel=0;
+ if(m.at){b.value='@'+it[0]+' ';return}
+ if(!m.done.length&&it[0]==='hire'){b.value='';run('KeyH');return}
+ if(m.end){b.value='';exec(m.done,it[0],m.ag);return}
+ b.value='/'+[...m.done,slug(it[0])].join(' ')+' '}
+function exec(w,x,ag){const s=ses(),c=w[0];
+ if(c==='hire'){pop={v:{lab:w[1],model:LABS[w[1]].find(m=>slug(m)===w[2]),effort:x,mode:'edit',role:'builder'}};add()}
+ else if(c==='fire')off(s.agents.findIndex(a=>a.n===x));
+ else if(c==='team'){if(s.split!==(x==='split'))run('KeyT')}
+ else if(c==='stop'){const a=s.agents.find(a=>a.n===x);a.stop=true;note(s,'stop',a.n+' stopped. say something to it and it carries on.')}
+ else if(c==='skill'){ag.stop=false;s.state='working';note(s,'skill',`${ag.n} runs the skill ${x}`);later(s,[['tool',ag.n,`${x}: read the latest change`],['say',ag.n,`${x} is done. nothing that should hold us up.`,'everyone']])}
+ else{ag[c]=x;note(s,c+ag.n,`${ag.n} is now on ${x}${c==='model'?'':' '+c}, from its next turn`)}}
+function dial(){const s=ses(),{a,v}=pop,d=['model','effort','mode'].filter(k=>a[k]!==v[k]);d.forEach(k=>a[k]=v[k]);if(d.length)note(s,'dial'+a.n,`${a.n} is now ${a.model}, ${a.effort} effort, ${a.mode}, from its next turn`);pop=null}
 function off(k){const s=ses(),a=s.agents[k];if(s.agents.length<2){s.log.push(['sys','','the last agent stays. end the session instead.']);return}
  s.agents.splice(k,1);s.view=0;s.log.push(['sys','',`${a.n} (${a.lab} ${a.model}) left. its transcript stays, and its notes went to ${s.agents[0].n}.`])}
 function add(){const s=ses(),v=pop.v;let n=v.role,k=2;while(s.agents.some(a=>a.n===n))n=v.role+'-'+k++;
  s.agents.push(A(n,v.lab,v.model,v.effort,v.mode));s.log.push(['sys','',`${n} joined: ${v.lab} ${v.model}, ${v.effort} effort, ${v.mode}`]);pop=null;
  later(s,[['say',n,s.split?'i have read the transcript. which part is mine?':'i have read the transcript. i am in.',s.agents[0].n],['say',s.agents[0].n,s.split?'take the tests. i will not touch those files.':'good. look at the last change first and tell me what you would do differently.',n]])}
-function later(s,lines){lines.forEach((l,i)=>setTimeout(()=>{s.log.push(l);P.forEach((p,k)=>p.sessions.includes(s)&&drawSess(k))},900*(i+1)))}
-function send(t){const p=pr(),s=ses(),a=s.agents[s.view-1],L=s.agents[0].n;s.log.push(['you','',t,a?.n]);
- const q=s.state==='waiting';if(q){s.log.forEach(l=>{if(l[0]==='ask')l[0]='say'});const c=p.cards[s.card],keep=flat(p)[p.sel];if(c)c.col='doing';p.sel=Math.max(0,flat(p).indexOf(keep))}
+function later(s,lines){lines.forEach((l,i)=>setTimeout(()=>{if(l[1]&&!s.agents.some(a=>a.n===l[1]&&!a.stop))return;s.log.push(l);P.forEach((p,k)=>p.sessions.includes(s)&&drawSess(k))},900*(i+1)))}
+function send(t){const p=pr(),s=ses(),at=t.match(/^@(\S+)\s+(.+)/),to=at&&s.agents.find(x=>x.n===at[1]),a=to||s.agents[s.view-1],L=s.agents[0].n;if(to)t=at[2];(a?[a]:s.agents).forEach(x=>x.stop=false);s.log.push(['you','',t,a?.n]);
+ const q=s.state==='waiting';if(q){s.log.forEach(l=>{if(l[0]==='ask')l[0]='say'});const c=p.cards[s.card],keep=flat(p)[p.sel];if(c)c.col='doing';const w=s.steps.findIndex(x=>x[1]==='you'&&x[2]===1);if(w>=0){s.steps[w][2]=2;if(s.steps[w+1])s.steps[w+1][2]=1}p.sel=Math.max(0,flat(p).indexOf(keep))}
  s.state='working';
  const o=s.agents.slice(1).map(x=>x.n);
  later(s,a?[['say',a.n,'got it. changing course now.'],['tool',a.n,'picked the task up again']]:q?[['say',L,'clear. going with that.','everyone'],...(o[0]?[['say',o[0],'i will cover it with a test.',L]]:[]),['tool',L,'started editing']]:
   s.split&&o.length?[['say',L,'splitting it: '+s.agents.map((x,i)=>x.n+' takes '+['the plan and the merge','the code','the review','the tests','the docs'][i%5]).join(', ')+'.','everyone'],...o.map(n=>['say',n,'on it.',L])]:
   [['say',L,'here is how i would do it. objections?','everyone'],...o.map((n,i)=>['say',n,i?'fine by me.':'one: keep the change smaller, then we can check it today.',L]),['say',L,'agreed. starting.','everyone']])}
 
-function optsOf(v){return[['lab',Object.keys(LABS)],['model',LABS[v.lab]],['effort',EFFORT],['mode',MODE],['role',ROLE]]}
+function optsOf(v){return pop?.kind==='dial'?[['model',LABS[v.lab]],['effort',EFFORT],['mode',MODE]]:[['lab',Object.keys(LABS)],['model',LABS[v.lab]],['effort',EFFORT],['mode',MODE],['role',ROLE]]}
 function card(c){pop={kind:'card',c}}
 function drawPop(){veil.hidden=!pop;if(!pop)return;
- if(pop.kind==='add'){veil.innerHTML=`<div class="pop" role="dialog" aria-label="onboard an agent"><h2>onboard an agent into ${esc(ses().name)}</h2><div class="dim">it joins the same container and reads the transcript first</div><hr>${optsOf(pop.v).map(([k,o],r)=>`<div class="opt ${r===pop.row?'sel':''}"><span class="dim">${k}</span><div>${o.map(x=>`<button data-opt="${r}|${x}" class="${pop.v[k]===x?'on':''}">${x}</button>`).join('')}</div></div>`).join('')}<div class="acts"><button class="prime" data-pop="ok">enter: onboard</button><button data-pop="no">esc: cancel</button><span class="dim" style="align-self:center">↑ ↓ row, ← → choice</span></div></div>`}
- else{const c=pop.c,p=pr(),s=p.sessions[sessOf(p,c)];veil.innerHTML=`<div class="pop" role="dialog" aria-label="card"><h2>${esc(c.t)}</h2><div style="color:var(${CV(c.col)})">${c.col}</div><hr><div>${esc(c.body)}</div>${s?`<hr><div class="dim">session ${esc(s.name)}</div>${s.agents.map(a=>`<div>${a.n} <span class="dim">${a.lab} ${a.model}, ${a.effort}</span></div>`).join('')}<div style="margin-top:8px" class="dim">last: ${esc(s.log[s.log.length-1][2])}</div>`:''}<div class="acts">${s||c.col==='to do'?`<button class="prime" data-pop="go">. ${s?'go to its session':'start a session'}</button>`:''}<button data-pop="no">esc: close</button></div></div>`}}
-function popDo(k){if(k==='ok')add();else if(k==='go'){const c=pop.c;pop=null;openCard(c)}else pop=null}
+ if(pop.kind==='notes'){veil.innerHTML=`<div class="pop" role="dialog" aria-label="notes" style="width:min(760px,100%)">${$('#notes').innerHTML}</div>`;return}
+ if(pop.kind!=='card'){const h=pop.kind==='add';veil.innerHTML=`<div class="pop" role="dialog" aria-label="${h?'hire':'adjust'} an agent"><h2>${h?'hire an agent into '+esc(ses().name):`adjust ${pop.a.n} <span class="dim">${pop.a.lab}</span>`}</h2><div class="dim">${h?'it joins the same container and reads the transcript first':'it keeps its memory. the change starts with its next turn. for another lab, hire a new agent.'}</div><hr>${optsOf(pop.v).map(([k,o],r)=>`<div class="opt ${r===pop.row?'sel':''}"><span class="dim">${k}</span><div>${o.map(x=>`<button data-opt="${r}|${x}" class="${pop.v[k]===x?'on':''}">${x}</button>`).join('')}</div></div>`).join('')}<div class="acts"><button class="prime" data-pop="ok">enter: ${h?'hire':'apply'}</button><button data-pop="no">esc: cancel</button><span class="dim" style="align-self:center">↑ ↓ row, ← → choice</span></div></div>`}
+ else{const c=pop.c,p=pr(),s=p.sessions[sessOf(p,c)];veil.innerHTML=`<div class="pop" role="dialog" aria-label="card"><h2>${esc(c.t)}</h2><div style="color:var(${CV(c.col)})">${c.col}</div><hr><div>${esc(c.body)}</div>${s?.steps?.length?`<hr><div class="dim">${stepsOf(s)}, planned by the crew</div><div class="steps">${s.steps.map(([t,w,d])=>`<span class="dot ${d?'f':''}" style="--c:var(${d===2?'--accepted':d===0?'--todo':w==='you'?'--attention':'--doing'})"></span><span class="${d===2?'dim':'cream'}">${esc(t)}</span><span class="dim">${w}</span>`).join('')}</div>`:''}${s?`<hr><div class="dim">session ${esc(s.name)}, container ${esc(s.box)}</div>${s.agents.map(a=>`<div>${a.n} <span class="dim">${a.lab} ${a.model}, ${a.effort}</span></div>`).join('')}<div style="margin-top:8px" class="dim">last: ${esc(s.log[s.log.length-1][2])}</div>`:''}<div class="acts">${s||c.col==='to do'?`<button class="prime" data-pop="go">. ${s?'go to its session':'start a session'}</button>`:''}<button data-pop="no">esc: close</button></div></div>`}}
+function popDo(k){if(k==='ok')pop.kind==='dial'?dial():add();else if(k==='go'){const c=pop.c;pop=null;openCard(c)}else pop=null}
 function pick(r,x){const k=optsOf(pop.v)[r][0];pop.row=r;pop.v[k]=x;if(k==='lab')pop.v.model=LABS[x][0]}
-function all(){draw();drawPop()}
+function all(){draw();drawPop();drawMenu()}
 function moveSel(code){const p=pr(),list=flat(p),c=list[p.sel];if(!c)return;const cs=COLS.filter(x=>col(p,x).length);let ci=cs.indexOf(c.col),r=col(p,c.col).indexOf(c);
  if(code==='ArrowUp')r--;if(code==='ArrowDown')r++;if(code==='ArrowLeft')ci--;if(code==='ArrowRight')ci++;
  ci=Math.max(0,Math.min(cs.length-1,ci));const l=col(p,cs[ci]);p.sel=list.indexOf(l[Math.max(0,Math.min(l.length-1,r))])}
 
-addEventListener('keydown',e=>{const c=e.code;if(/^(Shift|Control|Alt|Meta)/.test(e.key))return;
+addEventListener('keydown',e=>{const typing=pr().out==='sess'&&!lead&&!pop&&!over,c=typing?e.code:({'?':'Notes','+':'Up','=':'Up','-':'Dn'}[e.key]||e.code);if(/^(Shift|Control|Alt|Meta)/.test(e.key))return;
  const eat=()=>{e.preventDefault();all();if(pr().out==='board')$('.card.sel',F[cur])?.scrollIntoView({block:'nearest',inline:'nearest'})};
  if(pop){if(c==='Escape'){pop=null;return eat()}
+  if(pop.kind==='notes')return;
   if(pop.kind==='card'){if(c==='Period'||c==='Enter'){popDo(pop.c.col==='to do'||sessOf(pr(),pop.c)>=0?'go':'no');eat()}return}
-  const o=optsOf(pop.v);if(c==='Enter'){add();return eat()}
-  if(c==='ArrowUp'||c==='ArrowDown'){pop.row=(pop.row+(c==='ArrowUp'?4:1))%5;return eat()}
+  const o=optsOf(pop.v);if(c==='Enter'){popDo('ok');return eat()}
+  if(c==='ArrowUp'||c==='ArrowDown'){pop.row=(pop.row+(c==='ArrowUp'?o.length-1:1))%o.length;return eat()}
   if(c==='ArrowLeft'||c==='ArrowRight'){const[k,l]=o[pop.row];pick(pop.row,l[(l.indexOf(pop.v[k])+(c==='ArrowLeft'?l.length-1:1))%l.length]);return eat()}return}
  if(over){if(c==='ArrowUp')go(-1);else if(c==='ArrowDown')go(1);else if(c==='Enter'||c==='KeyP'||c==='Escape')over=false;else return;return eat()}
  if(e.ctrlKey&&c==='KeyX'){lead=!lead;return eat()}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
- if(lead){const stay=c.startsWith('Arrow');run(c);if(!stay)lead=false;return eat()}
+ if(lead){const stay=c.startsWith('Arrow')||c==='Up'||c==='Dn';run(c);if(!stay)lead=false;return eat()}
  const o=pr().out;
- if(o==='sess'){if(c==='Enter'){const i=$('#say'+cur),t=i.value.trim();if(t){i.value='';send(t)}eat()}return}
+ if(o==='sess'){const m=menu(),i=box();
+  if(m){if(c==='Escape'){i.value='';return eat()}if(c==='ArrowUp'||c==='ArrowDown'){const n=m.items.length||1;msel=(msel+(c==='ArrowUp'?n-1:1))%n;e.preventDefault();return drawMenu()}if(c==='Enter'||c==='Tab'){take(msel);return eat()}}
+  if(c==='Tab')return e.preventDefault();
+  if(c==='Enter'){const t=i.value.trim();if(t){i.value='';send(t)}eat()}return}
  if(o==='board'&&c.startsWith('Arrow')&&!e.shiftKey){moveSel(c);return eat()}
  if(o==='board'&&c==='Enter'){const x=flat(pr())[pr().sel];if(x)card(x);return eat()}
  if(c==='Escape'){pr().out='';return eat()}
  if(o!=='sess'&&/^Arrow(Left|Right)$/.test(c))return;
  if(run(c))eat()});
+addEventListener('input',()=>{msel=0;drawMenu()});
 addEventListener('click',e=>{const t=q=>e.target.closest(q);let b;
  if(pop){if(b=t('[data-opt]')){const[r,x]=b.dataset.opt.split('|');pick(+r,x)}else if(b=t('[data-pop]'))popDo(b.dataset.pop);else if(e.target===veil)pop=null;else return;return all()}
  if(over){if(b=t('[data-floor]')){cur=+b.dataset.floor}over=false;return all()}
  lead=false;
  if(b=t('[data-do]')){run(b.dataset.do==='Period'&&pr().out==='board'?(pr().out='','Period'):b.dataset.do)}
+ else if(t('[data-cardof]'))card(pr().cards[ses().card]);
+ else if(b=t('[data-take]'))take(+b.dataset.take);
  else if(b=t('[data-off]'))off(+b.dataset.off);
+ else if(b=t('[data-ov]'))ov=+b.dataset.ov;
+ else if(b=t('[data-line]')){const l=b.dataset.line;ses().view=0;all();const q=$(`.log [data-l="${l}"]`,F[cur]);if(q){q.scrollIntoView({block:'center'});q.classList.add('flash')}return}
  else if(b=t('[data-view]'))ses().view=+b.dataset.view;
- else if(b=t('[data-sess]'))pr().s=+b.dataset.sess;
+ else if(b=t('[data-sess]')){pr().s=+b.dataset.sess;pr().out='sess'}
+ else if(b=t('[data-lane]')){const p=pr(),x=col(p,b.dataset.lane)[0];p.out='board';if(x)p.sel=flat(p).indexOf(x);all();$('.card.sel',F[cur])?.scrollIntoView({block:'nearest',inline:'nearest'});return}
  else if(b=t('[data-card]')){const k=+b.dataset.card;if(pr().sel===k)card(flat(pr())[k]);pr().sel=k}
  else{if(!getSelection().toString())focus();return drawFoot()}
  all()});
