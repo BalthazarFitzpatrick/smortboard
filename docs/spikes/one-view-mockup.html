@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>smortboard one view mockup</title>
+<meta name="claude:search" content="A clickable, keyboard-first mockup of a developer tool where each project is one full screen. A task board slides in from the left, a multi-agent terminal session slides in from the right, and projects stack vertically. Dark monospace look with hazard stripes when nothing is open. Also known as a kanban plus agent chat prototype.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#17171b;--row:#1e1e23;--cream:#e8ddc3;--line:#4a4a52;--text:#cfc9bd;--dim:#9a9aa0;--on:#fbf3dd;--ink:#17171b;
+--todo:#8b8b90;--doing:#77b7c7;--attention:#edd780;--checking:#52bed9;--accepted:#c7ed5f;--rejected:#ad796f;
+--strip:92px;--ease:cubic-bezier(.22,.61,.36,1);--t:320ms}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "SF Mono",Menlo,Consolas,monospace;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{min-height:31px;background:var(--row);border:2px solid var(--line);padding:2px 12px;cursor:pointer;text-align:left}
+button:hover{border-color:var(--cream)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cream);outline-offset:1px}
+kbd{font:inherit;color:var(--cream);border:2px solid var(--line);background:var(--row);padding:0 6px;white-space:nowrap}
+.dim{color:var(--dim)}.cream{color:var(--cream)}
+hr{border:0;border-top:2px solid var(--line);margin:8px 0}
+
+#floors{position:relative;overflow:hidden}
+.floor{position:absolute;inset:0;transition:transform calc(var(--t)*1.3) var(--ease);transform-origin:0 0}
+.stage{position:absolute;inset:0;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg)}
+.top{display:flex;gap:10px;align-items:center;padding:6px 12px;border-bottom:2px solid var(--line);z-index:3;background:var(--bg)}
+.top .name{background:var(--on);color:var(--ink);padding:4px 14px}
+.top .sp{flex:1}
+.well{position:relative;overflow:hidden}
+.stripes{position:absolute;inset:0;display:grid;place-items:center;padding:0 calc(var(--strip) + 14px);background:repeating-linear-gradient(45deg,var(--row) 0 10px,var(--line) 10px 20px)}
+.note{background:var(--bg);border:2px solid var(--line);padding:18px 22px;max-width:520px}
+.note dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:12px 0 0}
+.note dt{text-align:right}.note dd{margin:0}
+
+.drawer{position:absolute;top:10px;bottom:10px;width:calc(100% - var(--strip) - 14px);display:flex;background:var(--bg);border:2px solid var(--line);transition:transform var(--t) var(--ease),border-color var(--t);box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:1}
+.drawer.out{border-color:var(--cream);z-index:2}
+.left{left:0;border-left:0;transform:translateX(calc(-100% + var(--strip)))}
+.right{right:0;border-right:0;transform:translateX(calc(100% - var(--strip)))}
+.drawer.out{transform:none}
+.body{flex:1;overflow:hidden;visibility:hidden;transition:visibility 0s var(--t)}
+.out .body{visibility:visible;transition:none}
+.strip{flex:0 0 calc(var(--strip) - 2px);border:0;background:var(--row);display:flex;flex-direction:column;align-items:center;gap:11px;padding:12px 4px;text-align:center;overflow:hidden}
+.left .strip{border-left:2px solid var(--line)}.right .strip{border-right:2px solid var(--line)}
+.strip b{display:block;font-weight:400;font-size:21px;line-height:1.15}
+.strip .cnt{line-height:1.3}
+.pip{display:inline-grid;place-items:center;width:27px;height:27px;border:2px solid var(--c);color:var(--c);flex:none}
+.pip.fill{background:var(--c);color:var(--ink)}
+
+.board{height:100%;display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));gap:12px;padding:12px 14px;overflow:auto}
+.col h3{font:inherit;margin:0 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line);display:flex;justify-content:space-between}
+.card{border:2px solid var(--c,var(--line));background:var(--row);padding:8px 10px;margin-bottom:10px;cursor:pointer;box-shadow:0 2px 5px rgba(0,0,0,.35)}
+.card.sel{outline:2px solid var(--cream);outline-offset:3px}
+.card .t{color:var(--cream);line-height:1.35}
+.card .f{display:flex;justify-content:space-between;gap:6px;border-top:2px solid var(--line);margin-top:8px;padding-top:6px;color:var(--c,var(--dim))}
+
+.sess{height:100%;display:grid;grid-template-columns:176px minmax(0,1fr) 234px;overflow:hidden}
+.sess>*{overflow:auto;padding:12px}
+.rail{border-right:2px solid var(--line)}.crew{border-left:2px solid var(--line)}
+.rowb{display:flex;gap:8px;align-items:center;width:100%;margin-bottom:6px;border-color:transparent;background:none;padding:3px 6px}
+.rowb span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rowb.sel{background:var(--on);color:var(--ink);border-color:var(--on)}
+.sess .term{display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0;overflow:hidden}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-bottom:2px solid var(--line)}
+.tabs .sel{background:var(--on);color:var(--ink);border-color:var(--on)}
+.log{overflow:auto;padding:12px 14px}
+.log p{margin:0 0 9px;max-width:96ch;overflow-wrap:anywhere}
+.log .tool{color:var(--dim);padding-left:16px}
+.log .you{color:var(--on)}
+.log .ask{background:var(--attention);color:var(--ink);padding:6px 10px}
+.log .sys{color:var(--dim);text-align:center;border-top:2px solid var(--line);padding-top:7px;margin-top:12px}
+.who{color:var(--cream)}
+.say{display:flex;gap:8px;align-items:center;border-top:2px solid var(--line);padding:8px 14px}
+.say input{flex:1;background:none;border:0;outline:0!important;color:var(--on);min-height:31px;font-size:inherit}
+.agent{border:2px solid var(--line);background:var(--row);padding:8px 10px;margin-bottom:10px;cursor:pointer}
+.agent.sel{border-color:var(--cream)}
+.agent .h{display:flex;justify-content:space-between}
+.agent button{min-height:26px;padding:0 8px;margin-top:6px}
+.wide{width:100%;margin-bottom:8px}
+
+#foot{display:flex;flex-wrap:wrap;gap:4px 18px;padding:7px 12px;border-top:2px solid var(--line);min-height:40px;align-items:center;z-index:5;background:var(--bg)}
+#foot.lead{background:var(--attention);color:var(--ink)}
+#foot.lead .dim{color:var(--ink)}
+#veil{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);z-index:9;padding:16px}
+#veil[hidden]{display:none}
+.pop{background:var(--bg);border:2px solid var(--cream);padding:16px 18px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 2px 14px rgba(0,0,0,.5)}
+.pop h2{font:inherit;color:var(--cream);margin:0}
+.opt{display:grid;grid-template-columns:74px 1fr;gap:10px;align-items:start;padding:6px;border:2px solid transparent}
+.opt.sel{border-color:var(--cream)}
+.opt div{display:flex;flex-wrap:wrap;gap:6px}
+.opt span{padding-top:4px}
+.opt .on{background:var(--on);color:var(--ink);border-color:var(--on)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.prime{border-color:var(--cream);color:var(--cream)}
+
+.tag{position:absolute;left:103%;top:0;height:100%;width:max-content;display:none;flex-direction:column;justify-content:center;font-size:calc(13px/var(--s));line-height:1.6}
+.over .tag{display:flex}
+.over .floor{cursor:pointer;outline:calc(2px/var(--s)) solid var(--line)}
+.over .floor.cur{outline:calc(3px/var(--s)) solid var(--cream)}
+.over .stage{pointer-events:none}
+@media(max-width:900px){.sess{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.rail{display:flex;gap:6px;border:0;border-bottom:2px solid var(--line);padding:8px}.rail .wide,.rail .dim{display:none}.rowb{width:auto;margin:0}.crew{display:flex;gap:8px;border:0;border-top:2px solid var(--line);padding:8px}.crew>*{flex:0 0 170px;margin:0}.top .opt2{display:none}}
+@media(max-width:600px){:root{--strip:52px}.strip .cnt span{display:none}.top .path{display:none}.note{padding:12px}.board{grid-template-columns:repeat(6,190px)}}
+@media(prefers-reduced-motion:reduce){:root{--t:0ms}}
+</style>
+</head>
+<body>
+<div id="floors"></div>
+<div id="foot"></div>
+<div id="veil" hidden></div>
+<script>
+{
+const COLS=['to do','doing','attention','checking','accepted','rejected'];
+const CV=c=>c==='to do'?'--todo':'--'+c;
+const LABS={claude:['opus 5.6','sonnet 5.5','haiku 5.5'],codex:['gpt-6.2-sol','gpt-6.2-mini'],gemini:['pro','flash'],local:['qwen','mistral']};
+const EFFORT=['low','medium','high','max'],MODE=['plan','edit','review only'],ROLE=['builder','reviewer','tester','researcher','lead'];
+const STATE={working:'--doing',waiting:'--attention',done:'--accepted',idle:'--todo'};
+const WORD={working:'working',waiting:'needs you',done:'done',idle:'idle'};
+const A=(n,lab,model,effort,mode)=>({n,lab,model,effort,mode});
+const C=(t,col,body)=>({t,col,body});
+const S=(name,card,state,agents,log,split)=>({name,card,state,agents,log,split:!!split,view:0,box:'sbx-'+name});
+// log line: [kind, from, text, to]
+const P=[
+ {name:'orchard-pay',path:'github.com/acme/orchard-pay',cards:[
+  C('idempotency keys on the refund endpoint','to do','a retried refund must not pay twice. store the key for 24h.'),
+  C('split the settlement report by currency','to do','one file per currency, same columns as today.'),
+  C('retry a declined capture on the backup acquirer','to do','one retry, then surface the decline.'),
+  C('rate-limit the tokenisation endpoint per merchant','doing','raised after the third support ticket in a month.'),
+  C('sandbox keys stop working against live endpoints','doing','a sandbox key on a live url should fail with a clear message.'),
+  C('partial captures leave the remainder authorised','attention','decide what happens to the part that was not captured.'),
+  C('decline reasons map to one vocabulary','checking','three acquirers, one list of reasons. pr #412 is open.'),
+  C('one webhook endpoint per merchant','accepted','merged in pr #398.'),
+  C('currency conversion quotes expire','accepted','merged in pr #401.'),
+  C('refund receipts carry the original reference','rejected','changed the receipt format for every customer. needs a smaller scope.')],
+  sessions:[
+  S('rate-limit',3,'working',[A('lead','claude','opus 5.6','high','plan'),A('builder','codex','gpt-6.2-sol','medium','edit'),A('reviewer','gemini','pro','high','review only')],[
+   ['you','','limit tokenisation per merchant. sort it out between you.'],
+   ['say','lead','plan: a token bucket per merchant id in redis. builder writes it, reviewer tries to break it.','everyone'],
+   ['say','builder','taking the middleware and the config. what limit do we default to?','lead'],
+   ['say','lead','100 a minute. the busiest merchant peaked at 61 last month.','builder'],
+   ['tool','builder','edited api/middleware/limits.py'],
+   ['tool','builder','ran 38 tests, 38 passed'],
+   ['say','reviewer','two requests at the same moment can both take the last token. make the check atomic.','builder'],
+   ['say','builder','agreed. moving it into one redis script.','reviewer'],
+   ['tool','builder','editing api/middleware/limits.lua']],true),
+  S('partial-capture',5,'waiting',[A('lead','claude','opus 5.6','high','edit'),A('tester','codex','gpt-6.2-sol','high','edit')],[
+   ['you','','work out what to do with the uncaptured part.'],
+   ['tool','lead','read 11 files'],
+   ['say','tester','two of three acquirers release it on their own after 7 days. the third never does.','lead'],
+   ['say','lead','so we either release it ourselves, or hold it for a second capture.','tester'],
+   ['ask','lead','release the remainder at once, or hold it for 7 days in case of a second capture?']]),
+  S('sandbox-keys',4,'working',[A('builder','codex','gpt-6.2-mini','low','edit')],[
+   ['you','','sandbox keys must not work on live urls.'],
+   ['tool','builder','searched for key prefix checks'],
+   ['tool','builder','edited auth/keys.py'],
+   ['say','builder','the check is in. writing a test for the error message.','everyone']]),
+  S('decline-reasons',6,'done',[A('builder','claude','sonnet 5.5','medium','edit'),A('reviewer','codex','gpt-6.2-sol','high','review only')],[
+   ['say','reviewer','all 41 acquirer codes map to a reason. no objections.','builder'],
+   ['say','builder','opened pr #412. it is yours to accept.','everyone']])]},
+ {name:'lantern-cms',path:'github.com/acme/lantern-cms',cards:[
+  C('draft previews expire after a week','to do','the link should say it expired, not 404.'),
+  C('image crops follow the focal point','doing','editors set the focal point, every crop respects it.'),
+  C('two editors on one page overwrite each other','attention','needs a decision on locking.'),
+  C('search ignores accents','accepted','merged in pr #87.')],
+  sessions:[
+  S('focal-crops',1,'working',[A('builder','claude','sonnet 5.5','medium','edit')],[['you','','make crops follow the focal point.'],['tool','builder','read media/crops.ts'],['say','builder','the 16:9 crop is right now. square is next.','everyone']]),
+  S('edit-locking',2,'waiting',[A('lead','codex','gpt-6.2-sol','high','plan'),A('researcher','claude','opus 5.6','medium','plan')],[['say','researcher','a lock is simple but gets stuck when a laptop closes. merging edits is about 3 times the work.','lead'],['ask','lead','lock the page for one editor, or merge both edits?']])]},
+ {name:'tideline-etl',path:'github.com/acme/tideline-etl',cards:[
+  C('backfill the 2025 partitions','to do','run by month, not in one go.'),
+  C('schema drift alert before the load','to do','compare columns, post to slack, stop the load.'),
+  C('retry on a snowflake timeout','checking','three tries with a pause. pr #56 is open.')],
+  sessions:[S('timeout-retry',2,'done',[A('builder','codex','gpt-6.2-sol','medium','edit')],[['tool','builder','ran 112 tests, 112 passed'],['say','builder','opened pr #56.','everyone']])]},
+ {name:'loose-ideas',path:'no repo yet',cards:[],sessions:[S('pricing-page',null,'idle',[A('researcher','claude','opus 5.6','high','plan'),A('critic','gemini','pro','high','plan')],[['you','','argue about how we should price this.'],['say','researcher','per seat is what buyers expect.','critic'],['say','critic','agents do the work, so seats count the wrong thing. charge per finished task.','researcher'],['say','researcher','a finished task is hard to define on an invoice. want us to draft both?','everyone']])]}
+];
+P.forEach(p=>{p.out='';p.sel=0;p.s=0});
+let cur=0,lead=false,over=false,pop=null;
+const $=(q,r=document)=>r.querySelector(q),floors=$('#floors'),foot=$('#foot'),veil=$('#veil');
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const col=(p,c)=>p.cards.filter(x=>x.col===c);
+const flat=p=>COLS.flatMap(c=>col(p,c));
+const needs=p=>p.sessions.filter(s=>s.state==='waiting').length;
+const pr=()=>P[cur],ses=(p=pr())=>p.sessions[p.s];
+const sessOf=(p,c)=>p.sessions.findIndex(s=>s.card!=null&&p.cards[s.card]===c);
+const pip=(s,i)=>`<span class="pip ${s.state==='waiting'?'fill':''}" style="--c:var(${STATE[s.state]})">${i+1}</span>`;
+
+floors.innerHTML=P.map((p,i)=>`<section class="floor" data-floor="${i}"><div class="stage">
+<div class="top"><span class="name">${p.name}</span><span class="dim path">${p.path}</span><span class="sp"></span><span class="need"></span>
+<button data-do="ArrowUp" class="opt2" ${i?'':'disabled'}>↑ ${i?P[i-1].name:'first project'}</button><button data-do="ArrowDown" class="opt2" ${i<P.length-1?'':'disabled'}>↓ ${i<P.length-1?P[i+1].name:'last project'}</button><button data-do="KeyP">all projects</button></div>
+<div class="well"><div class="stripes"><div class="note"><span class="cream">${p.name}</span> <span class="dim sum"></span><dl>
+<dt><kbd>,</kbd></dt><dd>slide the board in and out</dd><dt><kbd>.</kbd></dt><dd>slide the session in and out</dd>
+<dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>next project</dd><dt><kbd>p</kbd></dt><dd>step back and see all projects</dd>
+<dt><kbd>ctrl+x</kbd></dt><dd>inside a session, press this first. then the same keys work.</dd></dl></div></div>
+<div class="drawer left"><div class="body"><div class="board"></div></div><button class="strip" data-do="Comma" aria-label="board"></button></div>
+<div class="drawer right"><button class="strip" data-do="Period" aria-label="session"></button><div class="body"><div class="sess"><div class="rail"></div>
+<div class="term"><div class="tabs"></div><div class="log"></div><label class="say"><span class="cream to"></span><input id="say${i}" autocomplete="off" spellcheck="false" aria-label="message"></label></div><div class="crew"></div></div></div></div>
+</div></div><div class="tag"></div></section>`).join('');
+const F=[...floors.children];
+
+function drawBoard(i){const p=P[i],f=F[i],list=flat(p);p.sel=Math.max(0,Math.min(p.sel,list.length-1));
+ $('.left .strip',f).innerHTML='<kbd>,</kbd>'+COLS.map(c=>`<span class="cnt" style="color:var(${CV(c)})"><b>${col(p,c).length}</b><span>${c}</span></span>`).join('');
+ $('.board',f).innerHTML=COLS.map(c=>`<div class="col"><h3><span>${c}</span><span>${col(p,c).length}</span></h3>${col(p,c).map(x=>{const k=list.indexOf(x),si=sessOf(p,x),s=p.sessions[si];
+  return `<div class="card ${k===p.sel?'sel':''}" data-card="${k}" style="${c==='to do'?'':`--c:var(${CV(c)})`}"><div class="t">${esc(x.t)}</div><div class="f"><span>${s?s.agents.length+(s.agents.length>1?' agents':' agent'):c==='to do'?'not started':'closed'}</span>${s?`<span>. ${si+1}</span>`:''}</div></div>`}).join('')}</div>`).join('');
+ const n=needs(p);$('.need',f).innerHTML=n?`<span style="color:var(--attention)">${n} need${n>1?'':'s'} you</span>`:'';
+ $('.sum',f).textContent=`· ${p.cards.length} cards · ${p.sessions.length} session${p.sessions.length>1?'s':''}${n?` · ${n} need${n>1?'':'s'} you`:''}`;
+ $('.tag',f).innerHTML=`<span class="cream">${p.name}</span><span class="dim">${p.cards.length} cards, ${p.sessions.length} session${p.sessions.length>1?'s':''}</span><span style="color:var(--attention)">${n?`${n} need${n>1?'':'s'} you`:'&nbsp;'}</span>`;
+}
+function drawSess(i){const p=P[i],f=F[i],s=ses(p);
+ $('.right .strip',f).innerHTML='<kbd>.</kbd>'+p.sessions.map(pip).join('')+`<span class="cnt">${p.sessions.reduce((n,x)=>n+x.agents.length,0)}<br><span>agents</span></span>`;
+ $('.rail',f).innerHTML='<div class="dim" style="margin-bottom:8px">sessions</div>'+p.sessions.map((x,k)=>`<button class="rowb ${k===p.s?'sel':''}" data-sess="${k}">${pip(x,k)}<span>${esc(x.name)}</span></button>`).join('')+'<button class="wide" data-do="KeyN" style="margin-top:8px">new session</button>';
+ s.view=Math.min(s.view,s.agents.length);
+ $('.tabs',f).innerHTML=['everyone',...s.agents.map(a=>a.n)].map((n,k)=>`<button data-view="${k}" class="${k===s.view?'sel':''}">${n}</button>`).join('');
+ const a=s.agents[s.view-1],lines=a?s.log.filter(l=>l[1]===a.n||l[3]===a.n||l[0]==='you'&&(!l[3]||l[3]===a.n)):s.log;
+ const log=$('.log',f);log.innerHTML=(a?`<p class="dim">only what ${a.n} said, did and heard. what you type here goes to ${a.n} alone.</p>`:'')+lines.map(([k,w,t,to])=>k==='you'?`<p class="you">❯ ${to?`<span class="dim">to ${to}:</span> `:''}${esc(t)}</p>`:k==='tool'?`<p class="tool">· ${s.agents.length>1?w+' ':''}${esc(t)}</p>`:k==='ask'?`<p class="ask">${w} asks you: ${esc(t)}</p>`:k==='sys'?`<p class="sys">${esc(t)}</p>`:`<p><span class="who">${w}</span>${to&&to!=='everyone'?` <span class="dim">→ ${to}</span>`:''}  ${esc(t)}</p>`).join('');log.scrollTop=log.scrollHeight;
+ $('.to',f).textContent=(a?a.n:'everyone')+' ❯';
+ const c=p.cards[s.card];
+ $('.crew',f).innerHTML=`<div><span style="color:var(${STATE[s.state]})">${WORD[s.state]}</span><div class="dim">${c?esc(c.t):'no card, just talking'}</div><div class="dim">container ${esc(s.box)}</div><hr></div>`+
+  s.agents.map((x,k)=>`<div class="agent ${k+1===s.view?'sel':''}" data-view="${k+1}"><div class="h"><span class="cream">${x.n}</span><span class="dim">${x.lab}</span></div><div>${x.model}</div><div class="dim">${x.effort} effort, ${x.mode}</div><button data-off="${k}">offboard</button></div>`).join('')+
+  `<button class="wide prime" data-do="KeyA">onboard an agent</button><button class="wide" data-do="KeyT">${s.split?'splitting the work':'working it out together'}</button>`;
+}
+function place(){const n=P.length,H=floors.clientHeight,W=floors.clientWidth,s=Math.min(.3,(H-40)/(n*H*1.12));
+ floors.classList.toggle('over',over);
+ F.forEach((f,i)=>{f.style.setProperty('--s',s);f.classList.toggle('cur',i===cur);f.inert=!over&&i!==cur;
+  const x=Math.max(16,(W-W*s-230)/2),y=(H-n*H*s*1.12)/2+i*H*s*1.12+H*s*.06;
+  f.style.transform=over?`translate(${x}px,${y}px) scale(${s})`:`translateY(${(i-cur)*100}%)`;
+  $('.left',f).classList.toggle('out',P[i].out==='board');$('.right',f).classList.toggle('out',P[i].out==='sess')});
+}
+const K=(k,t)=>`<span><kbd>${k}</kbd> ${t}</span>`;
+function drawFoot(){foot.classList.toggle('lead',lead);const o=pr().out;
+ foot.innerHTML=over?K('↑ ↓','pick a project')+K('enter','go in'):
+ lead?'<span>ctrl+x, then</span>'+K(',','board')+K('.','close')+K('1-9','session')+K('← →','agent')+K('↑ ↓','project')+K('p','all projects')+K('a','onboard')+K('o','offboard')+K('t','split')+K('n','new')+K('esc','type'):
+ o==='sess'?K('ctrl+x','then any key to move')+'<span class="dim">everything else you type goes to the agents</span>':
+ o==='board'?K('← → ↑ ↓','cards')+K('enter','open card')+K('.','go to its session')+K(',','close board')+K('shift+↑ ↓','project')+K('p','all projects'):
+ K(',','board')+K('.','session')+K('1-9','a session')+K('↑ ↓','project')+K('p','all projects')+'<span class="dim">mockup, sample data</span>';
+}
+function draw(){P.forEach((_,i)=>{drawBoard(i);drawSess(i)});place();drawFoot();focus()}
+function focus(){if(pr().out==='sess'&&!pop&&!over)$('#say'+cur).focus({preventScroll:true});else if(document.activeElement?.tagName==='INPUT'||document.activeElement?.tagName==='BUTTON')document.activeElement.blur()}
+
+function go(d){cur=Math.max(0,Math.min(P.length-1,cur+d))}
+function openCard(c){const p=pr();let i=sessOf(p,c);
+ if(i<0){if(c.col!=='to do')return card(c);
+  p.sessions.push(S(c.t.split(' ').slice(0,2).join('-'),p.cards.indexOf(c),'working',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started for this card'],['say','lead','i have read the card. onboard someone to build it, or tell me to do it alone.','everyone']]));c.col='doing';p.sel=flat(p).indexOf(c);i=p.sessions.length-1}
+ p.s=i;p.out='sess'}
+// the same keys everywhere; inside a session they come after ctrl+x
+function run(code){const p=pr(),s=ses();
+ if(code==='Comma')p.out=p.out==='board'?'':'board';
+ else if(code==='Period'){if(p.out==='board'&&flat(p).length)openCard(flat(p)[p.sel]);else p.out=p.out==='sess'?'':'sess'}
+ else if(code==='ArrowUp')go(-1);else if(code==='ArrowDown')go(1);
+ else if(code==='ArrowLeft'||code==='ArrowRight'){const n=s.agents.length+1;s.view=(s.view+(code==='ArrowLeft'?n-1:1))%n}
+ else if(code==='KeyP')over=!over;
+ else if(/^Digit[1-9]$/.test(code)){const n=+code[5]-1;if(p.sessions[n]){p.s=n;p.out='sess'}}
+ else if(code==='KeyN'){p.sessions.push(S('session-'+(p.sessions.length+1),null,'idle',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started'],['say','lead','ready. what are we doing?','everyone']]));p.s=p.sessions.length-1;p.out='sess'}
+ else if(code==='KeyA'&&p.out==='sess')pop={kind:'add',row:0,v:{lab:'codex',model:'gpt-6.2-sol',effort:'medium',mode:'edit',role:'builder'}};
+ else if(code==='KeyO'&&p.out==='sess'&&s.view)off(s.view-1);
+ else if(code==='KeyT'&&p.out==='sess'){s.split=!s.split;s.log.push(['sys','',s.split?'from now on: split the work, one part each':'from now on: work it out together'])}
+ else return false;
+ return true}
+function off(k){const s=ses(),a=s.agents[k];if(s.agents.length<2){s.log.push(['sys','','the last agent stays. end the session instead.']);return}
+ s.agents.splice(k,1);s.view=0;s.log.push(['sys','',`${a.n} (${a.lab} ${a.model}) left. its transcript stays, and its notes went to ${s.agents[0].n}.`])}
+function add(){const s=ses(),v=pop.v;let n=v.role,k=2;while(s.agents.some(a=>a.n===n))n=v.role+'-'+k++;
+ s.agents.push(A(n,v.lab,v.model,v.effort,v.mode));s.log.push(['sys','',`${n} joined: ${v.lab} ${v.model}, ${v.effort} effort, ${v.mode}`]);pop=null;
+ later(s,[['say',n,s.split?'i have read the transcript. which part is mine?':'i have read the transcript. i am in.',s.agents[0].n],['say',s.agents[0].n,s.split?'take the tests. i will not touch those files.':'good. look at the last change first and tell me what you would do differently.',n]])}
+function later(s,lines){lines.forEach((l,i)=>setTimeout(()=>{s.log.push(l);P.forEach((p,k)=>p.sessions.includes(s)&&drawSess(k))},900*(i+1)))}
+function send(t){const p=pr(),s=ses(),a=s.agents[s.view-1],L=s.agents[0].n;s.log.push(['you','',t,a?.n]);
+ const q=s.state==='waiting';if(q){s.log.forEach(l=>{if(l[0]==='ask')l[0]='say'});const c=p.cards[s.card],keep=flat(p)[p.sel];if(c)c.col='doing';p.sel=Math.max(0,flat(p).indexOf(keep))}
+ s.state='working';
+ const o=s.agents.slice(1).map(x=>x.n);
+ later(s,a?[['say',a.n,'got it. changing course now.'],['tool',a.n,'picked the task up again']]:q?[['say',L,'clear. going with that.','everyone'],...(o[0]?[['say',o[0],'i will cover it with a test.',L]]:[]),['tool',L,'started editing']]:
+  s.split&&o.length?[['say',L,'splitting it: '+s.agents.map((x,i)=>x.n+' takes '+['the plan and the merge','the code','the review','the tests','the docs'][i%5]).join(', ')+'.','everyone'],...o.map(n=>['say',n,'on it.',L])]:
+  [['say',L,'here is how i would do it. objections?','everyone'],...o.map((n,i)=>['say',n,i?'fine by me.':'one: keep the change smaller, then we can check it today.',L]),['say',L,'agreed. starting.','everyone']])}
+
+function optsOf(v){return[['lab',Object.keys(LABS)],['model',LABS[v.lab]],['effort',EFFORT],['mode',MODE],['role',ROLE]]}
+function card(c){pop={kind:'card',c}}
+function drawPop(){veil.hidden=!pop;if(!pop)return;
+ if(pop.kind==='add'){veil.innerHTML=`<div class="pop" role="dialog" aria-label="onboard an agent"><h2>onboard an agent into ${esc(ses().name)}</h2><div class="dim">it joins the same container and reads the transcript first</div><hr>${optsOf(pop.v).map(([k,o],r)=>`<div class="opt ${r===pop.row?'sel':''}"><span class="dim">${k}</span><div>${o.map(x=>`<button data-opt="${r}|${x}" class="${pop.v[k]===x?'on':''}">${x}</button>`).join('')}</div></div>`).join('')}<div class="acts"><button class="prime" data-pop="ok">enter: onboard</button><button data-pop="no">esc: cancel</button><span class="dim" style="align-self:center">↑ ↓ row, ← → choice</span></div></div>`}
+ else{const c=pop.c,p=pr(),s=p.sessions[sessOf(p,c)];veil.innerHTML=`<div class="pop" role="dialog" aria-label="card"><h2>${esc(c.t)}</h2><div style="color:var(${CV(c.col)})">${c.col}</div><hr><div>${esc(c.body)}</div>${s?`<hr><div class="dim">session ${esc(s.name)}</div>${s.agents.map(a=>`<div>${a.n} <span class="dim">${a.lab} ${a.model}, ${a.effort}</span></div>`).join('')}<div style="margin-top:8px" class="dim">last: ${esc(s.log[s.log.length-1][2])}</div>`:''}<div class="acts">${s||c.col==='to do'?`<button class="prime" data-pop="go">. ${s?'go to its session':'start a session'}</button>`:''}<button data-pop="no">esc: close</button></div></div>`}}
+function popDo(k){if(k==='ok')add();else if(k==='go'){const c=pop.c;pop=null;openCard(c)}else pop=null}
+function pick(r,x){const k=optsOf(pop.v)[r][0];pop.row=r;pop.v[k]=x;if(k==='lab')pop.v.model=LABS[x][0]}
+function all(){draw();drawPop()}
+function moveSel(code){const p=pr(),list=flat(p),c=list[p.sel];if(!c)return;const cs=COLS.filter(x=>col(p,x).length);let ci=cs.indexOf(c.col),r=col(p,c.col).indexOf(c);
+ if(code==='ArrowUp')r--;if(code==='ArrowDown')r++;if(code==='ArrowLeft')ci--;if(code==='ArrowRight')ci++;
+ ci=Math.max(0,Math.min(cs.length-1,ci));const l=col(p,cs[ci]);p.sel=list.indexOf(l[Math.max(0,Math.min(l.length-1,r))])}
+
+addEventListener('keydown',e=>{const c=e.code;if(/^(Shift|Control|Alt|Meta)/.test(e.key))return;
+ const eat=()=>{e.preventDefault();all();if(pr().out==='board')$('.card.sel',F[cur])?.scrollIntoView({block:'nearest',inline:'nearest'})};
+ if(pop){if(c==='Escape'){pop=null;return eat()}
+  if(pop.kind==='card'){if(c==='Period'||c==='Enter'){popDo(pop.c.col==='to do'||sessOf(pr(),pop.c)>=0?'go':'no');eat()}return}
+  const o=optsOf(pop.v);if(c==='Enter'){add();return eat()}
+  if(c==='ArrowUp'||c==='ArrowDown'){pop.row=(pop.row+(c==='ArrowUp'?4:1))%5;return eat()}
+  if(c==='ArrowLeft'||c==='ArrowRight'){const[k,l]=o[pop.row];pick(pop.row,l[(l.indexOf(pop.v[k])+(c==='ArrowLeft'?l.length-1:1))%l.length]);return eat()}return}
+ if(over){if(c==='ArrowUp')go(-1);else if(c==='ArrowDown')go(1);else if(c==='Enter'||c==='KeyP'||c==='Escape')over=false;else return;return eat()}
+ if(e.ctrlKey&&c==='KeyX'){lead=!lead;return eat()}
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(lead){const stay=c.startsWith('Arrow');run(c);if(!stay)lead=false;return eat()}
+ const o=pr().out;
+ if(o==='sess'){if(c==='Enter'){const i=$('#say'+cur),t=i.value.trim();if(t){i.value='';send(t)}eat()}return}
+ if(o==='board'&&c.startsWith('Arrow')&&!e.shiftKey){moveSel(c);return eat()}
+ if(o==='board'&&c==='Enter'){const x=flat(pr())[pr().sel];if(x)card(x);return eat()}
+ if(c==='Escape'){pr().out='';return eat()}
+ if(o!=='sess'&&/^Arrow(Left|Right)$/.test(c))return;
+ if(run(c))eat()});
+addEventListener('click',e=>{const t=q=>e.target.closest(q);let b;
+ if(pop){if(b=t('[data-opt]')){const[r,x]=b.dataset.opt.split('|');pick(+r,x)}else if(b=t('[data-pop]'))popDo(b.dataset.pop);else if(e.target===veil)pop=null;else return;return all()}
+ if(over){if(b=t('[data-floor]')){cur=+b.dataset.floor}over=false;return all()}
+ lead=false;
+ if(b=t('[data-do]')){run(b.dataset.do==='Period'&&pr().out==='board'?(pr().out='','Period'):b.dataset.do)}
+ else if(b=t('[data-off]'))off(+b.dataset.off);
+ else if(b=t('[data-view]'))ses().view=+b.dataset.view;
+ else if(b=t('[data-sess]'))pr().s=+b.dataset.sess;
+ else if(b=t('[data-card]')){const k=+b.dataset.card;if(pr().sel===k)card(flat(pr())[k]);pr().sel=k}
+ else{if(!getSelection().toString())focus();return drawFoot()}
+ all()});
+let wheel=0;addEventListener('wheel',e=>{if(pop||over||pr().out||Math.abs(e.deltaY)<20||Date.now()-wheel<700)return;wheel=Date.now();go(e.deltaY>0?1:-1);all()},{passive:true});
+const ro=new ResizeObserver(place);ro.observe(floors);
+all();
+}
+</script>
+</body>
+</html>
