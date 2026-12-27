@@ -52,6 +52,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 /* the focus look of smortui (.focus-glow): lift, inset ring, inner glow, light over the whole face. loud on cards, soft inside a panel */
 [data-k]{transition:transform 140ms,filter 140ms,box-shadow 140ms}
 .lit{position:relative;z-index:2;transform:scale(1.01);filter:saturate(1.23) brightness(1.13);box-shadow:inset 0 0 0 2px var(--cream),inset 0 0 4px .75px color-mix(in srgb,var(--cream) 65%,transparent)}
+.term.lit{transform:none;filter:none}
 .card.lit{transform:scale(1.03);filter:saturate(1.7) brightness(1.4);box-shadow:inset 0 0 0 3px var(--cream),inset 0 0 8px 1.5px color-mix(in srgb,var(--cream) 65%,transparent)}
 .chip{display:inline-block;background:var(--on);color:var(--ink);padding:0 7px;line-height:1.45;white-space:nowrap}
 .crumb{display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}.top .name{border:0}
@@ -153,7 +154,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 <li>the first round had three roster views. round five replaced them.</li></ul>
 <div class="cream">second round: no native shells</div>
 <ul><li>fabian: every session window is ours. no claude or codex terminal inside it, only the commands we support.</li>
-<li>eight commands: hire, fire, model, effort, mode, skill, stop, team. / opens the list and completes each word. @name talks to one agent. an unknown command is never passed on.</li>
+<li>nine commands: hire, fire, model, effort, mode, skill, message, stop, team. / opens the list and completes each word. /message builder ... talks to one agent. an unknown command is never passed on.</li>
 <li>the same things by key, when not typing: h hire, f fire, e adjust, + and - effort (all agents, or the open one), s skill, t together or split.</li>
 <li>model, effort and mode change from the next turn. another lab means another agent, since memory does not carry over.</li></ul>
 <div class="cream">fourth round: arrows walk the open panels</div>
@@ -170,7 +171,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 <li>the session title above the chat holds state, percent done, messages and the card. percent done = finished steps / planned steps.</li>
 <li>who talks to whom is an overlay, from the button in the title or v. the "now" and "in order" views are gone.</li>
 <li>context is a sample number. claude's status line reports the real one (engine/status_hook.py). not yet checked: codex, and claude without its terminal. tokens are real: claude and codex both report them, see smortboard/labs.</li>
-<li>arrow order: cards, sessions, chat, roster.</li></ul>
+<li>arrow order: cards, sessions, chat, roster. the chat is one stop: the whole window lights up, up and down scroll it, enter types. up at its top goes to the title.</li></ul>
 <div class="cream">what a card is</div>
 <ul><li>fabian: a card is a distinct unit of work that agents tackle, not a fine-grained task.</li>
 <li>so the crew plans the steps inside it. they show on the card (3 of 6) and in the open card, and never become cards of their own.</li></ul>
@@ -275,7 +276,7 @@ floors.innerHTML=P.map((p,i)=>`<section class="floor" data-floor="${i}"><div cla
 <dt><kbd>,</kbd></dt><dd>the board, in from the left</dd><dt><kbd>.</kbd></dt><dd>the session, in from the right. both can be open</dd><dt><kbd>← ↑ ↓ →</kbd></dt><dd>move through what is open</dd><dt><kbd>shift ↑ ↓</kbd></dt><dd>the project above or below</dd><dt><kbd>enter</kbd></dt><dd>go in: a card's session, type a message</dd><dt><kbd>esc</kbd></dt><dd>come back out, one step at a time</dd></dl></div></div>
 <div class="drawer left"><div class="body"><div class="board" data-z="board"></div></div><div class="strip"><button class="slim" data-do="Comma" aria-label="slide the board back"><kbd>,</kbd><span>←</span></button><div class="full"></div></div></div>
 <div class="drawer right"><div class="strip"><button class="slim" data-do="Period" aria-label="slide the session back"><kbd>.</kbd><span>→</span></button><div class="full"></div></div><div class="body"><div class="sess"><div class="rail" data-z="rail"></div>
-<div class="term" data-z="mid"><div class="head"></div><div class="log"></div><div class="menu" hidden></div><label class="say" data-k="say" data-r="say" data-t="message"><span class="cream to"></span><input id="say${i}" autocomplete="off" spellcheck="false" aria-label="message" placeholder="say something, or / for commands"></label></div><div class="crew" data-z="crew"></div></div></div></div>
+<div class="term" data-z="mid" data-k="chat" data-t="chat"><div class="head"></div><div class="log"></div><div class="menu" hidden></div><label class="say"><span class="cream to"></span><input id="say${i}" autocomplete="off" spellcheck="false" aria-label="message" placeholder="say something, or / for commands"></label></div><div class="crew" data-z="crew"></div></div></div></div>
 </div></div><div class="tag"></div></section>`).join('');
 const F=[...floors.children];
 // write only what changed, so a redraw does not restart the glow or lose a scroll position
@@ -338,16 +339,19 @@ function place(){const n=P.length,H=floors.clientHeight,W=floors.clientWidth,s=M
 }
 const K=(k,t)=>`<span><kbd>${k}</kbd> ${t}</span>`;
 // p.f names the control that has the focus. a control carries its name in data-k and its row in data-r, its column block in data-z
-const inBoard=(p=pr())=>p.f.startsWith('card:'),shut=(p=pr())=>!p.L&&!p.R,zoneOf=k=>/^card:/.test(k)?'board':/^(sess:|new)/.test(k)?'rail':/^(say|cardof|talk)$/.test(k)?'mid':'crew';
-const home=(z,p=pr())=>z==='board'?'card:'+p.sel:z==='rail'?'sess:'+p.s:z==='mid'?'say':'tab:'+ses(p).view;
+const inBoard=(p=pr())=>p.f.startsWith('card:'),shut=(p=pr())=>!p.L&&!p.R,zoneOf=k=>/^card:/.test(k)?'board':/^(sess:|new)/.test(k)?'rail':/^(chat|cardof|talk)$/.test(k)?'mid':'crew';
+const home=(z,p=pr())=>z==='board'?'card:'+p.sel:z==='rail'?'sess:'+p.s:z==='mid'?'chat':'tab:'+ses(p).view;
 const ctl=(k,f=F[cur])=>$(`[data-k="${k}"]`,f);
 // the focus can only sit in a panel that is open
 function settle(p=pr()){if(!p.R)typ=false;if(p.L&&p.R&&tight())p[inBoard(p)?'R':'L']=false;if(p.L&&!p.R)p.f=home('board',p);else if(p.R&&!p.L&&inBoard(p))p.f=home('mid',p)}
-function land(k){const p=pr(),n=+k.split(':')[1];p.f=k;if(k.startsWith('card:'))p.sel=n;else if(k.startsWith('sess:'))p.s=n;else if(k.startsWith('tab:'))ses(p).view=n;}
+function land(k){const p=pr(),n=+k.split(':')[1];if(k.startsWith('scroll:')){$('.log',F[cur]).scrollTop+=n*64;return}p.f=k;if(k.startsWith('card:'))p.sel=n;else if(k.startsWith('sess:'))p.s=n;else if(k.startsWith('tab:'))ses(p).view=n;}
 // where an arrow leads from here, as a control name. only through panels that are open, in the order they stand on screen
 function dest(c){const p=pr(),z=zoneOf(p.f),d=c==='ArrowUp'?-1:c==='ArrowDown'?1:0,x=c==='ArrowLeft'?-1:c==='ArrowRight'?1:0;if(shut(p))return null;
  if(z==='board'){const was=p.sel;moveSel(c);const now=p.sel;p.sel=was;if(now!==was)return'card:'+now;if(x<1||!p.R)return null;const k=sessOf(p,flat(p)[was]);return'sess:'+(k<0?p.s:k)}
  const rows=[];$(`[data-z=${z}]`,F[cur]).querySelectorAll('[data-k]').forEach(e=>{if(!e.getClientRects().length)return;const l=rows[rows.length-1];l&&l.r===e.dataset.r?l.push(e.dataset.k):rows.push(Object.assign([e.dataset.k],{r:e.dataset.r}))});
+ if(z==='mid')rows.push(Object.assign(['chat'],{r:'chat'}));
+ // up and down read the transcript first, and leave it at its top
+ if(d&&p.f==='chat'){const l=$('.log',F[cur]);if(d<0?l.scrollTop>1:l.scrollTop+l.clientHeight<l.scrollHeight-1)return'scroll:'+d}
  const r=rows.findIndex(l=>l.includes(p.f));if(r<0)return null;
  if(d){const l=rows[r+d];return l?l[0]:null}
  const k=rows[r][rows[r].indexOf(p.f)+x];if(k)return k;
@@ -356,16 +360,16 @@ function dest(c){const p=pr(),z=zoneOf(p.f),d=c==='ArrowUp'?-1:c==='ArrowDown'?1
  return home(z==='mid'?'rail':'mid')}
 function light(){F.forEach((f,i)=>{const p=P[i];f.querySelectorAll('.lit').forEach(e=>e.classList.remove('lit'));f.classList.toggle('typing',i===cur&&typ);if(i!==cur||shut(p)||over)return;
  if(!ctl(p.f)&&!inBoard(p)){p.f=home(zoneOf(p.f))}
- const e=ctl(typ?'say':p.f);if(!e)return;e.classList.add('lit');e.scrollIntoView({block:'nearest',inline:'nearest'});})}
+ const e=typ?$('.say',f):ctl(p.f);if(!e)return;e.classList.add('lit');e.scrollIntoView({block:'nearest',inline:'nearest'});})}
 function crumb(){P.forEach((p,i)=>{const s=ses(p),a=s.agents[s.view-1];$('.crumb',F[i]).innerHTML=shut(p)?`<span class="dim">${p.path}</span>`:inBoard(p)?'<span class="dim">›</span> board':`<span class="dim">›</span> ${esc(s.name)} <span class="dim">›</span> ${a?a.n:'everyone'}`;$('.say input',F[i]).placeholder=typ?'say something, or / for commands':'press enter to type here'})}
 function cross(d){const o=pr();if(!P[cur+d])return;cur+=d;const p=pr();p.L=o.L;p.R=o.R;typ=false;p.f=home(zoneOf(o.f))}
 const A4=[['←','ArrowLeft'],['↑','ArrowUp'],['↓','ArrowDown'],['→','ArrowRight']];
 function arrows(){const l=A4.map(([k,c])=>[k,dest(c)]).filter(x=>x[1]),b=inBoard(),i=l.filter(x=>b&&x[1].startsWith('card:')).map(x=>x[0]).join(' ');
- return(i?K(i,'cards'):'')+l.filter(x=>!(b&&x[1].startsWith('card:'))).map(([k,d])=>{const e=ctl(d);return K(k,d.startsWith('card:')?'the cards':esc(e?.dataset.t||e?.textContent||''))}).join('')}
+ return(i?K(i,'cards'):'')+l.filter(x=>!(b&&x[1].startsWith('card:'))).map(([k,d])=>{const e=ctl(d);return K(k,d.startsWith('scroll:')?'scroll':d.startsWith('card:')?'the cards':esc(e?.dataset.t||e?.textContent||''))}).join('')}
 function drawFoot(){const p=pr();crumb();const z=zoneOf(p.f),both=p.L&&p.R,c=flat(p)[p.sel];
  foot.innerHTML=over?K('↑ ↓','pick a project')+K('enter','go in'):
  shut(p)?K(',','board')+K('.','session')+K('shift ↑ ↓','other project')+K('1-9','a session')+K('esc','all projects')+'<span class="dim">mockup, sample data</span>':
- typ?K('enter','send')+K('/','commands')+K('@','one agent')+K('esc','stop typing, move around'):
+ typ?K('enter','send')+K('/','commands')+K('esc','stop typing, move around'):
  z==='board'?arrows()+(c&&sessOf(p,c)>=0?K('enter','its session')+K('space','open card'):K('enter','open card'))+K('.',p.R?'close session':'session next to it')+K('esc','close'):
  arrows()+K('enter',/^(cardof|talk|new|adjust|skill|fire|hire|team)$/.test(p.f)?'press':'type')+K('esc','close')+'<span class="dim">│</span>'+K('h','hire')+K('f','fire')+K('e','adjust')+K('+ -','effort')+K('s','skill')+K('t','split')+K('v','who talks')}
 function draw(){settle();P.forEach((_,i)=>{drawBoard(i);drawSess(i)});place();light();drawFoot();focus()}
@@ -399,24 +403,23 @@ function run(code){const p=pr(),s=ses(),inS=p.R&&!inBoard();
  return true}
 // our own command line: a fixed list, nothing else is passed through
 const SKILLS={'code-review':'look for bugs in the change','write-tests':'cover the change with tests','simplify':'make the change smaller','security-review':'look for holes','ship':'commit, push, open a pr','write-like-fabs':'rewrite text in your voice'};
-const CMDS={hire:['bring an agent in',['lab','model','effort']],fire:['send an agent home, its transcript stays',['agent']],model:['switch the model of an agent',['agent','model']],effort:['turn the effort up or down',['agent','effort']],mode:['plan, edit or review',['agent','mode']],skill:['run a skill',['agent','skill']],stop:['stop an agent mid-turn',['agent']],team:['work together or split the work',['how']]};
+const CMDS={hire:['bring an agent in',['lab','model','effort']],fire:['send an agent home, its transcript stays',['agent']],model:['switch the model of an agent',['agent','model']],effort:['turn the effort up or down',['agent','effort']],mode:['plan, edit or review',['agent','mode']],skill:['run a skill',['agent','skill']],message:['say something to one agent only',['agent']],stop:['stop an agent mid-turn',['agent']],team:['work together or split the work',['how']]};
 const slug=x=>x.replace(/ /g,'-'),box=()=>$('#say'+cur);let msel=0;
 const target=s=>s.agents.length===1?s.agents[0]:s.agents[s.view-1];
 function note(s,key,t){const l=s.log[s.log.length-1];if(l[0]==='sys'&&l[3]===key)l[2]=t;else s.log.push(['sys','',t,key])}
 function prefill(t){typ=true;box().value=t;msel=0}
 function menu(){const s=ses(),t=box().value,only=target(s);
- if(/^@\S*$/.test(t))return{cap:'talk to one agent',items:s.agents.filter(a=>a.n.startsWith(t.slice(1))).map(a=>[a.n,a.lab+' '+a.model]),at:true};
  if(t[0]!=='/')return null;
  const w=t.slice(1).split(' '),last=w[w.length-1];
  if(w.length===1)return{cap:'commands',items:Object.entries(CMDS).filter(([k])=>k.startsWith(last)).map(([k,v])=>[k,v[0]]),none:'there is no such command. these are all: '+Object.keys(CMDS).join(', '),done:[]};
+ if(w[0]==='message'&&w.length>2&&s.agents.some(a=>a.n===w[1]))return w.slice(2).join('').trim()?null:{cap:'to '+w[1]+' only',items:[],none:'type your message, enter sends it'};
  const c=CMDS[w[0]];if(!c)return{cap:'commands',items:[],none:'there is no such command. these are all: '+Object.keys(CMDS).join(', ')};
- const args=c[1].filter(a=>a!=='agent'||!only),i=w.length-2,kind=args[i];if(!kind)return{cap:w[0],items:[],none:'that is one word too many'};
+ const args=c[1].filter(a=>a!=='agent'||!only||w[0]==='message'),i=w.length-2,kind=args[i];if(!kind)return{cap:w[0],items:[],none:'that is one word too many'};
  const ag=only||s.agents.find(a=>a.n===w[1]),L={lab:()=>Object.keys(LABS).map(x=>[x,LABS[x].join(', ')]),model:()=>(LABS[w[0]==='hire'?w[1]:ag?.lab]||[]).map(x=>[x,ag?.model===x&&w[0]!=='hire'?'now':'']),effort:()=>EFFORT.map(x=>[x,ag?.effort===x&&w[0]!=='hire'?'now':'']),mode:()=>MODE.map(x=>[x,ag?.mode===x?'now':'']),agent:()=>s.agents.map(a=>[a.n,`${a.lab} ${a.model}, ${a.effort}, ${a.mode}`]),skill:()=>Object.entries(SKILLS),how:()=>[['together','everyone thinks about the same thing'],['split','one part each']]};
- return{cap:`${w[0]}${only&&c[1].includes('agent')?' '+only.n:''}: pick ${kind==='how'?'one':kind==='agent'?'an agent':'the '+kind}`,items:L[kind]().filter(([x])=>slug(x).includes(last)),none:'nothing matches',done:w.slice(0,-1),end:i===args.length-1,ag}}
-function drawMenu(){const el=$('.menu',F[cur]),m=typ&&!pop?menu():null;el.hidden=!m;if(!m)return;msel=Math.max(0,Math.min(msel,m.items.length-1));
+ return{cap:`${w[0]}${only&&w[0]!=='message'&&c[1].includes('agent')?' '+only.n:''}: pick ${kind==='how'?'one':kind==='agent'?'an agent':'the '+kind}`,items:L[kind]().filter(([x])=>slug(x).includes(last)),none:'nothing matches',done:w.slice(0,-1),end:w[0]!=='message'&&i===args.length-1,ag}}
+function drawMenu(){const S=ses(),to=box().value.match(/^\/message (\S+) /)?.[1];$('.to',F[cur]).textContent=(S.agents.some(a=>a.n===to)?to:S.agents[S.view-1]?.n||'everyone')+' ❯';const el=$('.menu',F[cur]),m=typ&&!pop?menu():null;el.hidden=!m;if(!m)return;msel=Math.max(0,Math.min(msel,m.items.length-1));
  el.innerHTML=`<div class="cap dim">${esc(m.cap)}</div>`+(m.items.map(([k,d],i)=>`<button data-take="${i}" class="${i===msel?'sel':''}"><span>${esc(k)}</span><span class="dim">${esc(d)}</span></button>`).join('')||`<div class="cap">${esc(m.none||'nobody by that name')}</div>`);$('.sel',el)?.scrollIntoView({block:'nearest'})}
 function take(k){const m=menu(),it=m?.items[k];if(!it)return;const b=box();msel=0;
- if(m.at){b.value='@'+it[0]+' ';return}
  if(!m.done.length&&it[0]==='hire'){b.value='';run('KeyH');return}
  if(m.end){b.value='';exec(m.done,it[0],m.ag);return}
  b.value='/'+[...m.done,slug(it[0])].join(' ')+' '}
@@ -434,7 +437,7 @@ function add(){const s=ses(),v=pop.v;let n=v.role,k=2;while(s.agents.some(a=>a.n
  s.agents.push(A(n,v.lab,v.model,v.effort,v.mode));s.log.push(['sys','',`${n} joined: ${v.lab} ${v.model}, ${v.effort} effort, ${v.mode}`]);pop=null;
  later(s,[['say',n,s.split?'i have read the transcript. which part is mine?':'i have read the transcript. i am in.',s.agents[0].n],['say',s.agents[0].n,s.split?'take the tests. i will not touch those files.':'good. look at the last change first and tell me what you would do differently.',n]])}
 function later(s,lines){lines.forEach((l,i)=>setTimeout(()=>{if(l[1]&&!s.agents.some(a=>a.n===l[1]&&!a.stop))return;s.log.push(l);P.forEach((p,k)=>p.sessions.includes(s)&&drawSess(k));light()},900*(i+1)))}
-function send(t){const p=pr(),s=ses(),at=t.match(/^@(\S+)\s+(.+)/),to=at&&s.agents.find(x=>x.n===at[1]),a=to||s.agents[s.view-1],L=s.agents[0].n;if(to)t=at[2];(a?[a]:s.agents).forEach(x=>x.stop=false);s.log.push(['you','',t,a?.n]);
+function send(t){const p=pr(),s=ses(),at=t.match(/^\/message (\S+)\s+(.+)/),to=at&&s.agents.find(x=>x.n===at[1]),a=to||s.agents[s.view-1],L=s.agents[0].n;if(to)t=at[2];(a?[a]:s.agents).forEach(x=>x.stop=false);s.log.push(['you','',t,a?.n]);
  const q=s.state==='waiting';if(q){s.log.forEach(l=>{if(l[0]==='ask')l[0]='say'});const c=p.cards[s.card],keep=flat(p)[p.sel];if(c)c.col='doing';const w=s.steps.findIndex(x=>x[1]==='you'&&x[2]===1);if(w>=0){s.steps[w][2]=2;if(s.steps[w+1])s.steps[w+1][2]=1}p.sel=Math.max(0,flat(p).indexOf(keep))}
  s.state='working';
  const o=s.agents.slice(1).map(x=>x.n);
@@ -477,16 +480,16 @@ addEventListener('keydown',e=>{const typing=typ&&!pop&&!over,c=typing?e.code:({'
  if(e.shiftKey&&(c==='ArrowUp'||c==='ArrowDown')){if(!e.repeat)cross(c==='ArrowUp'?-1:1);return eat()}
  if(!shut(p)&&inBoard()&&(c==='Enter'||c==='Space')){const x=flat(p)[p.sel],k=x?sessOf(p,x):-1;if(x)c==='Enter'&&k>=0?show(k):card(x);return eat()}
  if(p.R&&!inBoard()&&c==='Enter'){if(/^(cardof|talk|new|adjust|skill|fire|hire|team)$/.test(p.f)){e.preventDefault();ctl(p.f).click()}else{typ=true;eat()}return}
- if(p.R&&!inBoard()&&(e.key==='/'||e.key==='@')){prefill(e.key);return eat()}
+ if(p.R&&!inBoard()&&e.key==='/'){prefill(e.key);return eat()}
  if(p.R&&(c==='PageUp'||c==='PageDown')){const l=$('.log',F[cur]);l.scrollTop+=(c==='PageUp'?-.8:.8)*l.clientHeight;return e.preventDefault()}
  if(c==='Escape'){if(shut(p))over=true;else if(inBoard())p.L=false;else p.R=false;if(p.L)p.f=home('board');return eat()}
- if(c.startsWith('Arrow')&&!e.shiftKey){const k=dest(c);if(k)land(k);return eat()}
+ if(c.startsWith('Arrow')&&!e.shiftKey){const k=dest(c);if(k&&!(e.repeat&&p.f==='chat'&&!k.startsWith('scroll:')))land(k);return eat()}
  if(run(c))eat()});
 addEventListener('input',()=>{msel=0;drawMenu()});
 addEventListener('click',e=>{const t=q=>e.target.closest(q);let b;
  if(pop){if(b=t('[data-opt]')){const[r,x]=b.dataset.opt.split('|');pick(+r,x)}else if(b=t('[data-pop]'))popDo(b.dataset.pop);else if(pop.kind==='talk'&&(b=t('[data-view]'))){pop=null;land('tab:'+b.dataset.view)}else if(e.target===veil)pop=null;else return;return all()}
  if(over){if(b=t('[data-floor]')){cur=+b.dataset.floor}over=false;return all()}
- if(t('.say')){typ=true;pr().f='say'}else if(b=t('[data-k]')){typ=false;if(!t('[data-card]'))land(b.dataset.k)}
+ if(t('.say')){typ=true;pr().f='chat'}else if(!t('[data-take]')&&(b=t('[data-k]'))){typ=false;if(!t('[data-card]'))land(b.dataset.k)}
  if(b=t('[data-do]')){b.disabled||run(b.dataset.do)}
  else if(t('[data-cardof]'))card(pr().cards[ses().card]);
  else if(b=t('[data-take]'))take(+b.dataset.take);
