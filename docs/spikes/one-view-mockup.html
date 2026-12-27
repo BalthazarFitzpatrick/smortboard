@@ -37,7 +37,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .left{left:0;border-left:0;width:calc(100% - var(--stripR) - 14px);transform:translateX(calc(-100% + var(--strip)))}
 .right{right:0;border-right:0;width:calc(100% - var(--strip) - 14px);transform:translateX(calc(100% - var(--stripR)))}
 .drawer.out{transform:none}
-.both .note{visibility:hidden}.both .left{width:34%}.both .right{width:calc(66% - 8px)}.both .sess{grid-template-columns:150px minmax(0,1fr) 206px}.both .board{grid-template-columns:repeat(6,170px)}
+.both .note{visibility:hidden}.both .left{width:34%}.both .right{width:calc(66% - 8px)}.both .sess{grid-template-columns:150px minmax(0,1fr) 228px}.both .board{grid-template-columns:repeat(6,170px)}
 .body{flex:1;overflow:clip;visibility:hidden;transition:visibility 0s var(--t)}
 .out .body{visibility:visible;transition:none}
 .strip{position:relative;flex:0 0 calc(var(--strip) - 2px);background:var(--bg);overflow:clip;transition:flex-basis var(--t) var(--ease)}
@@ -76,7 +76,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .card .t{color:var(--cream);line-height:1.35}
 .card .f{display:flex;justify-content:space-between;gap:6px;border-top:2px solid var(--line);margin-top:8px;padding-top:6px;color:var(--c,var(--dim))}
 
-.sess{height:100%;display:grid;grid-template-columns:176px minmax(0,1fr) 236px;overflow:hidden}
+.sess{height:100%;display:grid;grid-template-columns:176px minmax(0,1fr) 244px;overflow:hidden}
 .sess>*{overflow:auto;padding:12px}
 .rail{border-right:2px solid var(--line)}.crew{border-left:2px solid var(--line)}
 .rowb{display:flex;gap:8px;align-items:center;width:100%;margin-bottom:6px;border-color:transparent;background:none;padding:3px 6px}
@@ -100,6 +100,8 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .crew .ros{flex:1;overflow:auto;margin:0 -6px;padding:3px 6px}
 .role{display:flex;gap:9px;align-items:center;width:100%;padding:4px 8px;margin-bottom:7px}
 .role.sel{border-color:var(--cream)}.role svg{flex:none;width:18px;height:18px;color:var(--cream)}
+.role{position:relative}.role .chip{overflow:hidden;text-overflow:ellipsis}.role .cx{width:4ch;text-align:right;color:var(--c)}
+.role .fill{position:absolute;left:8px;right:8px;bottom:4px;height:3px;background:var(--line)}.role .fill i{display:block;height:100%;background:var(--c)}.role[title]{padding:3px 8px 10px;--c:var(--text)}.role.full80{--c:var(--attention)}
 .role .tk{margin-left:auto;color:var(--dim);white-space:nowrap}
 .crew .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px}.crew .btns button{padding:2px 8px;white-space:nowrap}
 .steps{display:grid;grid-template-columns:auto 1fr auto;gap:3px 12px;align-items:center;margin-top:6px}
@@ -164,10 +166,10 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 <li>strip summaries: hollow squares from the top, fading out while the panel slides. the fade belongs in smortui when this is built.</li>
 <li>agent names sit on solid cream. a question to you stays one solid colour.</li></ul>
 <div class="cream">fifth round: one roster</div>
-<ul><li>the row of names above the chat moved to the right and became the only roster: lab sign, role, tokens used. up and down pick who you read and talk to.</li>
+<ul><li>the row of names above the chat moved to the right and became the only roster: lab sign, role, tokens used, and how full its context is (percent and bar, yellow above 80). up and down pick who you read and talk to.</li>
 <li>the session title above the chat holds state, percent done, messages and the card. percent done = finished steps / planned steps.</li>
 <li>who talks to whom is an overlay, from the button in the title or v. the "now" and "in order" views are gone.</li>
-<li>the old percentage was memory used, with invented numbers. it is gone. tokens are real: claude and codex both report them, see smortboard/labs.</li>
+<li>context is a sample number. claude's status line reports the real one (engine/status_hook.py). not yet checked: codex, and claude without its terminal. tokens are real: claude and codex both report them, see smortboard/labs.</li>
 <li>arrow order: cards, sessions, chat, roster.</li></ul>
 <div class="cream">what a card is</div>
 <ul><li>fabian: a card is a distinct unit of work that agents tackle, not a fine-grained task.</li>
@@ -304,6 +306,8 @@ const SIGN={claude:'<path d="M9 1v16M1 9h16M3.3 3.3l11.4 11.4M14.7 3.3L3.3 14.7"
 const sign=l=>`<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" role="img" aria-label="${l}"><title>${l}</title>${SIGN[l]}</svg>`;
 // tokens used in this session. sample numbers; both labs report the real ones after each turn
 const toks=(s,a)=>Math.round(s.log.reduce((n,l)=>n+(l[1]===a.n?l[0]==='tool'?7.300:2.600:.9),9));
+// how full the agent's own context is. sample numbers
+const ctx=(s,a)=>Math.min(94,14+s.log.length*3+s.log.filter(l=>l[1]===a.n).length*5);
 const said=s=>s.log.filter(l=>l[0]!=='tool'&&l[0]!=='sys').length;
 function ovTalk(s){const N=['you',...s.agents.map(a=>a.n)],E={},key=(a,b)=>N.indexOf(a)<N.indexOf(b)?a+'|'+b:b+'|'+a;let last='';
  const hit=(a,b)=>{if(N.includes(a)&&N.includes(b)&&a!==b){last=key(a,b);E[last]=(E[last]||0)+1}};
@@ -322,7 +326,7 @@ function drawSess(i){const p=P[i],f=F[i],s=ses(p);
  const c=p.cards[s.card];
  const n=s.steps?.length,d=n&&s.steps.filter(x=>x[2]===2).length;
  put($('.head',f),`<div class="ttl" ${c?'data-cardof="1" data-k="cardof" data-r="h" data-t="its card"':''}><div class="l1"><span class="cream">${esc(s.name)}</span><span style="color:var(${STATE[s.state]})">${WORD[s.state]}</span>${n?`<span title="steps finished, out of the steps the agents planned">${Math.round(d/n*100)}% done <span class="dim">${d} of ${n} steps</span></span>`:''}<span>${said(s)} <span class="dim">messages</span></span></div><div class="dim l2" title="${c?esc(c.t):''}">${c?esc(c.t):'no card, just talking'}</div></div><button data-do="KeyV" data-k="talk" data-r="h">who talks</button>`);
- put($('.crew',f),`<div class="ros">${[null,...s.agents].map((x,k)=>`<button class="role ${k===s.view?'sel':''}" data-view="${k}" data-k="tab:${k}" data-r="a${k}" data-t="${x?x.n:'everyone'}" ${x?`title="${x.lab} ${x.model}, ${x.effort} effort, ${x.mode}"`:''}>${x?sign(x.lab)+chip(x.n):'<span>everyone</span>'}<span class="tk" title="tokens used in this session">${x?toks(s,x):s.agents.reduce((n,y)=>n+toks(s,y),0)}k</span></button>`).join('')}</div>`+
+ put($('.crew',f),`<div class="ros">${[null,...s.agents].map((x,k)=>`<button class="role ${k===s.view?'sel':''} ${x&&ctx(s,x)>80?'full80':''}" data-view="${k}" data-k="tab:${k}" data-r="a${k}" data-t="${x?x.n:'everyone'}" ${x?`title="${x.lab} ${x.model}, ${x.effort} effort, ${x.mode}"`:''}>${x?sign(x.lab)+chip(x.n):'<span>everyone</span>'}<span class="tk" title="tokens used in this session">${x?toks(s,x):s.agents.reduce((n,y)=>n+toks(s,y),0)}k</span>${x?`<span class="cx" title="context used">${ctx(s,x)}%</span><span class="fill"><i style="width:${ctx(s,x)}%"></i></span>`:''}</button>`).join('')}</div>`+
   `<div class="btns">${a?`<button data-do="KeyE" data-k="adjust" data-r="b1">adjust</button><button data-do="KeyS" data-k="skill" data-r="b1">skill</button><button data-off="${s.view-1}" data-k="fire" data-r="b2">fire</button>`:''}<button data-do="KeyT" data-k="team" data-r="${a?'b2':'b'}" title="how they share the work">${s.split?'split work':'together'}</button><button data-do="KeyH" data-k="hire" data-r="${a?'b3':'b'}" ${a?'style="grid-column:1/3"':''}>+ hire</button></div>`);
 }
 function place(){const n=P.length,H=floors.clientHeight,W=floors.clientWidth,s=Math.min(.3,(H-40)/(n*H*1.12));
