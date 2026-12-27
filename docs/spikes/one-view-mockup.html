@@ -37,7 +37,7 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 .left{left:0;border-left:0;width:calc(100% - var(--stripR) - 14px);transform:translateX(calc(-100% + var(--strip)))}
 .right{right:0;border-right:0;width:calc(100% - var(--strip) - 14px);transform:translateX(calc(100% - var(--stripR)))}
 .drawer.out{transform:none}
-.both .note{visibility:hidden}.both .left{width:34%}.both .right{width:calc(66% - 8px)}.both .sess{grid-template-columns:150px minmax(0,1fr) 262px}.both .board{grid-template-columns:repeat(6,170px)}
+.both .note{visibility:hidden}.both .left{width:34%}.both .right{width:calc(66% - 8px)}.both .sess{grid-template-columns:150px minmax(0,1fr) 206px}.both .board{grid-template-columns:repeat(6,170px)}
 .body{flex:1;overflow:clip;visibility:hidden;transition:visibility 0s var(--t)}
 .out .body{visibility:visible;transition:none}
 .strip{position:relative;flex:0 0 calc(var(--strip) - 2px);background:var(--bg);overflow:clip;transition:flex-basis var(--t) var(--ease)}
@@ -53,7 +53,6 @@ hr{border:0;border-top:2px solid var(--line);margin:8px 0}
 [data-k]{transition:transform 140ms,filter 140ms,box-shadow 140ms}
 .lit{position:relative;z-index:2;transform:scale(1.01);filter:saturate(1.23) brightness(1.13);box-shadow:inset 0 0 0 2px var(--cream),inset 0 0 4px .75px color-mix(in srgb,var(--cream) 65%,transparent)}
 .card.lit{transform:scale(1.03);filter:saturate(1.7) brightness(1.4);box-shadow:inset 0 0 0 3px var(--cream),inset 0 0 8px 1.5px color-mix(in srgb,var(--cream) 65%,transparent)}
-g.lit{transform:none}g.lit .hit,g.lit .node{stroke:var(--on);stroke-width:5}
 .chip{display:inline-block;background:var(--on);color:var(--ink);padding:0 7px;line-height:1.45;white-space:nowrap}
 .crumb{display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}.top .name{border:0}
 .slim{width:100%;padding:8px 0;border:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -77,15 +76,17 @@ g.lit{transform:none}g.lit .hit,g.lit .node{stroke:var(--on);stroke-width:5}
 .card .t{color:var(--cream);line-height:1.35}
 .card .f{display:flex;justify-content:space-between;gap:6px;border-top:2px solid var(--line);margin-top:8px;padding-top:6px;color:var(--c,var(--dim))}
 
-.sess{height:100%;display:grid;grid-template-columns:176px minmax(0,1fr) 296px;overflow:hidden}
+.sess{height:100%;display:grid;grid-template-columns:176px minmax(0,1fr) 236px;overflow:hidden}
 .sess>*{overflow:auto;padding:12px}
 .rail{border-right:2px solid var(--line)}.crew{border-left:2px solid var(--line)}
 .rowb{display:flex;gap:8px;align-items:center;width:100%;margin-bottom:6px;border-color:transparent;background:none;padding:3px 6px}
 .rowb span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rowb.sel{border-color:var(--cream);color:var(--cream)}
 .sess .term{display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0;overflow:hidden}
-.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-bottom:2px solid var(--line)}
-.tabs button{padding:2px 6px}.tabs .sel{border-color:var(--cream);color:var(--cream)}
+.head{display:flex;gap:4px 14px;align-items:center;padding:10px 12px;border-bottom:2px solid var(--line)}
+.head .ttl{flex:1;padding:2px 8px;border:2px solid transparent}.head .ttl[data-cardof]{cursor:pointer}
+.head .l1{display:flex;flex-wrap:wrap;gap:0 14px}.head .l2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.head button{flex:none}
 .log{overflow:auto;padding:12px 14px}
 .log p{margin:0 0 9px;max-width:96ch;overflow-wrap:anywhere}
 .log .tool{color:var(--dim);padding-left:16px}
@@ -95,31 +96,15 @@ g.lit{transform:none}g.lit .hit,g.lit .node{stroke:var(--on);stroke-width:5}
 .who{color:var(--cream)}
 .say{display:flex;gap:8px;align-items:center;border-top:2px solid var(--line);padding:8px 14px}
 .say input{flex:1;background:none;border:0;outline:0!important;color:var(--on);min-height:31px;font-size:inherit}
-.agent{border:2px solid var(--line);background:var(--row);padding:8px 10px;margin-bottom:10px;cursor:pointer}
-.agent.sel{border-color:var(--cream)}
-.agent .h{display:flex;justify-content:space-between;gap:8px}
 .sess .crew{display:flex;flex-direction:column;overflow:hidden}
-.crew .ovb{flex:1;overflow:auto;margin:0 -6px;padding:3px 6px}
-.crew .cbox{flex:none;margin:-6px -8px 10px;padding:6px 8px 8px;border-bottom:2px solid var(--line)}.crew .cbox .ct{display:flex;justify-content:space-between;gap:8px}.crew .cbox .dim{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crew .ros{flex:1;overflow:auto;margin:0 -6px;padding:3px 6px}
+.role{display:flex;gap:9px;align-items:center;width:100%;padding:4px 8px;margin-bottom:7px}
+.role.sel{border-color:var(--cream)}.role svg{flex:none;width:18px;height:18px;color:var(--cream)}
+.role .tk{margin-left:auto;color:var(--dim);white-space:nowrap}
 .crew .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px}.crew .btns button{padding:2px 8px;white-space:nowrap}
-.sum4{display:flex;flex-wrap:wrap;gap:2px 12px;margin-bottom:8px;font-size:12px}
-.agent{padding:5px 9px 6px;margin-bottom:7px}
-.agent .low{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}.agent .low>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis}
-.agent .low .bar{width:44px;margin:0;flex:none}
-.agent .cream{white-space:nowrap}.crew .cbox[data-cardof]{cursor:pointer}
 .steps{display:grid;grid-template-columns:auto 1fr auto;gap:3px 12px;align-items:center;margin-top:6px}
-.agent .st{white-space:nowrap;display:flex;gap:7px;align-items:center;color:var(--c)}
-.agent .now{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.agent.sel .now{white-space:normal;margin:3px 0}
-.agent .meta{font-size:12px;color:var(--dim)}
-.bar{height:6px;border:1px solid var(--line);margin-top:5px}.bar i{display:block;height:100%;background:var(--dim)}
-.ovt{display:flex;gap:6px;margin-bottom:10px}.ovt button{flex:1 0 auto;padding:2px 0;white-space:nowrap;text-align:center}.ovt .sel{border-color:var(--cream);color:var(--cream)}
-.crew svg{display:block;width:100%;overflow:visible;font-size:12px}
-.crew svg [data-line],.crew svg [data-view]{cursor:pointer}
-.crew svg [data-line]:hover .hit{fill:var(--row)}
+.net{display:block;width:100%;max-height:52vh;font-size:9px}.net [data-view]{cursor:pointer}
 .wait{border-left:4px solid var(--c);padding:2px 0 2px 9px;margin:8px 0}
-.log .flash{outline:2px solid var(--cream);outline-offset:4px}
-.agent button{min-height:26px;padding:0 8px;margin-top:6px}
-.eff{flex:none;display:inline-flex;gap:2px}.eff i{width:6px;height:11px;border:1px solid var(--dim)}.eff i.f{background:var(--cream);border-color:var(--cream)}
 .sess .term{position:relative}
 .menu{position:absolute;left:10px;right:10px;bottom:54px;max-width:620px;max-height:60%;overflow:auto;background:var(--bg);border:2px solid var(--cream);padding:6px;box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:3}
 .menu[hidden]{display:none}
@@ -148,7 +133,7 @@ g.lit{transform:none}g.lit .hit,g.lit .node{stroke:var(--on);stroke-width:5}
 .over .floor{cursor:pointer;outline:calc(2px/var(--s)) solid var(--line)}
 .over .floor.cur{outline:calc(3px/var(--s)) solid var(--cream)}
 .over .stage{pointer-events:none}
-@media(max-width:900px){.sess{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.rail{display:flex;gap:6px;border:0;border-bottom:2px solid var(--line);padding:8px}.rail .wide,.rail .dim{display:none}.rowb{width:auto;margin:0}.sess .crew{border:0;border-top:2px solid var(--line);padding:8px;max-height:44vh}.crew .cbox{display:none}.crew .ovb{min-height:0}.top .opt2{display:none}}
+@media(max-width:900px){.sess{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.rail{display:flex;gap:6px;border:0;border-bottom:2px solid var(--line);padding:8px}.rail .wide,.rail .dim{display:none}.rowb{width:auto;margin:0}.sess .crew{border:0;border-top:2px solid var(--line);padding:8px;max-height:44vh}.crew .ros{min-height:0}.top .opt2{display:none}}
 @media(max-width:600px){:root{--strip:56px;--stripR:100px}.strip{padding:4px}.lane span{font-size:8px}.lane b{font-size:17px}.shead .long{display:none}.sbox{padding:4px}.sbox .sh,.sbox .sn,.sbox .dots{font-size:10px}.shead{padding:2px;gap:4px;font-size:11px}.shead kbd{padding:0 4px}.right .shead{font-size:10px}.crumb{display:none}.note{padding:12px}.board{grid-template-columns:repeat(6,190px)}}
 @media(prefers-reduced-motion:reduce){:root{--t:0ms}}
 </style>
@@ -163,12 +148,7 @@ g.lit{transform:none}g.lit .hit,g.lit .node{stroke:var(--on);stroke-width:5}
 <div class="cream">what is built here</div>
 <ul><li>left: six hollow squares with count and colour. a click opens the board on that lane.</li>
 <li>right: one hollow square per session with number, state, name and how many agents are busy. hover for the latest line.</li>
-<li>roster option 1, "now": one short row per agent with state, current action, model, mode and memory used. the selected agent opens up.</li>
-<li>roster option 2, "who talks": a map of messages between agents, with unanswered ones dashed</li>
-<li>roster option 3, "in order": one column per agent, every step from top to bottom. a click finds it in the transcript.</li>
-<li>switch with the buttons, or v when not typing</li></ul>
-<div class="cream">claude's suggestion, fabian has not decided</div>
-<ul><li>keep "now" as the default and "in order" as the second view. drop "who talks" unless sessions often have four or more agents.</li></ul>
+<li>the first round had three roster views. round five replaced them.</li></ul>
 <div class="cream">second round: no native shells</div>
 <ul><li>fabian: every session window is ours. no claude or codex terminal inside it, only the commands we support.</li>
 <li>eight commands: hire, fire, model, effort, mode, skill, stop, team. / opens the list and completes each word. @name talks to one agent. an unknown command is never passed on.</li>
@@ -176,20 +156,26 @@ g.lit{transform:none}g.lit .hit,g.lit .node{stroke:var(--on);stroke-width:5}
 <li>model, effort and mode change from the next turn. another lab means another agent, since memory does not carry over.</li></ul>
 <div class="cream">fourth round: arrows walk the open panels</div>
 <ul><li>, and . open and close their panel. both can be open side by side.</li>
-<li>arrows move the focus through what is open, in the order it stands on screen: cards, sessions, everyone and the agents, the three roster views. they never open or close anything.</li>
+<li>arrows move the focus through what is open, in the order it stands on screen: cards, sessions, everyone and the agents, the roster. they never open or close anything.</li>
 <li>shift with up or down switches project.</li>
 <li>a session opens with the focus on its agents, not in the message line. enter starts typing, esc or ctrl+x stops.</li>
 <li>the focus look is .focus-glow from smortui, loud on cards, soft inside a panel.</li>
 <li>enter on a card slides the board back and its session out. space opens the card.</li>
 <li>strip summaries: hollow squares from the top, fading out while the panel slides. the fade belongs in smortui when this is built.</li>
 <li>agent names sit on solid cream. a question to you stays one solid colour.</li></ul>
+<div class="cream">fifth round: one roster</div>
+<ul><li>the row of names above the chat moved to the right and became the only roster: lab sign, role, tokens used. up and down pick who you read and talk to.</li>
+<li>the session title above the chat holds state, percent done, messages and the card. percent done = finished steps / planned steps.</li>
+<li>who talks to whom is an overlay, from the button in the title or v. the "now" and "in order" views are gone.</li>
+<li>the old percentage was memory used, with invented numbers. it is gone. tokens are real: claude and codex both report them, see smortboard/labs.</li>
+<li>arrow order: cards, sessions, chat, roster.</li></ul>
 <div class="cream">what a card is</div>
 <ul><li>fabian: a card is a distinct unit of work that agents tackle, not a fine-grained task.</li>
 <li>so the crew plans the steps inside it. they show on the card (3 of 6) and in the open card, and never become cards of their own.</li></ul>
 <div class="cream">rules to keep</div>
-<ul><li>check at 1280 x 665, a 13 inch laptop minus browser bars. four agents must fit in "now" without scrolling. hire and split stay pinned at the bottom.</li>
+<ul><li>check at 1280 x 665, a 13 inch laptop minus browser bars. hire and split stay pinned at the bottom.</li>
 <li>agent state comes from the transcript, see upTo() in the source: a question to someone who has not answered since = waiting for them.</li>
-<li>memory used is an invented number here. the real app needs context tokens used / limit for each agent.</li></ul>
+</ul>
 <div class="acts"><button data-pop="no">esc: close</button></div>
 </template>
 <div id="floors"></div>
@@ -287,7 +273,7 @@ floors.innerHTML=P.map((p,i)=>`<section class="floor" data-floor="${i}"><div cla
 <dt><kbd>,</kbd></dt><dd>the board, in from the left</dd><dt><kbd>.</kbd></dt><dd>the session, in from the right. both can be open</dd><dt><kbd>← ↑ ↓ →</kbd></dt><dd>move through what is open</dd><dt><kbd>shift ↑ ↓</kbd></dt><dd>the project above or below</dd><dt><kbd>enter</kbd></dt><dd>go in: a card's session, type a message</dd><dt><kbd>esc</kbd></dt><dd>come back out, one step at a time</dd></dl></div></div>
 <div class="drawer left"><div class="body"><div class="board" data-z="board"></div></div><div class="strip"><button class="slim" data-do="Comma" aria-label="slide the board back"><kbd>,</kbd><span>←</span></button><div class="full"></div></div></div>
 <div class="drawer right"><div class="strip"><button class="slim" data-do="Period" aria-label="slide the session back"><kbd>.</kbd><span>→</span></button><div class="full"></div></div><div class="body"><div class="sess"><div class="rail" data-z="rail"></div>
-<div class="term" data-z="mid"><div class="tabs"></div><div class="log"></div><div class="menu" hidden></div><label class="say" data-k="say" data-r="say" data-t="message"><span class="cream to"></span><input id="say${i}" autocomplete="off" spellcheck="false" aria-label="message" placeholder="say something, or / for commands"></label></div><div class="crew" data-z="crew"></div></div></div></div>
+<div class="term" data-z="mid"><div class="head"></div><div class="log"></div><div class="menu" hidden></div><label class="say" data-k="say" data-r="say" data-t="message"><span class="cream to"></span><input id="say${i}" autocomplete="off" spellcheck="false" aria-label="message" placeholder="say something, or / for commands"></label></div><div class="crew" data-z="crew"></div></div></div></div>
 </div></div><div class="tag"></div></section>`).join('');
 const F=[...floors.children];
 // write only what changed, so a redraw does not restart the glow or lose a scroll position
@@ -313,37 +299,31 @@ function upTo(s,a){if(a.stop)return{c:'var(--rejected)',w:'stopped',text:'waitin
 const dot=u=>`<span class="dot ${u.busy||u.on==='you'?'f':''}" style="--c:${u.c}"></span>`;
 function sbox(s,k){const us=s.agents.map(a=>upTo(s,a)),busy=us.filter(u=>u.busy).length,l=s.log.findLast(x=>x[0]===(s.state==='waiting'?'ask':x[0])&&x[0]!=='sys'),n=us.length;
  return `<button class="sbox" data-sess="${k}" title="${l?esc((l[1]||'you')+': '+l[2]):''}" style="--c:var(${STATE[s.state]})"><span class="sh"><span>${k+1}</span><span>${WORD[s.state]}</span></span><span class="sn">${esc(s.name)}</span><span class="dots">${busy?`${busy} of ${n} busy`:n+(n>1?' agents':' agent')}</span></button>`}
-const OV=['now','who talks','in order'];let ov=0;
-function ovNow(s){const by={};s.agents.forEach(a=>{const u=upTo(s,a),g=u.on?'waiting':u.w.startsWith('reading')?'working':u.w;(by[g]??={n:0,c:u.c}).n++});
- return `<div class="sum4">${Object.entries(by).map(([w,o])=>`<span style="color:${o.c}">${o.n} ${w}</span>`).join('')}</div>`+s.agents.map((x,k)=>{const u=upTo(s,x),mine=s.log.filter(l=>l[1]===x.n),t=mine.filter(l=>l[0]==='tool').length,ctx=Math.min(94,14+s.log.length*3+mine.length*5);
- return `<div class="agent ${k+1===s.view?'sel':''}" data-view="${k+1}" data-k="agent:${k+1}" data-r="a${k}" data-t="${x.n}"><div class="h">${chip(x.n)}<span class="st" style="--c:${u.c}">${dot(u)}${u.w}</span></div><div class="now" title="${esc(u.text)}">${esc(u.text)}</div><div class="low"><span>${x.model}, ${x.mode}</span><span class="eff" title="${x.effort} effort">${EFFORT.map((_,j)=>`<i class="${j<=EFFORT.indexOf(x.effort)?'f':''}"></i>`).join('')}</span><span>${ctx}%</span><span class="bar" title="memory used"><i style="width:${ctx}%${ctx>80?';background:var(--attention)':''}"></i></span></div>${k+1===s.view?`<div class="meta">${x.lab}, ${x.effort} effort<br>${t} action${t===1?'':'s'}, ${mine.length-t} message${mine.length-t===1?'':'s'}, memory ${ctx}% full</div><button data-do="KeyE" data-k="adjust" data-r="a${k}">adjust</button> <button data-do="KeyS" data-k="skill" data-r="a${k}">skill</button> <button data-off="${k}" data-k="fire" data-r="a${k}">fire</button>`:''}</div>`}).join('')}
+// one plain sign per lab, drawn here. not their logos
+const SIGN={claude:'<path d="M9 1v16M1 9h16M3.3 3.3l11.4 11.4M14.7 3.3L3.3 14.7"/>',codex:'<path d="M9 1.5l6.5 3.75v7.5L9 16.5l-6.5-3.75v-7.5z"/>',gemini:'<path d="M9 1c.8 5 3 7.200 8 8-5 .8-7.200 3-8 8-.8-5-3-7.200-8-8 5-.8 7.200-3 8-8z"/>',local:'<path d="M2 2h14v14H2zM6 6h6v6H6z"/>'};
+const sign=l=>`<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" role="img" aria-label="${l}"><title>${l}</title>${SIGN[l]}</svg>`;
+// tokens used in this session. sample numbers; both labs report the real ones after each turn
+const toks=(s,a)=>Math.round(s.log.reduce((n,l)=>n+(l[1]===a.n?l[0]==='tool'?7.300:2.600:.9),9));
+const said=s=>s.log.filter(l=>l[0]!=='tool'&&l[0]!=='sys').length;
 function ovTalk(s){const N=['you',...s.agents.map(a=>a.n)],E={},key=(a,b)=>N.indexOf(a)<N.indexOf(b)?a+'|'+b:b+'|'+a;let last='';
  const hit=(a,b)=>{if(N.includes(a)&&N.includes(b)&&a!==b){last=key(a,b);E[last]=(E[last]||0)+1}};
  s.log.forEach(([k,w,,to])=>{if(k==='you')(to?[to]:N.slice(1)).forEach(n=>hit('you',n));else if(k==='say'||k==='ask')hit(w,!to||to==='everyone'?'you':to)});
  const at=n=>{const g=N.indexOf(n)/N.length*2*Math.PI-Math.PI/2;return[133+84*Math.cos(g),100+78*Math.sin(g)]},us=s.agents.map(a=>[a.n,upTo(s,a)]),W=us.filter(([,u])=>u.on);
  const stuck=Object.fromEntries(W.map(([n,u])=>[key(n,u.on),u.c]));
- return `<svg viewBox="0 0 266 204" role="img" aria-label="who talks to whom">${Object.entries(E).map(([k,n])=>{const[a,b]=k.split('|').map(at),x=a[0]*.55+b[0]*.45,y=a[1]*.55+b[1]*.45,c=stuck[k]||(k===last?'var(--cream)':'var(--line)');return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${Math.min(8,1+n)}" ${stuck[k]?'stroke-dasharray="6 5"':''}/><rect x="${x-9}" y="${y-9}" width="18" height="18" fill="var(--bg)"/><text x="${x}" y="${y+4}" text-anchor="middle" fill="var(--text)">${n}</text>`}).join('')}${N.map((n,k)=>{const[x,y]=at(n),w=n.length*7.3+14,u=k&&us[k-1][1],c=k?u.c:'var(--cream)';return `<g data-view="${k}" data-k="node:${k}" data-r="nodes" data-t="${n}"><rect class="node" x="${x-w/2}" y="${y-13}" width="${w}" height="26" fill="${k?'var(--on)':'var(--row)'}" stroke="${c}" stroke-width="2"/><text x="${x}" y="${y+4}" text-anchor="middle" fill="${k?'var(--ink)':'var(--cream)'}">${n}</text></g>`}).join('')}</svg><div class="dim" style="margin:8px 0;font-size:12px">number = messages between them. bright = latest, dashed = no answer yet.</div>${W.map(([n,u])=>`<div class="wait" style="--c:${u.c}">${chip(n)} is ${u.w}<div>${esc(u.text)}</div></div>`).join('')||'<div class="wait" style="--c:var(--accepted)">nobody is waiting for an answer</div>'}`}
-function ovOrder(s){const N=['you',...s.agents.map(a=>a.n)],w=266/N.length,X=n=>(N.indexOf(n)+.5)*w,h=24,H=s.log.length*h+30;
- return `<svg viewBox="0 0 266 ${H}" role="img" aria-label="what happened, in order">${N.map((n,k)=>`<line x1="${X(n)}" x2="${X(n)}" y1="20" y2="${H}" stroke="var(--line)" stroke-width="2"/>${k?`<rect x="${k*w+2}" y="-2" width="${w-4}" height="19" fill="var(--on)"/>`:''}<text x="${X(n)}" y="12" text-anchor="middle" fill="${k?'var(--ink)':'var(--cream)'}" font-size="${Math.min(12,w/n.length*1.55)}" data-view="${k}">${n}</text>`).join('')}${s.log.map(([k,f,t,to],r)=>{const y=r*h+34,from=k==='you'?'you':f,x=X(from),all=!to||to==='everyone',c=k==='ask'?'var(--attention)':k==='you'?'var(--on)':'var(--checking)';let m;
-  if(k==='sys')m=`<line x1="0" x2="266" y1="${y}" y2="${y}" stroke="var(--dim)" stroke-width="2" stroke-dasharray="3 5"/>`;
-  else if(!N.includes(from))m='';
-  else if(k==='tool')m=`<rect x="${x-6}" y="${y-6}" width="12" height="12" fill="var(--accepted)"/>`;
-  else if(k!=='ask'&&all)m=`<line x1="${X(N[0])}" x2="${X(N[N.length-1])}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="6" fill="${c}"/>`;
-  else{const T=k==='ask'?'you':to;if(!N.includes(T))m=`<circle cx="${x}" cy="${y}" r="6" fill="${c}"/>`;else{const e=X(T),d=e>x?-1:1;m=`<line x1="${x}" x2="${e+d*7}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="6" fill="${c}"/><path d="M${e} ${y}l${d*9} -5v10z" fill="${c}"/>`}}
-  return `<g data-line="${r}" data-k="line:${r}" data-r="l${r}" data-t="step ${r+1}"><title>${esc((from||'')+' '+t)}</title><rect class="hit" x="0" y="${y-h/2}" width="266" height="${h}" fill="transparent"/>${m}</g>`}).join('')}</svg><div class="dim" style="margin:10px 0;font-size:12px"><span style="color:var(--accepted)">■</span> did something, <span style="color:var(--checking)">●</span> said something. a line across is to everyone. click a row to find it in the transcript.</div>`}
+ return `<svg class="net" viewBox="-6 0 278 204" role="img" aria-label="who talks to whom">${Object.entries(E).map(([k,n])=>{const[a,b]=k.split('|').map(at),x=a[0]*.55+b[0]*.45,y=a[1]*.55+b[1]*.45,c=stuck[k]||(k===last?'var(--cream)':'var(--line)');return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${Math.min(8,1+n)}" ${stuck[k]?'stroke-dasharray="6 5"':''}/><rect x="${x-9}" y="${y-9}" width="18" height="18" fill="var(--bg)"/><text x="${x}" y="${y+4}" text-anchor="middle" fill="var(--text)">${n}</text>`}).join('')}${N.map((n,k)=>{const[x,y]=at(n),w=n.length*5.6+14,u=k&&us[k-1][1],c=k?u.c:'var(--cream)';return `<g data-view="${k}"><rect class="node" x="${x-w/2}" y="${y-13}" width="${w}" height="26" fill="${k?'var(--on)':'var(--row)'}" stroke="${c}" stroke-width="2"/><text x="${x}" y="${y+3}" text-anchor="middle" fill="${k?'var(--ink)':'var(--cream)'}">${n}</text></g>`}).join('')}</svg><div class="dim" style="margin:8px 0">number = messages between them. bright = latest, dashed = no answer yet.</div>${W.map(([n,u])=>`<div class="wait" style="--c:${u.c}">${chip(n)} is ${u.w}<div>${esc(u.text)}</div></div>`).join('')||'<div class="wait" style="--c:var(--accepted)">nobody is waiting for an answer</div>'}`}
 function drawSess(i){const p=P[i],f=F[i],s=ses(p);
  const nd=needs(p),wk=p.sessions.filter(x=>x.state==='working').length;
  put($('.right .full',f),`<button class="shead" data-do="Period" aria-label="slide the session in"><kbd>.</kbd><span ${nd?'style="color:var(--attention)"':''}>${nd?`${nd} need${nd>1?'':'s'} you`:wk?wk+' working':'all quiet'}</span></button>${p.sessions.map(sbox).join('')}`);
  put($('.rail',f),'<div class="dim" style="margin-bottom:8px">sessions</div>'+p.sessions.map((x,k)=>`<button class="rowb ${k===p.s?'sel':''}" data-sess="${k}" data-k="sess:${k}" data-r="s${k}" data-t="${esc(x.name)}">${pip(x,k)}<span>${esc(x.name)}</span></button>`).join('')+'<button class="wide" data-do="KeyN" data-k="new" data-r="new" style="margin-top:8px">new session</button>');
  s.view=Math.min(s.view,s.agents.length);
- put($('.tabs',f),['everyone',...s.agents.map(a=>a.n)].map((n,k)=>`<button data-view="${k}" data-k="tab:${k}" data-r="tabs" data-t="${n}" class="${k===s.view?'sel':''}">${k?chip(n):n}</button>`).join(''));
  const a=s.agents[s.view-1],lines=a?s.log.filter(l=>l[1]===a.n||l[3]===a.n||l[0]==='you'&&(!l[3]||l[3]===a.n)||l[0]==='sys'&&l[2].startsWith(a.n+' ')):s.log;
  const log=$('.log',f);if(put(log,(a?`<p class="dim">only what ${a.n} said, did and heard. what you type here goes to ${a.n} alone.</p>`:'')+lines.map(([k,w,t,to])=>k==='you'?`<p class="you">❯ ${to?`<span class="dim">to ${to}:</span> `:''}${esc(t)}</p>`:k==='tool'?`<p class="tool">· ${s.agents.length>1?w+' ':''}${esc(t)}</p>`:k==='ask'?`<p class="ask">${w} asks you: ${esc(t)}</p>`:k==='sys'?`<p class="sys">${esc(t)}</p>`:`<p>${chip(w)}${to&&to!=='everyone'?` <span class="dim">→ ${to}</span>`:''}  ${esc(t)}</p>`).join(''))){[...log.children].slice(a?1:0).forEach((e,k)=>e.dataset.l=s.log.indexOf(lines[k]));log.scrollTop=log.scrollHeight}
  $('.to',f).textContent=(a?a.n:'everyone')+' ❯';
  const c=p.cards[s.card];
- put($('.crew',f),`<div class="cbox" ${c?'data-cardof="1" data-k="cardof" data-r="c" data-t="its card"':''}><div class="ct"><span style="color:var(${STATE[s.state]})">${WORD[s.state]}</span><span class="dim" title="container ${esc(s.box)}">${stepsOf(s)||esc(s.box)}</span></div><div class="dim" title="${c?esc(c.t):''}">${c?esc(c.t):'no card, just talking'}</div></div>`+
-  `<div class="ovt">${OV.map((n,k)=>`<button data-ov="${k}" data-k="ov:${k}" data-r="ov" class="${k===ov?'sel':''}">${n}</button>`).join('')}</div><div class="ovb">`+[ovNow,ovTalk,ovOrder][ov](s)+'</div>'+
-  `<div class="btns"><button data-do="KeyH" data-k="hire" data-r="b">+ hire</button><button data-do="KeyT" data-k="team" data-r="b" title="how they share the work">${s.split?'split work':'together'}</button></div>`);
+ const n=s.steps?.length,d=n&&s.steps.filter(x=>x[2]===2).length;
+ put($('.head',f),`<div class="ttl" ${c?'data-cardof="1" data-k="cardof" data-r="h" data-t="its card"':''}><div class="l1"><span class="cream">${esc(s.name)}</span><span style="color:var(${STATE[s.state]})">${WORD[s.state]}</span>${n?`<span title="steps finished, out of the steps the agents planned">${Math.round(d/n*100)}% done <span class="dim">${d} of ${n} steps</span></span>`:''}<span>${said(s)} <span class="dim">messages</span></span></div><div class="dim l2" title="${c?esc(c.t):''}">${c?esc(c.t):'no card, just talking'}</div></div><button data-do="KeyV" data-k="talk" data-r="h">who talks</button>`);
+ put($('.crew',f),`<div class="ros">${[null,...s.agents].map((x,k)=>`<button class="role ${k===s.view?'sel':''}" data-view="${k}" data-k="tab:${k}" data-r="a${k}" data-t="${x?x.n:'everyone'}" ${x?`title="${x.lab} ${x.model}, ${x.effort} effort, ${x.mode}"`:''}>${x?sign(x.lab)+chip(x.n):'<span>everyone</span>'}<span class="tk" title="tokens used in this session">${x?toks(s,x):s.agents.reduce((n,y)=>n+toks(s,y),0)}k</span></button>`).join('')}</div>`+
+  `<div class="btns">${a?`<button data-do="KeyE" data-k="adjust" data-r="b1">adjust</button><button data-do="KeyS" data-k="skill" data-r="b1">skill</button><button data-off="${s.view-1}" data-k="fire" data-r="b2">fire</button>`:''}<button data-do="KeyT" data-k="team" data-r="${a?'b2':'b'}" title="how they share the work">${s.split?'split work':'together'}</button><button data-do="KeyH" data-k="hire" data-r="${a?'b3':'b'}" ${a?'style="grid-column:1/3"':''}>+ hire</button></div>`);
 }
 function place(){const n=P.length,H=floors.clientHeight,W=floors.clientWidth,s=Math.min(.3,(H-40)/(n*H*1.12));
  floors.classList.toggle('over',over);
@@ -354,26 +334,25 @@ function place(){const n=P.length,H=floors.clientHeight,W=floors.clientWidth,s=M
 }
 const K=(k,t)=>`<span><kbd>${k}</kbd> ${t}</span>`;
 // p.f names the control that has the focus. a control carries its name in data-k and its row in data-r, its column block in data-z
-const inBoard=(p=pr())=>p.f.startsWith('card:'),shut=(p=pr())=>!p.L&&!p.R,zoneOf=k=>/^card:/.test(k)?'board':/^(sess:|new)/.test(k)?'rail':/^(tab:|say)/.test(k)?'mid':'crew';
-const home=(z,p=pr())=>z==='board'?'card:'+p.sel:z==='rail'?'sess:'+p.s:z==='mid'?'tab:'+ses(p).view:'ov:'+ov;
+const inBoard=(p=pr())=>p.f.startsWith('card:'),shut=(p=pr())=>!p.L&&!p.R,zoneOf=k=>/^card:/.test(k)?'board':/^(sess:|new)/.test(k)?'rail':/^(say|cardof|talk)$/.test(k)?'mid':'crew';
+const home=(z,p=pr())=>z==='board'?'card:'+p.sel:z==='rail'?'sess:'+p.s:z==='mid'?'say':'tab:'+ses(p).view;
 const ctl=(k,f=F[cur])=>$(`[data-k="${k}"]`,f);
 // the focus can only sit in a panel that is open
-function settle(p=pr()){if(!p.R)typ=false;if(p.L&&!p.R)p.f=home('board',p);else if(p.R&&!p.L&&inBoard(p))p.f=home('mid',p)}
-function land(k){const p=pr(),n=+k.split(':')[1];p.f=k;if(k.startsWith('card:'))p.sel=n;else if(k.startsWith('sess:'))p.s=n;else if(/^(tab|agent|node):/.test(k))ses(p).view=n;else if(k.startsWith('ov:'))ov=n;else if(k.startsWith('line:'))ses(p).view=0}
+function settle(p=pr()){if(!p.R)typ=false;if(p.L&&p.R&&tight())p[inBoard(p)?'R':'L']=false;if(p.L&&!p.R)p.f=home('board',p);else if(p.R&&!p.L&&inBoard(p))p.f=home('mid',p)}
+function land(k){const p=pr(),n=+k.split(':')[1];p.f=k;if(k.startsWith('card:'))p.sel=n;else if(k.startsWith('sess:'))p.s=n;else if(k.startsWith('tab:'))ses(p).view=n;}
 // where an arrow leads from here, as a control name. only through panels that are open, in the order they stand on screen
 function dest(c){const p=pr(),z=zoneOf(p.f),d=c==='ArrowUp'?-1:c==='ArrowDown'?1:0,x=c==='ArrowLeft'?-1:c==='ArrowRight'?1:0;if(shut(p))return null;
  if(z==='board'){const was=p.sel;moveSel(c);const now=p.sel;p.sel=was;if(now!==was)return'card:'+now;if(x<1||!p.R)return null;const k=sessOf(p,flat(p)[was]);return'sess:'+(k<0?p.s:k)}
  const rows=[];$(`[data-z=${z}]`,F[cur]).querySelectorAll('[data-k]').forEach(e=>{if(!e.getClientRects().length)return;const l=rows[rows.length-1];l&&l.r===e.dataset.r?l.push(e.dataset.k):rows.push(Object.assign([e.dataset.k],{r:e.dataset.r}))});
  const r=rows.findIndex(l=>l.includes(p.f));if(r<0)return null;
- if(d){const l=rows[r+d];return l?l.r==='ov'?home('crew'):l.r==='tabs'?home('mid'):l.r==='nodes'?'node:'+ses().view:l[0]:null}
+ if(d){const l=rows[r+d];return l?l[0]:null}
  const k=rows[r][rows[r].indexOf(p.f)+x];if(k)return k;
  if(x>0)return z==='rail'?home('mid'):z==='mid'?home('crew'):null;
  if(z==='rail'){if(!p.L)return null;const i=flat(p).indexOf(p.cards[ses().card]);return'card:'+(i<0?p.sel:i)}
  return home(z==='mid'?'rail':'mid')}
-function light(){F.forEach((f,i)=>{const p=P[i];f.querySelectorAll('.lit,.flash').forEach(e=>e.classList.remove('lit','flash'));f.classList.toggle('typing',i===cur&&typ);if(i!==cur||shut(p)||over)return;
+function light(){F.forEach((f,i)=>{const p=P[i];f.querySelectorAll('.lit').forEach(e=>e.classList.remove('lit'));f.classList.toggle('typing',i===cur&&typ);if(i!==cur||shut(p)||over)return;
  if(!ctl(p.f)&&!inBoard(p)){p.f=home(zoneOf(p.f))}
- const e=ctl(typ?'say':p.f);if(!e)return;e.classList.add('lit');e.scrollIntoView({block:'nearest',inline:'nearest'});
- if(p.f.startsWith('line:')){const q=$(`.log [data-l="${p.f.slice(5)}"]`,f);if(q){q.classList.add('flash');q.scrollIntoView({block:'nearest'})}}})}
+ const e=ctl(typ?'say':p.f);if(!e)return;e.classList.add('lit');e.scrollIntoView({block:'nearest',inline:'nearest'});})}
 function crumb(){P.forEach((p,i)=>{const s=ses(p),a=s.agents[s.view-1];$('.crumb',F[i]).innerHTML=shut(p)?`<span class="dim">${p.path}</span>`:inBoard(p)?'<span class="dim">›</span> board':`<span class="dim">›</span> ${esc(s.name)} <span class="dim">›</span> ${a?a.n:'everyone'}`;$('.say input',F[i]).placeholder=typ?'say something, or / for commands':'press enter to type here'})}
 function cross(d){const o=pr();if(!P[cur+d])return;cur+=d;const p=pr();p.L=o.L;p.R=o.R;typ=false;p.f=home(zoneOf(o.f))}
 const A4=[['←','ArrowLeft'],['↑','ArrowUp'],['↓','ArrowDown'],['→','ArrowRight']];
@@ -384,7 +363,7 @@ function drawFoot(){const p=pr();crumb();const z=zoneOf(p.f),both=p.L&&p.R,c=fla
  shut(p)?K(',','board')+K('.','session')+K('shift ↑ ↓','other project')+K('1-9','a session')+K('esc','all projects')+'<span class="dim">mockup, sample data</span>':
  typ?K('enter','send')+K('/','commands')+K('@','one agent')+K('esc','stop typing, move around'):
  z==='board'?arrows()+(c&&sessOf(p,c)>=0?K('enter','its session')+K('space','open card'):K('enter','open card'))+K('.',p.R?'close session':'session next to it')+K('esc','close'):
- arrows()+K('enter',/^(cardof|new|adjust|skill|fire|hire|team)$/.test(p.f)?'press':'type')+K('esc','close')+'<span class="dim">│</span>'+K('h','hire')+K('f','fire')+K('e','adjust')+K('+ -','effort')+K('s','skill')+K('t','split')}
+ arrows()+K('enter',/^(cardof|talk|new|adjust|skill|fire|hire|team)$/.test(p.f)?'press':'type')+K('esc','close')+'<span class="dim">│</span>'+K('h','hire')+K('f','fire')+K('e','adjust')+K('+ -','effort')+K('s','skill')+K('t','split')+K('v','who talks')}
 function draw(){settle();P.forEach((_,i)=>{drawBoard(i);drawSess(i)});place();light();drawFoot();focus()}
 function focus(){if(typ&&!pop&&!over)$('#say'+cur).focus({preventScroll:true});else if(document.activeElement?.tagName==='INPUT'||document.activeElement?.tagName==='BUTTON')document.activeElement.blur()}
 
@@ -393,24 +372,24 @@ function openCard(c){const p=pr();let i=sessOf(p,c);
  if(i<0){if(c.col!=='to do')return card(c);
   p.sessions.push(S(c.t.split(' ').slice(0,2).join('-'),p.cards.indexOf(c),'working',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started for this card'],['say','lead','i have read the card. hire someone to build it, or tell me to do it alone.','everyone']]));c.col='doing';p.sel=flat(p).indexOf(c);i=p.sessions.length-1}
  show(i)}
-function show(i){const p=pr();p.s=i;ses().view=0;p.L=false;p.R=true;p.f=home('mid');typ=false}
+function show(i){const p=pr();p.s=i;ses().view=0;p.L=false;p.R=true;p.f=home('crew');typ=false}
 // two panels do not fit next to each other on a narrow screen
 const tight=()=>innerWidth<=900;
 // the same keys everywhere, whenever nobody is typing
 function run(code){const p=pr(),s=ses(),inS=p.R&&!inBoard();
- if(code==='Comma'){p.L=!p.L;if(p.L){if(tight())p.R=false;p.f=home('board')}else p.f=home('mid')}
- else if(code==='Period'){if(p.R){p.R=false;p.f=home('board')}else{const k=p.L?sessOf(p,flat(p)[p.sel]):-1;if(k>=0)p.s=k;if(tight())p.L=false;p.R=true;p.f=home('mid')}}
+ if(code==='Comma'){p.L=!p.L;if(p.L){if(tight())p.R=false;p.f=home('board')}else p.f=home('crew')}
+ else if(code==='Period'){if(p.R){p.R=false;p.f=home('board')}else{const k=p.L?sessOf(p,flat(p)[p.sel]):-1;if(k>=0)p.s=k;if(tight())p.L=false;p.R=true;p.f=home('crew')}}
  else if(code==='Home')p.L=p.R=false;
  else if(code==='ArrowUp')cross(-1);else if(code==='ArrowDown')cross(1);
  else if(code==='KeyP')over=!over;
  else if(code==='Notes')pop={kind:'notes'};
- else if(/^Digit[1-9]$/.test(code)){const n=+code[5]-1;if(p.sessions[n]){p.s=n;p.R=true;if(tight())p.L=false;p.f=home('mid')}}
- else if(code==='KeyN'){p.sessions.push(S('session-'+(p.sessions.length+1),null,'idle',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started'],['say','lead','ready. what are we doing?','everyone']]));p.s=p.sessions.length-1;p.R=true;if(tight())p.L=false;p.f=home('mid')}
+ else if(/^Digit[1-9]$/.test(code)){const n=+code[5]-1;if(p.sessions[n]){p.s=n;p.R=true;if(tight())p.L=false;p.f=home('crew')}}
+ else if(code==='KeyN'){p.sessions.push(S('session-'+(p.sessions.length+1),null,'idle',[A('lead','claude','opus 5.6','high','plan')],[['sys','','new container started'],['say','lead','ready. what are we doing?','everyone']]));p.s=p.sessions.length-1;p.R=true;if(tight())p.L=false;p.f=home('crew')}
  else if(code==='KeyH'&&inS)pop={kind:'add',row:0,v:{lab:'codex',model:'gpt-6.2-sol',effort:'medium',mode:'edit',role:'builder'}};
  else if(inS&&'KeyF KeyE KeyS'.includes(code)){const a=target(s);
   if(code==='KeyS')prefill('/skill ');else if(!a)prefill(code==='KeyF'?'/fire ':'/effort ');else if(code==='KeyF')off(s.agents.indexOf(a));else pop={kind:'dial',row:1,a,v:{lab:a.lab,model:a.model,effort:a.effort,mode:a.mode}}}
  else if(inS&&(code==='Up'||code==='Dn'))(target(s)?[target(s)]:s.agents).forEach((a,i,l)=>{a.effort=EFFORT[Math.max(0,Math.min(3,EFFORT.indexOf(a.effort)+(code==='Up'?1:-1)))];if(i===l.length-1)note(s,'effort',l.length>1?'effort is now '+l.map(x=>x.n+' '+x.effort).join(', '):`${a.n} is now on ${a.effort} effort, from its next turn`)});
- else if(code==='KeyV'&&inS)ov=(ov+1)%OV.length;
+ else if(code==='KeyV'&&inS)pop={kind:'talk'};
  else if(code==='KeyT'&&inS){s.split=!s.split;s.log.push(['sys','',s.split?'from now on: split the work, one part each':'from now on: work it out together'])}
  else return false;
  return true}
@@ -463,6 +442,7 @@ function optsOf(v){return pop?.kind==='dial'?[['model',LABS[v.lab]],['effort',EF
 function card(c){pop={kind:'card',c}}
 function drawPop(){veil.hidden=!pop;if(!pop)return;
  if(pop.kind==='notes'){veil.innerHTML=`<div class="pop" role="dialog" aria-label="notes" style="width:min(760px,100%)">${$('#notes').innerHTML}</div>`;return}
+ if(pop.kind==='talk'){veil.innerHTML=`<div class="pop" role="dialog" aria-label="who talks to whom" style="width:min(680px,100%)"><h2>who talks to whom <span class="dim">in ${esc(ses().name)}</span></h2><hr>${ovTalk(ses())}<div class="acts"><button data-pop="no">esc: close</button></div></div>`;return}
  if(pop.kind!=='card'){const h=pop.kind==='add';veil.innerHTML=`<div class="pop" role="dialog" aria-label="${h?'hire':'adjust'} an agent"><h2>${h?'hire an agent into '+esc(ses().name):`adjust ${pop.a.n} <span class="dim">${pop.a.lab}</span>`}</h2><div class="dim">${h?'it joins the same container and reads the transcript first':'it keeps its memory. the change starts with its next turn. for another lab, hire a new agent.'}</div><hr>${optsOf(pop.v).map(([k,o],r)=>`<div class="opt ${r===pop.row?'sel':''}"><span class="dim">${k}</span><div>${o.map(x=>`<button data-opt="${r}|${x}" class="${pop.v[k]===x?'on':''}">${x}</button>`).join('')}</div></div>`).join('')}<div class="acts"><button class="prime" data-pop="ok">enter: ${h?'hire':'apply'}</button><button data-pop="no">esc: cancel</button><span class="dim" style="align-self:center">↑ ↓ row, ← → choice</span></div></div>`}
  else{const c=pop.c,p=pr(),s=p.sessions[sessOf(p,c)];veil.innerHTML=`<div class="pop" role="dialog" aria-label="card"><h2>${esc(c.t)}</h2><div style="color:var(${CV(c.col)})">${c.col}</div><hr><div>${esc(c.body)}</div>${s?.steps?.length?`<hr><div class="dim">${stepsOf(s)}, planned by the crew</div><div class="steps">${s.steps.map(([t,w,d])=>`<span class="dot ${d?'f':''}" style="--c:var(${d===2?'--accepted':d===0?'--todo':w==='you'?'--attention':'--doing'})"></span><span class="${d===2?'dim':'cream'}">${esc(t)}</span><span class="dim">${w}</span>`).join('')}</div>`:''}${s?`<hr><div class="dim">session ${esc(s.name)}, container ${esc(s.box)}</div>${s.agents.map(a=>`<div>${a.n} <span class="dim">${a.lab} ${a.model}, ${a.effort}</span></div>`).join('')}<div style="margin-top:8px" class="dim">last: ${esc(s.log[s.log.length-1][2])}</div>`:''}<div class="acts">${s||c.col==='to do'?`<button class="prime" data-pop="go">. ${s?'go to its session':'start a session'}</button>`:''}<button data-pop="no">esc: close</button></div></div>`}}
 function popDo(k){if(k==='ok')pop.kind==='dial'?dial():add();else if(k==='go'){const c=pop.c;pop=null;openCard(c)}else pop=null}
@@ -475,6 +455,7 @@ function moveSel(code){const p=pr(),list=flat(p),c=list[p.sel];if(!c)return;cons
 addEventListener('keydown',e=>{const typing=typ&&!pop&&!over,c=typing?e.code:({'?':'Notes','+':'Up','=':'Up','-':'Dn'}[e.key]||e.code);if(/^(Shift|Control|Alt|Meta)/.test(e.key))return;
  const eat=()=>{e.preventDefault();all()};
  if(pop){if(c==='Escape'){pop=null;return eat()}
+  if(pop.kind==='talk'){if(c==='KeyV'||c==='Enter'){pop=null;eat()}return}
   if(pop.kind==='notes')return;
   if(pop.kind==='card'){if(c==='Period'||c==='Enter'){popDo(pop.c.col==='to do'||sessOf(pr(),pop.c)>=0?'go':'no');eat()}return}
   const o=optsOf(pop.v);if(c==='Enter'){popDo('ok');return eat()}
@@ -491,7 +472,7 @@ addEventListener('keydown',e=>{const typing=typ&&!pop&&!over,c=typing?e.code:({'
   if(c==='Enter'){const t=i.value.trim();if(t){i.value='';send(t)}eat()}return}
  if(e.shiftKey&&(c==='ArrowUp'||c==='ArrowDown')){if(!e.repeat)cross(c==='ArrowUp'?-1:1);return eat()}
  if(!shut(p)&&inBoard()&&(c==='Enter'||c==='Space')){const x=flat(p)[p.sel],k=x?sessOf(p,x):-1;if(x)c==='Enter'&&k>=0?show(k):card(x);return eat()}
- if(p.R&&!inBoard()&&c==='Enter'){if(/^(cardof|new|adjust|skill|fire|hire|team)$/.test(p.f)){e.preventDefault();ctl(p.f).click()}else{typ=true;eat()}return}
+ if(p.R&&!inBoard()&&c==='Enter'){if(/^(cardof|talk|new|adjust|skill|fire|hire|team)$/.test(p.f)){e.preventDefault();ctl(p.f).click()}else{typ=true;eat()}return}
  if(p.R&&!inBoard()&&(e.key==='/'||e.key==='@')){prefill(e.key);return eat()}
  if(p.R&&(c==='PageUp'||c==='PageDown')){const l=$('.log',F[cur]);l.scrollTop+=(c==='PageUp'?-.8:.8)*l.clientHeight;return e.preventDefault()}
  if(c==='Escape'){if(shut(p))over=true;else if(inBoard())p.L=false;else p.R=false;if(p.L)p.f=home('board');return eat()}
@@ -499,21 +480,20 @@ addEventListener('keydown',e=>{const typing=typ&&!pop&&!over,c=typing?e.code:({'
  if(run(c))eat()});
 addEventListener('input',()=>{msel=0;drawMenu()});
 addEventListener('click',e=>{const t=q=>e.target.closest(q);let b;
- if(pop){if(b=t('[data-opt]')){const[r,x]=b.dataset.opt.split('|');pick(+r,x)}else if(b=t('[data-pop]'))popDo(b.dataset.pop);else if(e.target===veil)pop=null;else return;return all()}
+ if(pop){if(b=t('[data-opt]')){const[r,x]=b.dataset.opt.split('|');pick(+r,x)}else if(b=t('[data-pop]'))popDo(b.dataset.pop);else if(pop.kind==='talk'&&(b=t('[data-view]'))){pop=null;land('tab:'+b.dataset.view)}else if(e.target===veil)pop=null;else return;return all()}
  if(over){if(b=t('[data-floor]')){cur=+b.dataset.floor}over=false;return all()}
  if(t('.say')){typ=true;pr().f='say'}else if(b=t('[data-k]')){typ=false;if(!t('[data-card]'))land(b.dataset.k)}
  if(b=t('[data-do]')){b.disabled||run(b.dataset.do)}
  else if(t('[data-cardof]'))card(pr().cards[ses().card]);
  else if(b=t('[data-take]'))take(+b.dataset.take);
  else if(b=t('[data-off]'))off(+b.dataset.off);
- else if(b=t('[data-ov]'))ov=+b.dataset.ov;
- else if(b=t('[data-sess]')){const p=pr();p.s=+b.dataset.sess;if(t('.strip')){p.R=true;if(tight())p.L=false;p.f=home('mid');typ=false}}
+ else if(b=t('[data-sess]')){const p=pr();p.s=+b.dataset.sess;if(t('.strip')){p.R=true;if(tight())p.L=false;p.f=home('crew');typ=false}}
  else if(b=t('[data-lane]')){const p=pr(),x=col(p,b.dataset.lane)[0];p.L=true;if(tight())p.R=false;if(x)p.sel=flat(p).indexOf(x);p.f=home('board');typ=false}
  else if(b=t('[data-card]')){const k=+b.dataset.card,p=pr();if(p.sel===k&&inBoard())card(flat(p)[k]);land('card:'+k)}
  else if(getSelection().toString()&&!t('.say'))return;
  all()});
 let wheel=0;addEventListener('wheel',e=>{if(pop||over||!shut()||Math.abs(e.deltaY)<20||Date.now()-wheel<700)return;wheel=Date.now();go(e.deltaY>0?1:-1);all()},{passive:true});
-const ro=new ResizeObserver(place);ro.observe(floors);
+const ro=new ResizeObserver(()=>pr().L&&pr().R&&tight()?all():place());ro.observe(floors);
 all();
 }
 </script>
