@@ -209,8 +209,11 @@ class TurnRunner:
                 if event.kind == "text":
                     held = event.text
                 elif event.kind == "tool":
-                    self._line(session, agent, event.text)
-                    for number in _STEP.findall(event.text):
+                    done = _STEP.findall(event.text)
+                    # a call that only reports a step moves the count; it is not worth a line
+                    if not done or not event.text.startswith("ran echo"):
+                        self._line(session, agent, event.text)
+                    for number in done:
                         on_step(int(number))
                 elif event.kind == "limits":
                     self._windows(agent, event.data["windows"])

@@ -121,7 +121,7 @@ def test_steps_and_tool_calls_reach_the_transcript(lab):
     lab.answers(claude({"word": "x"}, tools=["pytest -q", 'echo "step 2 done"']))
     lab.run(agent, on_step=steps.append)
     said = [m["text"] for m in lab.store.messages(lab.session["id"])]
-    assert said == ["ran pytest -q", 'ran echo "step 2 done"']
+    assert said == ["ran pytest -q"]
     assert steps == [2]
     assert lab.store.agent(agent["id"])["context_pct"] == 50.0
 
