@@ -18,7 +18,7 @@ every project. settings hold the team a new card gets.
 |---|---|---|
 | low | the builder starts at once | one agent, real bugs only |
 | medium | the builder writes a plan that says when it is done, the others object, two rounds at most | everyone who reviews. the builder fixes it or argues back |
-| high | everyone proposes without seeing the others, then the same | the same, and each writes tests that try to break it |
+| high | everyone proposes without seeing the others, then the same | the same, and in the first round each writes tests that try to break it |
 
 ## what a card goes through
 

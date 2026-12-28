@@ -689,3 +689,14 @@ def test_a_planned_step_may_be_called_like_one_of_ours(desk):
     board.say("go")
     assert seen == [[2, 0, 0, 2, 0, 0, 0]]
     assert all(s["state"] == 2 for s in board.session["steps"])
+
+
+def test_only_the_first_review_writes_new_tests_until_the_user_wants_more(desk):
+    board = desk(Agents(review=lambda a, t, w, n: reviewed(("report.py", "leaks")) if n == 1 else None))  # fmt: skip
+    board.crew.command(board.sid, "review", ["high"])
+    board.say("go")
+    first, second = [task for _, task, _, _ in board.tasks("review")]
+    assert "try to break it" in first and "try to break it" not in second
+    assert "what changed since" in second
+    board.say("sort it by day as well")
+    assert "try to break it" in board.tasks("review")[-1][1]

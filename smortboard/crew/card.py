@@ -557,10 +557,13 @@ class CardRun:
         if state.get("sha") != sha or state.get("over"):
             round_ = state.get("round", 0) + 1
             self._run_open_tests(sha)
-            state = {"sha": sha, "round": round_, "done": {}, "over": False}
+            before = state.get("sha")
+            state = {"sha": sha, "round": round_, "done": {}, "over": False, "before": before}
             state["mine"] = [o["number"] for o in self.open_objections()]
             self.room.save(review=state)
-        crew, hard = self._reviewers(), self.room.session["reviewing"] == "high"
+        # each round of new tests finds a stranger case than the last, so only the first one has them
+        again = state["before"]
+        crew, hard = self._reviewers(), self.room.session["reviewing"] == "high" and not again
         self._adopt("review", crew, state["mine"])
         mine = {
             a["name"]: [o for o in self.open_objections(a["name"]) if o["number"] in state["mine"]]
@@ -571,7 +574,9 @@ class CardRun:
         def review(agent: Agent) -> dict[str, Any]:
             rows = mine[agent["name"]]
             check = forms.check_verdicts([o["number"] for o in rows])
-            return self.room.turn(agent, self._review_task(rows, diff), form, check, blind=True)
+            return self.room.turn(
+                agent, self._review_task(rows, diff, again), form, check, blind=True
+            )
 
         found = self._each("review", crew, review)
         for agent in crew:
@@ -594,10 +599,12 @@ class CardRun:
             self.room.save(sent_back_at=None)
         return self._send_back("REVIEW_REJECTED", listed, f"the review objects:\n{listed}")
 
-    def _review_task(self, rows: list[dict[str, Any]], diff: str) -> str:
+    def _review_task(self, rows: list[dict[str, Any]], diff: str, again: str | None) -> str:
         level, plan = self.room.session["reviewing"], self.room.data.get("plan")
         look = briefs.LOOK_LOW if level == "low" else briefs.LOOK
-        if level == "high":
+        if again:
+            look = briefs.LOOK_AGAIN.format(sha=again)
+        elif level == "high":
             look += briefs.LOOK_HARD
         listed = self._listed(rows, answers=True)
         # the plan's talk stays out: why it was chosen would only make the reviewer nod along
@@ -713,7 +720,7 @@ class CardRun:
         self._add_words(orders)
         self.room.save(
             problem="the user asks for this change:\n" + full_text(orders), problem_is="CHANGE",
-            landing=False, asked=None, fixes=0, sent_back_at=None,
+            landing=False, asked=None, fixes=0, sent_back_at=None, review=None,
         )  # fmt: skip
         self.store.set_session(self.room.id, phase="fix")
 
