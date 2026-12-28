@@ -1,5 +1,6 @@
 """all sessions: who is in them, what the user tells them, and one thread per session at work"""
 
+import contextlib
 import re
 import threading
 import time
@@ -19,6 +20,8 @@ from smortboard.labs.registry import LABS, NAMES
 from smortboard.store.api import NotFound, Store
 
 MODES = ("plan", "edit", "review")
+# after an accept that broke off these mean "try again"; anything else asks for a change
+_GO = ("go", "say go", "go on", "yes", "ok", "retry", "try again", "continue")
 _WORDS = re.compile(r"[^a-z0-9]+")
 
 
@@ -60,6 +63,8 @@ class Crew:
             for agent in self.store.agents(session["id"]):
                 if agent["busy"]:
                     self.store.set_agent(agent["id"], busy=0)
+            if session["ended"]:
+                continue
             timed = session["data"].get("hold") == "LIMIT_WAIT"
             if session["state"] in ("working", "queued") or timed:
                 self._hold(session["id"], Hold("RESTARTED", "smortboard was restarted. say go."))
@@ -137,16 +142,28 @@ class Crew:
         )  # fmt: skip
 
     def end(self, session_id: str) -> None:
-        session = self.store.session(session_id)
-        if self._busy(session_id):
-            raise Refused("it is working. stop it first.")
-        if session["workdir"]:
-            try:
+        self._cancel_timer(session_id)
+        with self._lock:
+            if session_id in self._threads:
+                raise Refused("it is working. stop it first.")
+            # taken, so that nothing starts in a container that is on its way out
+            self._threads[session_id] = False
+        try:
+            session = self.store.session(session_id)
+            if session["workdir"]:
                 self.room(session_id).close()
-            except (VmError, OSError) as exc:
-                raise Refused(_plain(exc)) from exc
-        self.store.set_session(session_id, ended=1, state="done")
-        self._tell(session_id, "ended. its container is gone, this stays.")
+            data = {**self.store.session(session_id)["data"], "hold": None, "wake_at": None}
+            self.store.set_session(session_id, ended=1, state="done", data=data)
+            if not session["ended"]:
+                self._tell(session_id, "ended. its container is gone, this stays.")
+        except (VmError, OSError, BridgeRefused) as exc:
+            vm = self.store.session(session_id)["vm"]
+            raise Refused(f"{_plain(exc)}. to drop it as it is: `sbx rm {vm}`") from exc
+        finally:
+            with self._lock:
+                again = self._threads.pop(session_id, False)
+            if again:
+                self._wake(session_id)
 
     # ---- what the user says
 
@@ -294,6 +311,8 @@ class Crew:
             raise Refused("only a card in checking can be accepted")
         if self._busy(session["id"]):
             raise Refused("this card is being worked on")
+        for agent in self.store.agents(session["id"]):
+            self.store.set_agent(agent["id"], stopped=0)
         self._wake(session["id"], lambda: CardRun(self.room(session["id"])).land())
 
     def reject(self, card_id: str) -> None:
@@ -302,6 +321,8 @@ class Crew:
             raise Refused("this card is already accepted")
         if session and self._busy(session["id"]):
             raise Refused("this card is being worked on. stop it first.")
+        if session:
+            self.end(session["id"])
         if card["pr_url"]:
             path = self.store.project(card["project_id"])["path"]
             try:
@@ -310,8 +331,6 @@ class Crew:
             except BridgeRefused as exc:
                 raise Refused(str(exc)) from exc
         self.store.set_card(card_id, status="rejected", reason=None)
-        if session:
-            self.end(session["id"])
 
     # ---- the threads
 
@@ -342,6 +361,10 @@ class Crew:
                     # what was said before the question is no answer to it
                     with self._lock:
                         self._threads[session_id] = False
+                elif hold.reason == "STOPPED" and self._stopped(session_id):
+                    # nor does a message from before the stop start it again
+                    with self._lock:
+                        self._threads[session_id] = False
             except NotFound:
                 pass  # its project was removed meanwhile
             except Exception as exc:  # a thread that dies silently would leave it "working" forever
@@ -353,6 +376,9 @@ class Crew:
                 self._threads.pop(session_id, None)
                 return
 
+    def _stopped(self, session_id: str) -> bool:
+        return any(agent["stopped"] for agent in self.store.agents(session_id))
+
     def _place(self, session_id: str) -> "_Place":
         return _Place(self, session_id)
 
@@ -361,6 +387,7 @@ class Crew:
         room = self.room(session_id)
         with self._lock:
             jobs = self._jobs.pop(session_id, [])
+        landing = session["phase"] == "checking" and session["data"].get("landing")
         self._answered(room, session)
         self.store.set_session(session_id, state="working", ended=0)
         for job in jobs:
@@ -368,7 +395,12 @@ class Crew:
         if jobs:
             return
         if session["card_id"] and session["phase"] != "closed":
-            self._run_card(room, session)
+            said = [m["text"].lower().strip(" .!") for m in room.orders(take=False)]
+            if landing and said and all(text in _GO for text in said):
+                room.orders()
+                CardRun(room).land()
+            else:
+                self._run_card(room, session)
         else:
             self.store.set_session(session_id, state=talk(room))
 
@@ -442,11 +474,17 @@ class Crew:
             self._wake_later(session_id, hold.wake_at)
 
     def _wake_later(self, session_id: str, at: float) -> None:
-        timer = threading.Timer(max(1.0, at - time.time() + 5), self._wake, args=(session_id,))
+        timer = threading.Timer(max(1.0, at - time.time() + 5), self._timed, args=(session_id,))
         timer.daemon = True
         with self._lock:
             self._timers[session_id] = timer
         timer.start()
+
+    def _timed(self, session_id: str) -> None:
+        with contextlib.suppress(NotFound):
+            session = self.store.session(session_id)
+            if not session["ended"] and session["data"].get("hold") == "LIMIT_WAIT":
+                self._wake(session_id)
 
     def _cancel_timer(self, session_id: str) -> None:
         with self._lock:

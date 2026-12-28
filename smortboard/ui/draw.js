@@ -153,6 +153,7 @@ function drawSession(p, el, here) {
     if ($('.log', el)._of) { $('.log', el)._of = ''; $('.log', el).replaceChildren(); }
     return;
   }
+  swapDraft($('textarea', el), s.id);
   drawHead(p, el, s);
   drawCrew(p, el, s);
   if (here) drawLog(p, el, s);

@@ -248,3 +248,18 @@ def test_accept_and_reject_ask_first(page, api):
     page.press("Space")
     page.see(".pop", "a card in")
     page.shot("card")
+
+
+def test_unsent_text_stays_with_its_session(page, api):
+    seed(api, page)
+    page.press(".", "Enter")
+    page.tab.keyboard.type("not sent yet")
+    page.press("Escape", "/")
+    line = page.tab.locator(".floor-current textarea")
+    assert line.input_value() == "not sent yet"
+    page.press("Escape", "n")
+    page.see(".head", "session-2")
+    assert line.input_value() == ""
+    page.press("1")
+    page.see(".head", "a card in attention")
+    assert line.input_value() == "not sent yet"

@@ -26,6 +26,10 @@ class BridgeRefused(RuntimeError):
     pass
 
 
+class Rewritten(BridgeRefused):
+    """the vm's branch no longer holds commits that were already delivered"""
+
+
 @dataclass(frozen=True)
 class Pull:
     state: str  # open, merged or closed
@@ -38,7 +42,14 @@ def _run(argv: list[str], cwd: str | Path) -> subprocess.CompletedProcess:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1"}
     try:
         return subprocess.run(
-            argv, cwd=cwd, capture_output=True, text=True, timeout=SECONDS, env=env, check=False
+            argv,
+            cwd=cwd,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=SECONDS,
+            env=env,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return subprocess.CompletedProcess(argv, 1, "", str(exc))
@@ -79,6 +90,13 @@ def base_ref(repo: str | Path, base: str) -> str:
     return local
 
 
+def local_base(repo: str | Path, base: str) -> str:
+    """the base as this repo knows it, without asking the network"""
+    remote = f"refs/remotes/origin/{base}"
+    known = git(repo, "show-ref", "-q", "--verify", remote).returncode == 0
+    return remote if known else f"refs/heads/{base}"
+
+
 def pull_branch(repo: str | Path, vm: str, branch: str, expect_sha: str | None = None) -> str:
     """one branch from the vm into the same host branch; returns its commit"""
     if branch in OFF_LIMITS:
@@ -87,12 +105,39 @@ def pull_branch(repo: str | Path, vm: str, branch: str, expect_sha: str | None =
     refspec = f"refs/heads/{branch}:refs/heads/{branch}"
     with _locks[str(repo)]:
         fetched = git(repo, "fetch", "--no-tags", git_remote(vm), refspec)
+    if fetched.returncode != 0 and "[rejected]" in fetched.stderr:
+        raise Rewritten(f"{branch} was rewritten in the container")
     if fetched.returncode != 0:
         raise BridgeRefused(f"fetching {branch} from the vm failed: {fetched.stderr.strip()}")
     sha = git(repo, "rev-parse", f"refs/heads/{branch}").stdout.strip()
     if expect_sha and sha != expect_sha:
         raise BridgeRefused(f"{branch} is at {sha[:10]}, the checks passed {expect_sha[:10]}")
     return sha
+
+
+def keep_branch(repo: str | Path, vm: str, branch: str, base: str) -> str | None:
+    """what the vm committed, in a branch of this repo, before the vm goes. returns its name, or
+    None when there is nothing to keep"""
+    listed = git(repo, "ls-remote", git_remote(vm), f"refs/heads/{branch}")
+    if listed.returncode != 0:
+        raise BridgeRefused(f"its commits cannot be read: {listed.stderr.strip()[-300:]}")
+    if not listed.stdout.strip():
+        return None
+    sha = listed.stdout.split()[0]
+    if git(repo, "merge-base", "--is-ancestor", sha, base).returncode == 0:
+        return None
+    try:
+        pull_branch(repo, vm, branch)
+        return branch
+    except Rewritten:
+        # both versions stay: the delivered one under its name, this one beside it
+        other = f"{branch}-{sha[:7]}"
+        with _locks[str(repo)]:
+            args = ("fetch", "--no-tags", git_remote(vm), f"refs/heads/{branch}:refs/heads/{other}")
+            fetched = git(repo, *args)
+        if fetched.returncode != 0:
+            raise BridgeRefused(f"its commits cannot be fetched: {fetched.stderr}") from None
+        return other
 
 
 def push(repo: str | Path, branch: str) -> None:

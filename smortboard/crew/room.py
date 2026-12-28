@@ -105,12 +105,20 @@ class Room:
 
     def close(self) -> None:
         """the container goes, the transcript stays; the next message would make a new one"""
-        session = self.session
+        session, project = self.session, self.project
         with self._vm_lock:
-            self._space = None
             # no workdir means it never had a container, so sbx is not even needed
             if session["workdir"] and session["vm"] in {vm.name for vm in self.driver.list()}:
+                # exec starts a stopped vm; its git cannot be read while it is down
+                self.driver.exec(session["vm"], ["true"])
+                base = git_bridge.local_base(project["path"], project["base"])
+                kept = git_bridge.keep_branch(
+                    project["path"], session["vm"], session["branch"], base
+                )
+                if kept and kept != session["branch"]:
+                    self.note(f"the branch was rewritten, its last state is on {kept}")
                 self.driver.remove(session["vm"])
+            self._space = None
         self.store.set_session(self.id, ended=1, state="done", workdir=None)
 
     def _open_vm(self) -> Workspace:
@@ -189,6 +197,9 @@ class Room:
         while True:
             self._check_cap()
             agent = self.store.agent(agent["id"])
+            if agent["stopped"]:
+                # stopped while no turn of it ran: during a test, a queue, another agent's turn
+                raise self._explain(agent, TurnFailed(agent, STOPPED, ""))
             env = self._env(agent["lab"], agent["profile"])
             # only an agent in edit mode gets the main copy; a blind review never does
             main = agent["mode"] == "edit" and not blind

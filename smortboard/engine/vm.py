@@ -85,6 +85,10 @@ class VmDriver(Protocol):
     def remove_secret(self, name: str, placeholder: str) -> None: ...
 
 
+# a repo may hold files in any encoding, and their diff must not break a card
+_TEXT = {"encoding": "utf-8", "errors": "replace"}
+
+
 def sbx_available(cli: str = "sbx") -> bool:
     return shutil.which(cli) is not None
 
@@ -120,7 +124,7 @@ class SbxDriver:
         return [self.cli, verb, "--no-input", *rest]
 
     def _call(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
-        result = self._run(argv, capture_output=True, text=True, env=self._env, **kwargs)
+        result = self._run(argv, capture_output=True, env=self._env, **_TEXT, **kwargs)
         if result.returncode != 0:
             raise VmError(argv, result.returncode, result.stderr or "")
         return result
@@ -194,7 +198,7 @@ class SbxDriver:
         """run to completion; a 125 is always raised, other exit codes only with check"""
         full = self.exec_argv(name, argv, interactive=input is not None, **opts)
         result = self._run(
-            full, input=input, capture_output=True, text=True, env=self._env, timeout=timeout
+            full, input=input, capture_output=True, env=self._env, timeout=timeout, **_TEXT
         )
         if result.returncode == SBX_FAILED or (check and result.returncode != 0):
             raise VmError(full, result.returncode, result.stderr or "")

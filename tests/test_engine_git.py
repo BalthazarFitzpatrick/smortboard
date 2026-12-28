@@ -62,7 +62,7 @@ def test_rewritten_history_does_not_overwrite_host_branch(pair):
     host, vm = pair
     first = pull_branch(host, "t1", "card/7")
     git(vm, "commit", "-q", "--amend", "-m", "rewritten")
-    with pytest.raises(BridgeRefused, match="failed"):
+    with pytest.raises(BridgeRefused, match="rewritten"):
         pull_branch(host, "t1", "card/7")
     assert git(host, "rev-parse", "card/7") == first
 

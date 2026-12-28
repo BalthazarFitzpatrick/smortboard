@@ -4,6 +4,11 @@ import os
 
 import pytest
 
+from smortboard import profiles
+from smortboard.crew.crew import Crew
+from smortboard.store import Store
+from tests.fakes import FolderDriver, Script, deliver, make_repo
+
 
 @pytest.fixture(autouse=True)
 def _isolated_profiles_state(monkeypatch, tmp_path):
@@ -25,6 +30,43 @@ def _card_token_on_disk(request, tmp_path):
     token = tmp_path / "card_token"
     token.write_text("t" * 108, encoding="utf-8")
     token.chmod(0o600)
+
+
+@pytest.fixture
+def desk(tmp_path):
+    from tests.test_crew_card import Agents, Desk
+
+    made = []
+
+    def make(agents=None, **opts):
+        made.append(Desk(tmp_path, agents or Agents(), **opts))
+        return made[-1]
+
+    yield make
+    for one in made:
+        one.crew.join()
+        one.store.close()
+
+
+@pytest.fixture
+def table(tmp_path):
+    profiles.add_profile("work", "{}", "openai", "api_key")
+    made = []
+
+    def make(answer):
+        repo = make_repo(tmp_path / "shop")
+        store = Store(tmp_path / "board.db")
+        driver, script = FolderDriver(tmp_path / "vms"), Script(answer)
+        crew = Crew(store, lambda: driver, deliver, script, sleep=lambda seconds: None)
+        project = store.add_project("shop", str(repo), "development")
+        session = crew.new_session(project["id"])
+        made.append((crew, store))
+        return crew, store, session["id"], script, repo
+
+    yield make
+    for crew, store in made:
+        crew.join()
+        store.close()
 
 
 # files that touch code with an os branch. the windows ci job runs only these; the rest does not

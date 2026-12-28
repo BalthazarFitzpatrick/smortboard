@@ -12,7 +12,7 @@ from typing import Any
 from smortboard.crew import briefs, forms
 from smortboard.crew.room import Hold, Room
 from smortboard.engine import git_bridge
-from smortboard.engine.git_bridge import OFF_LIMITS, BridgeRefused
+from smortboard.engine.git_bridge import OFF_LIMITS, BridgeRefused, Rewritten
 from smortboard.engine.vm import VmError
 from smortboard.engine.workspace import BASE_REF, WorkspaceError
 
@@ -123,16 +123,17 @@ class CardRun:
         }  # fmt: skip
         while True:
             state = self.room.data["argue"]
-            if state["stage"] != "approach" and self._user_decided():
+            if state["stage"] != "approach" and self._user_decided(state["stage"] == "ask"):
                 return "note"
             following = stages[state["stage"]](*crew)
             if following in ("note", "build"):
                 return following
             self._progress(stage=following, done={})
 
-    def _user_decided(self) -> bool:
-        """a word from the user to everyone ends the argument, and closes what is open for good"""
-        orders = [m for m in self.room.orders() if m["target"] == "everyone"]
+    def _user_decided(self, asked: bool) -> bool:
+        """a word from the user to everyone ends the argument, and closes what is open for good.
+        once they were asked, a word to one agent is an answer too"""
+        orders = [m for m in self.room.orders() if asked or m["target"] == "everyone"]
         if not orders:
             return False
         for row in self.open_objections():
@@ -290,7 +291,7 @@ class CardRun:
 
     def _asked(self, *_: Any) -> str:
         # argue() already looked for the user's word; without one there is nothing to go on
-        raise Hold("DISAGREEMENT", "")
+        raise Hold("DISAGREEMENT", f"what should win?\n{self._listed(self.open_objections())}")
 
     def _decide_by_test(self, objection: dict[str, Any], row: dict[str, Any]) -> None:
         number = objection["number"]
@@ -360,7 +361,9 @@ class CardRun:
         """a building turn that has to end in a new commit"""
         self.room.orders()
         space = self.room.space()
-        before = space.head()
+        # kept until the work is done: a turn that broke off after its commit has still built
+        before = self.room.data.get("work_from") or space.head()
+        self.room.save(work_from=before)
 
         def step(number: int) -> None:
             self.mark(DONE, number=number)
@@ -372,10 +375,10 @@ class CardRun:
                 left = [*self.room.data.get("left_the_note", []), reply["left_the_note"]]
                 self.room.save(left_the_note=left)
                 self.room.say(builder, "note", "left the design note: " + reply["left_the_note"])
-            if space.head() != before:
-                return
-            if self.room.session["phase"] == "fix" and not space.dirty():
-                # it argued instead of changing code; the checks below decide who is right
+            argued = self.room.session["phase"] == "fix" and not space.dirty()
+            # when it argued instead of changing code, the checks after this decide who is right
+            if space.head() != before or argued:
+                self.room.save(work_from=None)
                 return
         raise Hold("NOTHING_BUILT", f"{builder['name']} committed nothing. tell it how to go on.")
 
@@ -397,6 +400,8 @@ class CardRun:
 
     def verify(self) -> str:
         space = self.room.space()
+        if not space.commits():
+            return "build"
         conflicts = space.sync()
         if conflicts:
             files = "\n".join(conflicts)
@@ -405,10 +410,20 @@ class CardRun:
                 "MERGE_CONFLICT", briefs.CONFLICT.format(files=files),
                 f"the base branch still conflicts after {FIXES} tries:\n{files}\nhow to go on?",
             )  # fmt: skip
-        sent = self._test()
+        return self._check_head() or "ship"
+
+    def _check_head(self) -> str | None:
+        """tests and review of one commit; None when it passed both and is still the newest"""
+        space = self.room.space()
+        sha = space.head()
+        sent = self._test() or self._review()
         if sent:
             return sent
-        return self._review() or "ship"
+        if space.head() != sha:
+            self.room.note("the branch changed during the checks, so they start over")
+            return "verify"
+        self.room.save(passed_sha=sha)
+        return None
 
     def _test(self) -> str | None:
         command = self.room.project["test_command"]
@@ -438,7 +453,7 @@ class CardRun:
         _, reviewer = self.crew()
         space = self.room.space()
         self.mark(BUSY, CHECK)
-        sha, note = space.head(), self.room.data.get("note")
+        note = self.room.data.get("note")
         design = (
             f"the design note:\n{forms.note_text(note)}" if note else "there is no design note."
         )
@@ -450,7 +465,7 @@ class CardRun:
         blocking = [f for f in findings if f["blocking"]]
         lines = [("must fix: " if f["blocking"] else "") + forms.finding_text(f) for f in findings]
         self.room.say(reviewer, "review", "\n".join([reply["summary"], *lines]))
-        self.room.save(review={"summary": reply["summary"], "findings": lines}, passed_sha=sha)
+        self.room.save(review={"summary": reply["summary"], "findings": lines})
         if not blocking:
             self.mark(DONE, CHECK)
             return None
@@ -488,6 +503,8 @@ class CardRun:
 
     def ship(self) -> str:
         project, session, card = self.room.project, self.room.session, self.card
+        if self.room.space().head() != self.room.data["passed_sha"]:
+            return "verify"
         self.mark(BUSY, PULL)
         repo, branch, sha = project["path"], session["branch"], self.room.data["passed_sha"]
         try:
@@ -497,6 +514,11 @@ class CardRun:
                 git_bridge.push(repo, branch)
                 base = project["base"]
                 url = git_bridge.open_pull(repo, branch, base, card["title"], self.body())
+        except Rewritten as exc:
+            return self._send_back(
+                "NOT_SHIPPED", briefs.REWRITTEN.format(branch=branch),
+                f"{exc}, and it is still not back after {FIXES} tries. how to go on?",
+            )  # fmt: skip
         except BridgeRefused as exc:
             raise Hold("NOT_SHIPPED", f"{exc}. fix that, then say go.") from exc
         self.store.set_card(card["id"], sha=sha, pr_url=url, branch=branch)
@@ -514,12 +536,14 @@ class CardRun:
     def change(self, orders: list[dict[str, Any]]) -> None:
         """the user wants something else in a card that is already in checking"""
         said = "\n".join(m["data"].get("prompt") or m["text"] for m in orders)
-        self.room.save(problem=f"the user asks for this change:\n{said}", fixes=0)
+        self.room.save(problem=f"the user asks for this change:\n{said}", fixes=0, landing=False)
         self.store.set_session(self.room.id, phase="fix")
 
     def land(self) -> None:
-        """merges what passed. if the base moved since, it is merged in and tested again first"""
+        """merges what passed. if the base moved since, it is merged in and checked again first"""
         project, card = self.room.project, self.card
+        # the user's yes outlives a crash: after one, "go" carries on here
+        self.room.save(landing=True)
         repo, url = project["path"], card["pr_url"]
         try:
             if url:
@@ -534,7 +558,8 @@ class CardRun:
                         return
                     git_bridge.merge_pull(repo, url, self.card["sha"])
         except BridgeRefused as exc:
-            raise Hold("NOT_MERGED", f"{exc}. accept the card again to retry.") from exc
+            raise Hold("NOT_MERGED", f"{exc}. say go to try again.") from exc
+        self.room.save(landing=False)
         self.store.set_card(card["id"], status="accepted", reason=None)
         self.store.set_session(self.room.id, phase="closed")
         if url:
@@ -543,7 +568,7 @@ class CardRun:
             self.room.note(f"accepted. branch {card['branch']} is yours to merge")
         try:
             self.room.close()
-        except (VmError, OSError) as exc:
+        except (VmError, OSError, BridgeRefused) as exc:
             self.room.note(f"its container could not be removed: {exc}")
             self.store.set_session(self.room.id, state="done")
 
@@ -551,19 +576,21 @@ class CardRun:
         """true when the branch holds the newest base and passed on top of it. otherwise the card
         goes back into work, and in ask mode what comes out needs a new yes"""
         space, session = self.room.space(), self.room.session
-        conflicts = space.sync()
-        if not conflicts and space.head() == self.card["sha"]:
+        # sync() would hide a commit that nobody reviewed behind a merge of the base
+        unknown = space.head() != self.card["sha"]
+        conflicts = [] if unknown else space.sync()
+        if not unknown and not conflicts and space.head() == self.card["sha"]:
             return True
-        self.room.note("the base branch moved, so this is checked again before it lands")
+        why = "the branch has commits nobody reviewed" if unknown else "the base branch moved"
+        self.room.note(f"{why}, so this is checked again before it lands")
         self.room.save(fixes=0)
         self.store.set_card(self.card["id"], status="doing")
         self.store.set_session(self.room.id, phase="verify", state="working")
-        if conflicts or self._test():
+        if unknown or conflicts or self._check_head():
+            self.room.save(landing=False)
             self.run()
             return False
-        sha = space.head()
-        self.room.save(passed_sha=sha)
-        repo = self.room.project["path"]
+        sha, repo = self.room.data["passed_sha"], self.room.project["path"]
         git_bridge.pull_branch(repo, session["vm"], session["branch"], sha)
         git_bridge.push(repo, session["branch"])
         self.store.set_card(self.card["id"], sha=sha, status="checking")

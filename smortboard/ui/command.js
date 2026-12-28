@@ -15,6 +15,8 @@ const COMMANDS = {
 };
 const slug = text => text.replaceAll(' ', '-');
 const input = () => $('textarea', floor());
+// session id -> what was typed there and not sent
+const drafts = {};
 let picked = 0, skillsOf = {};
 
 // the agent a command means when none is named
@@ -77,6 +79,14 @@ function setLine(text) {
   picked = 0;
   grow(el);
 }
+// the line belongs to the session on screen; what was typed in another one waits there
+function swapDraft(el, id) {
+  if (el._of === id) return;
+  if (el._of) drafts[el._of] = el.value;
+  el._of = id;
+  el.value = drafts[id] || '';
+  grow(el);
+}
 function grow(el) {
   el.style.height = 'auto';
   el.style.height = `${el.scrollHeight}px`;
@@ -110,13 +120,17 @@ async function send() {
   setLine('');
   const said = await act('POST', `/sessions/${s.id}/say`, {text: named ? direct[2] : text, to: named ? direct[1] : agentOf(s)?.name || 'everyone'});
   // refused: the words go back into the line, unless something new is there already
-  if (!said && !input().value) setLine(text);
+  if (said) return;
+  if (session()?.id !== s.id) drafts[s.id] ||= text;
+  else if (!input().value) setLine(text);
 }
 
 function startLine(text) {
   typing = true;
   look().focus = 'chat';
-  setLine(text);
+  const draft = input().value;
+  if (!draft.trim()) setLine(text);
+  else if (draft !== text) flash('this line is not sent yet. enter sends it, or clear it first');
   if (!skillsOf[project().id]) {
     const id = project().id;
     skillsOf[id] = [];

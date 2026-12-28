@@ -124,20 +124,6 @@ class Desk:
         return [t for t in self.agents.turns if Agents.kind(t[1]) == kind]
 
 
-@pytest.fixture
-def desk(tmp_path):
-    made = []
-
-    def make(agents=None, **opts):
-        made.append(Desk(tmp_path, agents or Agents(), **opts))
-        return made[-1]
-
-    yield make
-    for one in made:
-        one.crew.join()
-        one.store.close()
-
-
 def test_card_is_argued_built_tested_reviewed_and_waits_for_a_yes(desk):
     board = desk()
     board.say("go")

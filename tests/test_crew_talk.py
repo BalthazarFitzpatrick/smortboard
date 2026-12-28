@@ -2,36 +2,13 @@
 
 import pytest
 
-from smortboard import profiles
-from smortboard.crew.crew import Crew, Refused
-from smortboard.store import Store
-from tests.fakes import FolderDriver, Script, deliver, git, make_repo
+from smortboard.crew.crew import Refused
+from tests.fakes import git
 
 
 def reply(*messages):
     rows = [{"to": to, "text": text, "needs_an_answer": ask} for to, text, ask in messages]
     return {"messages": rows}
-
-
-@pytest.fixture
-def table(tmp_path):
-    profiles.add_profile("work", "{}", "openai", "api_key")
-    made = []
-
-    def make(answer):
-        repo = make_repo(tmp_path / "shop")
-        store = Store(tmp_path / "board.db")
-        driver, script = FolderDriver(tmp_path / "vms"), Script(answer)
-        crew = Crew(store, lambda: driver, deliver, script, sleep=lambda seconds: None)
-        project = store.add_project("shop", str(repo), "development")
-        session = crew.new_session(project["id"])
-        made.append((crew, store))
-        return crew, store, session["id"], script, repo
-
-    yield make
-    for crew, store in made:
-        crew.join()
-        store.close()
 
 
 @pytest.mark.posix_only

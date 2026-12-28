@@ -54,7 +54,7 @@ class FolderDriver:
 
     def exec(self, name, argv, input=None, timeout=None, check=False, **opts):
         return subprocess.run(
-            list(argv), input=input, capture_output=True, text=True, timeout=timeout,
+            list(argv), input=input, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout,
             check=check, **self._opts(name, **opts),
         )  # fmt: skip
 

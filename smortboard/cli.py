@@ -5,7 +5,9 @@ import contextlib
 import getpass
 import importlib.metadata
 import os
+import sqlite3
 import webbrowser
+from collections.abc import Iterator
 from pathlib import Path
 
 from smortboard import profiles
@@ -130,11 +132,28 @@ def _import(path: str | None, db: Path) -> None:
     print("the old database was only read and is still there")
 
 
+@contextlib.contextmanager
+def _only_one(db: Path) -> Iterator[None]:
+    """one smortboard per board: a second would call the running sessions of the first broken.
+    sqlite's lock works the same on every os and goes with the process, however it ends"""
+    db.parent.mkdir(parents=True, exist_ok=True)
+    lock = sqlite3.connect(f"{db}.lock", timeout=0, isolation_level=None)
+    try:
+        lock.execute("BEGIN EXCLUSIVE")
+        yield
+    except sqlite3.OperationalError as exc:
+        if "locked" not in str(exc):
+            raise
+        raise SystemExit(f"smortboard already runs on {db}") from exc
+    finally:
+        lock.close()
+
+
 def _serve(args: argparse.Namespace, db: Path) -> None:
     key = load_or_create_api_key()
     port = args.port if args.port is not None else int(os.environ.get("SMORTBOARD_PORT") or PORT)
     host = args.host or os.environ.get("SMORTBOARD_HOST") or HOST
-    with Store(db) as store:
+    with _only_one(db), Store(db) as store:
         crew = Crew(store)
         try:
             server = build_server(store, crew, port, key, host)

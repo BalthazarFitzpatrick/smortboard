@@ -14,7 +14,8 @@ TURNS_EACH = 6
 
 def talk(room: Room) -> str:
     """runs until it is quiet; returns the state the session is left in"""
-    waiting: deque[str] = deque()
+    # saved, so whoever still owes an answer gives it after a limit, a crash or a restart
+    waiting: deque[str] = deque(room.data.get("waiting", []))
     left = TURNS_EACH * max(1, len(room.agents()))
     asked = False
     while True:
@@ -23,16 +24,20 @@ def talk(room: Room) -> str:
             asked, left = False, TURNS_EACH * len(crew)
             targets = crew if order["target"] == "everyone" else [order["target"]]
             waiting.extend(n for n in targets if n in crew and n not in waiting)
+        room.save(waiting=list(waiting))
         if not waiting:
             break
-        name = waiting.popleft()
+        name = waiting[0]
         if name not in crew or crew[name]["stopped"]:
+            waiting.popleft()
             continue
         if left <= 0:
             room.note("they have talked enough for one message from you. say go to let them go on.")
             break
         left -= 1
-        for message in _turn(room, crew[name], list(crew)):
+        said = _turn(room, crew[name], list(crew))
+        waiting.popleft()
+        for message in said:
             asked = asked or (message["to"] == "user" and message["needs_an_answer"])
             if message["to"] in crew and message["to"] != name and message["to"] not in waiting:
                 waiting.append(message["to"])
