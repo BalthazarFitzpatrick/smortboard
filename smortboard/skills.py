@@ -34,7 +34,7 @@ def listed(project: str) -> list[dict[str, str]]:
     found: dict[str, str] = {}
     for place in _folders(project):
         for path in sorted(place.glob("*/SKILL.md")):
-            if not _found(path.parent, project):
+            if not _NAME.fullmatch(path.parent.name) or not _found(path.parent, project):
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")[:4000]
             about = _ABOUT.search(text)

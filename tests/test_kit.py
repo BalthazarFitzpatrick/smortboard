@@ -4,11 +4,14 @@ import json
 import os
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
 from smortboard import checks, kit, profiles, skills
-from smortboard.engine import kit_hook
+from smortboard.engine import kit_hook, kit_vm
 from smortboard.engine.kit_vm import KitVm, pack
 from smortboard.engine.vm import VmSpec
 from smortboard.labs.base import Turn, TurnKit
@@ -180,7 +183,8 @@ def hook(tmp_path):
                 [sys.executable, kit_hook.__file__], input=json.dumps({**say, "cwd": str(tmp_path)}),
                 capture_output=True, text=True, env=env, check=True,
             )  # fmt: skip
-        return json.loads(done.stdout)["hookSpecificOutput"] if done.stdout else None
+        said = json.loads(done.stdout) if done.stdout else {}
+        return said.get("reason") or said.get("hookSpecificOutput")
 
     return call
 
@@ -197,6 +201,17 @@ DENY = [{"when": "before tool", "every": 0, "match": "Bash: git push*", "deny": 
         ("git status; git push", True),
         ("git status", False),
         ("echo git push", False),
+        ("git commit -m 'no git push here'", False),
+        ("git -C repo -c a.b=c push", True),
+        ("/usr/bin/git push", True),
+        ("(git push)", True),
+        ("true & git push", True),
+        ("if true; then git push; fi", True),
+        ("A=0 timeout 60 git push", True),
+        ("bash -lc 'cd x && git push'", True),
+        ("git \\\n push", True),
+        ("echo $(git push)", True),
+        ("cat <<E\nit's\nE\ngit push", True),
     ],
 )
 def test_a_denied_command_is_found_inside_a_longer_one(hook, command, denied):
@@ -215,7 +230,7 @@ def test_a_check_runs_after_an_edit_by_either_lab(hook, tmp_path):
         ("apply_patch", {"command": patch}),
     ):
         said = hook(rules, "PostToolUse", tool, given)
-        assert "failed" in said["additionalContext"], tool
+        assert "failed" in said, tool
     assert hook(rules, "PostToolUse", "Write", {"file_path": str(tmp_path / "good.py")}) is None
     assert hook(rules, "PostToolUse", "Write", {"file_path": str(tmp_path / "x.txt")}) is None
 
@@ -230,7 +245,7 @@ def test_a_check_also_sees_what_a_shell_command_wrote_and_only_once(hook, tmp_pa
     (tmp_path / "new.py").write_text("bad")
     # the turn's rules are written once, before its first tool
     os.utime(tmp_path / "vmhome/.smortboard/kit/a1.json", (1, 1))
-    said = hook(None, "PostToolUse", "Bash", given)["additionalContext"]
+    said = hook(None, "PostToolUse", "Bash", given)
     assert "new.py" in said and "old.py" not in said
     assert hook(None, "PostToolUse", "Bash", given) is None
 
@@ -319,3 +334,78 @@ def test_the_checks_say_what_is_wrong_in_your_own_kit():
     kit.user_file().write_text('[mcp.x]\nurl = "ftp://x"\n')
     [row] = checks._kit()
     assert "mcp x is left out" in row["fix"] and not row["needed"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[mcp.x]\ncommand = "it\'s"', "[mcp.x]\ncommand = 5", '[mcp.x]\ncommand = " "',
+        '[mcp.x]\ncommand = "a"\nargs = "-y"', '[mcp.x]\noff = "true"', '[skills]\noff = "x"',
+        '[hook]\nwhen = "turn start"\nsay = "x"', "a = " + "[" * 5000, '[skills]\nof = ["x"]',
+    ],
+)  # fmt: skip
+def test_no_mistake_in_a_file_stops_a_session_or_stays_unsaid(home, text):
+    kit.repo_file(home.path).parent.mkdir(exist_ok=True)
+    kit.repo_file(home.path).write_text(text)
+    assert home.load().problems
+
+
+def test_a_repo_cannot_turn_on_what_you_turned_off(home):
+    kit.user_file().write_text("[mcp.codegraph]\noff = true\n")
+    kit.repo_file(home.path).parent.mkdir(exist_ok=True)
+    kit.repo_file(home.path).write_text("[mcp.codegraph]\n")
+    assert "mcp:codegraph" in home.load().off
+
+
+@pytest.mark.posix_only
+def test_a_server_that_hangs_behind_a_wrapper_is_given_up(tmp_path):
+    script = Path(kit_hook.__file__).read_text().replace("PROBE_SECONDS = 60", "PROBE_SECONDS = 1")
+    (tmp_path / "hook.py").write_text(script)
+    row = [{"name": "x", "command": ["sh", "-c", "sleep 30; true"], "env": {}}]
+    done = subprocess.run(
+        [sys.executable, str(tmp_path / "hook.py"), "probe"], input=json.dumps(row),
+        capture_output=True, text=True, timeout=15, check=True,
+    )  # fmt: skip
+    assert "no answer" in json.loads(done.stdout)["x"]
+
+
+@pytest.fixture
+def indexer(box):
+    """a codegraph that takes a moment to write its index"""
+    folder = box.root / "bin"
+    folder.mkdir()
+    (folder / "codegraph").write_text(
+        '#!/bin/sh\nif [ "$1" = init ]; then mkdir .codegraph; echo half > .codegraph/db; sleep 1; '
+        "echo whole > .codegraph/db; else grep -q whole .codegraph/db; fi\n"
+    )
+    (folder / "codegraph").chmod(0o755)
+    box.driver.path = f"{folder}:{box.driver.path}"
+    return box
+
+
+@pytest.mark.posix_only
+def test_two_agents_that_start_together_both_get_a_whole_index(indexer):
+    copy = indexer.root / "copy"
+    copy.mkdir()
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(indexer._index, str(indexer.root / "repo"))
+        time.sleep(0.4)
+        assert pool.submit(indexer._index, str(copy)).result() and first.result()
+
+
+@pytest.mark.posix_only
+def test_a_server_that_was_down_is_tried_again_later(home, box, tmp_path, monkeypatch):
+    up = tmp_path / "up"
+    code = f"import os, sys\nif not os.path.exists({str(up)!r}): sys.exit('down')\n{ANSWERS}"
+    found = home.load()
+    found.servers, found.skills = [kit.Server("x", "yours", (sys.executable, "-c", code))], []
+
+    def names():
+        ready = box.ready(found, home.path, "a1", "build", str(box.root / "repo"))
+        return [server["name"] for server in ready.servers]
+
+    assert names() == []
+    up.write_text("")
+    assert names() == []
+    monkeypatch.setattr(kit_vm, "TRY_AGAIN_SECONDS", -1)
+    assert names() == ["x"] and "x starts now" in box.notes[-1]

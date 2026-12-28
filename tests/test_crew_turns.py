@@ -8,11 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from smortboard import kit
 from smortboard.crew import forms, memory
+from smortboard.crew import room as rooms
+from smortboard.crew.room import Room
 from smortboard.crew.turns import TurnFailed, TurnRunner
 from smortboard.engine.vm import VmSpec
 from smortboard.store import Store
-from tests.fakes import FolderDriver, make_repo
+from tests.fakes import FolderDriver, deliver, make_repo
 
 pytestmark = pytest.mark.posix_only
 
@@ -307,3 +310,51 @@ def test_a_missing_tool_is_asked_for_once_and_then_noted(lab):
     assert lab.run(agent, check_end=check_end) == {"word": "b"}
     notes = [m["text"] for m in lab.store.messages(lab.session["id"]) if m["kind"] == "sys"]
     assert notes == ["builder was told once and went on without: use codegraph"]
+
+
+def test_a_good_reply_survives_trouble_in_the_extra_round(lab):
+    agent = lab.agent()
+    lab.answers(claude({"word": "good"}), "echo boom >&2; exit 1\n")
+    assert lab.run(agent, check_end=lambda tools: ["use x"]) == {"word": "good"}
+
+
+@pytest.fixture
+def room(lab):
+    """the same lab behind a real room, so the kit's own steps run too"""
+    session = lab.session["id"]
+    lab.store.set_session(session, workdir=str(lab.home / "repo"))
+    lab.driver.remove(lab.session["vm"])
+    made = Room(lab.store, lab.driver, lab.runner, session, deliver, lambda seconds: None)
+    made._deliveries = lambda: [deliver("anthropic", "a")]
+    made.space()
+    lab.home = lab.driver.vms[lab.session["vm"]]
+    return made
+
+
+def kit_file(text):
+    kit.user_file().write_text("[mcp.codegraph]\noff = true\n" + text)
+
+
+def test_the_end_of_a_turn_asks_only_for_what_there_is_and_never_waits_for_good(
+    lab, room, monkeypatch
+):
+    monkeypatch.setattr(rooms, "HOOK_SECONDS", 0.5)
+    kit_file('[[hook]]\nwhen = "turn end"\nneed = "mcp__codegraph__*"\n')
+    lab.answers(claude({"word": "a"}), claude({"word": "b"}), claude({"word": "c"}))
+    agent = lab.agent()
+    assert room.turn(agent, "t", SCHEMA) == {"word": "a"}
+    kit_file('[[hook]]\nwhen = "turn end"\nrun = "sleep 5 # long"\n')
+    assert room.turn(agent, "t", SCHEMA) == {"word": "c"}
+    assert "took longer" in lab.prompt(2)
+
+
+def test_a_stop_while_the_kit_is_prepared_counts(lab, room, monkeypatch):
+    agent, real = lab.agent(), room._extras
+
+    def slow(*args):
+        lab.store.set_agent(agent["id"], stopped=1)
+        return real(*args)
+
+    monkeypatch.setattr(room, "_extras", slow)
+    with pytest.raises(rooms.Hold, match="stopped"):
+        room.turn(agent, "t", SCHEMA)

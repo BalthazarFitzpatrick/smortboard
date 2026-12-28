@@ -1,13 +1,16 @@
 """brings the kit into one session's vm, and keeps it there as the files change"""
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
 import re
 import secrets
+import subprocess
 import tarfile
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -24,14 +27,19 @@ SKILL_BYTES = 5_000_000
 INDEX_SECONDS = 300
 _SKIPPED_FOLDERS = {".git", "node_modules", "__pycache__", ".venv"}
 _SECRET_NAME = re.compile(
-    r"^\.env|\.(key|pem|p12|pfx)$|^(credentials|secrets?|token|auth)\b|^id_(rsa|ed25519)|^\.netrc",
+    r"^\.env|\.(env|key|pem|p12|pfx)$|^(credentials|secrets?|token|auth)\b|^id_(rsa|ed25519)|"
+    r"^\.(netrc|npmrc|pypirc|git-credentials)$|(credential|secret|token)s?[^.]*\.(json|ya?ml|toml|ini|txt)$",
     re.IGNORECASE,
 )
 _SECRET_TEXT = re.compile(
     rb"-----BEGIN [A-Z ]*PRIVATE KEY|\bsk-[A-Za-z0-9_-]{24}|\bgh[pousr]_[A-Za-z0-9]{30}|"
-    rb"\bgithub_pat_\w{30}|\bxox[abprs]-[\w-]{20}|\bAKIA[A-Z0-9]{16}\b"
+    rb"\bgithub_pat_\w{30}|\bxox[abprs]-[\w-]{20}|\bAKIA[A-Z0-9]{16}\b|"
+    rb"\bAIza[\w-]{35}|_authToken\s*=\s*[^\s$]{16}"
 )
-_PUT = 'mkdir -p "$(dirname "$1")" && cat > "$1"'
+# in one step: another agent's tool may read the file at this very moment
+_PUT = 'mkdir -p "$(dirname "$1")" && t=$(mktemp "$1.XXXXXX") && cat > "$t" && mv "$t" "$1"'
+# a server that did not start may have been without a network, or without its right key
+TRY_AGAIN_SECONDS = 600
 _UNPACK = (
     'k="$HOME/.smortboard/kit"; rm -rf "$k/.claude/skills"; mkdir -p "$k/.claude/skills" '
     '"$HOME/.agents/skills"; base64 -d | tar -xf - -C "$k/.claude/skills" || exit 1; '
@@ -43,7 +51,9 @@ _UNPACK = (
 # the first copy of an index saves building it again; only the main copy is ever built from nothing
 _INDEX = (
     'if [ ! -d .codegraph ] && [ -d "$1/.codegraph" ]; then cp -R "$1/.codegraph" .; fi; '
-    "if [ -d .codegraph ]; then codegraph sync; else codegraph init --local-only; fi"
+    "if [ -d .codegraph ]; then codegraph sync; else codegraph init --local-only; fi "
+    # a broken index would fail for good, and be copied to the others
+    "|| { rm -rf .codegraph; exit 1; }"
 )
 _NO_TELEMETRY = {"CODEGRAPH_TELEMETRY": "0", "DO_NOT_TRACK": "1"}
 
@@ -90,6 +100,7 @@ class KitVm:
         self.driver, self.vm, self.workdir = driver, vm, workdir
         self.state, self.save, self.note = dict(state), save, note
         self._lock = threading.Lock()
+        self._indexing = threading.Lock()
         self._home = ""
 
     def _keep(self, **values: Any) -> None:
@@ -156,18 +167,30 @@ class KitVm:
     def _start(self, servers: list[Server]) -> list[dict[str, Any]]:
         """codex says nothing about a server that does not start, so each is tried first (s16)"""
         rows = [row for server in servers if (row := self._row(server))]
-        mark = json.dumps(rows, sort_keys=True)
-        if self.state.get("tried") != mark:
+        keys = [secret_file(server.secret) for server in servers if server.secret]
+        # a corrected key is worth a new try too
+        times = [path.stat().st_mtime for path in keys if path.is_file()]
+        mark = json.dumps([rows, times], sort_keys=True)
+        before = self.state.get("broken", [])
+        late = time.time() - self.state.get("tried_at", 0) > TRY_AGAIN_SECONDS
+        if self.state.get("tried") != mark or (before and late):
             path, wrong = f"{self._home}/.smortboard/kit/hook.py", {}
             if rows:
-                done = self.driver.exec(
-                    self.vm, ["python3", path, "probe"], input=json.dumps(rows),
-                    workdir=self.workdir, timeout=120,
-                )  # fmt: skip
-                wrong = json.loads(done.stdout) if done.returncode == 0 else {}
+                try:
+                    done = self.driver.exec(
+                        self.vm, ["python3", path, "probe"], input=json.dumps(rows),
+                        workdir=self.workdir, timeout=120,
+                    )  # fmt: skip
+                    wrong = json.loads(done.stdout) if done.returncode == 0 else {}
+                except subprocess.TimeoutExpired:
+                    wrong = {row["name"]: "trying it took too long" for row in rows}
             for name, why in wrong.items():
-                self.note(f"the mcp server {name} does not start, so nobody has it: {why}")
-            self._keep(tried=mark, broken=sorted(wrong))
+                if name not in before:
+                    self.note(f"the mcp server {name} does not start, so nobody has it: {why}")
+            for name in before:
+                if name not in wrong and name in {row["name"] for row in rows}:
+                    self.note(f"the mcp server {name} starts now")
+            self._keep(tried=mark, tried_at=time.time(), broken=sorted(wrong))
         return [row for row in rows if row["name"] not in self.state["broken"]]
 
     def _row(self, server: Server) -> dict[str, Any] | None:
@@ -204,16 +227,21 @@ class KitVm:
         return spec.placeholder
 
     def _index(self, folder: str) -> bool:
-        done = self._sh(
-            _INDEX, self.workdir, workdir=folder, env=_NO_TELEMETRY, timeout=INDEX_SECONDS
-        )
-        if done.returncode == 0:
-            return True
-        why = (done.stderr or done.stdout).strip()[-200:]
+        why = f"it took longer than {INDEX_SECONDS} seconds"
+        # one at a time: a copy taken from an index that is still being written is broken
+        with self._indexing, contextlib.suppress(subprocess.TimeoutExpired):
+            if self.state.get("too_slow"):
+                return False
+            done = self._sh(
+                _INDEX, self.workdir, workdir=folder, env=_NO_TELEMETRY, timeout=INDEX_SECONDS
+            )
+            if done.returncode == 0:
+                return True
+            why = (done.stderr or done.stdout).strip()[-200:]
         with self._lock:
             if not self.state.get("no_index"):
                 self.note(f"codegraph cannot index this repo, so it is off here: {why}")
-                self._keep(no_index=True)
+                self._keep(no_index=True, too_slow=why.startswith("it took longer"))
         return False
 
 

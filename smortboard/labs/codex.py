@@ -53,14 +53,14 @@ class Codex:
         # the vm is the fence, so codex's own sandbox and approvals stay out of the way
         argv += ["--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox"]
         argv += ["--skip-git-repo-check", "--model", turn.model]
-        argv += ["-c", "developer_instructions=" + json.dumps(turn.system)]
+        argv += ["-c", "developer_instructions=" + _toml(turn.system)]
         for row in turn.kit.servers if turn.kit else ():
             argv += ["-c", f"mcp_servers.{row['name']}={_server(row)}"]
         if turn.kit and turn.kit.hooks:
             # without this flag codex skips the hooks and does not say so (s16)
             argv.append("--dangerously-bypass-hook-trust")
         if turn.effort:
-            argv += ["-c", "model_reasoning_effort=" + json.dumps(turn.effort)]
+            argv += ["-c", "model_reasoning_effort=" + _toml(turn.effort)]
         if turn.schema_path:
             argv += ["--output-schema", turn.schema_path]
         return [*argv, *([turn.thread] if turn.thread else []), "-"]
@@ -140,11 +140,11 @@ def _server(row: dict[str, Any]) -> str:
     """as an inline toml table; a json string is a toml string too"""
 
     def table(values: dict[str, Any]) -> str:
-        return "{" + ",".join(f"{json.dumps(k)}={json.dumps(v)}" for k, v in values.items()) + "}"
+        return "{" + ",".join(f"{_toml(k)}={_toml(v)}" for k, v in values.items()) + "}"
 
     if row.get("url"):
-        return f"{{url={json.dumps(row['url'])},http_headers={table(row['headers'])}}}"
-    program, args = json.dumps(row["command"][0]), json.dumps(row["command"][1:])
+        return f"{{url={_toml(row['url'])},http_headers={table(row['headers'])}}}"
+    program, args = _toml(row["command"][0]), _toml(row["command"][1:])
     return f"{{command={program},args={args},env={table(row['env'])}}}"
 
 
@@ -154,3 +154,8 @@ def _reason(text: str) -> str:
     if _BAD_LOGIN.search(text):
         return AUTH
     return UNREACHABLE if unreachable(text) else CRASH
+
+
+def _toml(value: object) -> str:
+    """json reads as toml, except for its escapes of characters beyond the first 65536"""
+    return json.dumps(value, ensure_ascii=False)
