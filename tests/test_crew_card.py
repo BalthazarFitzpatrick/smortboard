@@ -456,7 +456,7 @@ def test_going_down_in_the_middle_of_a_build_loses_nothing(desk):
     def build(agent, task, workdir, n):
         if n == 1:
             commit(workdir, "half.py", "x\n")
-            board.crew._closing = True
+            board.crew._leaving.set()
             raise TurnFailed(agent, "STOPPED", "stopped")
 
     board = desk(Agents(build=build))
@@ -479,7 +479,7 @@ def test_what_waited_for_the_user_still_waits_after_a_restart(desk):
 
 def test_restarts_without_any_progress_end_in_a_question(desk):
     def build(agent, *_):
-        board.crew._closing = True
+        board.crew._leaving.set()
         raise TurnFailed(agent, "STOPPED", "stopped")
 
     board = desk(Agents(build=build))
@@ -744,3 +744,15 @@ def test_only_the_first_review_writes_new_tests_until_the_user_wants_more(desk):
     assert "what changed since" in second
     board.say("sort it by day as well")
     assert "try to break it" in board.tasks("review")[-1][1]
+
+
+def test_the_same_finding_counts_again_after_a_change(desk):
+    def review(agent, task, workdir, n):
+        return reviewed(("report.py", "leaks a key")) if n in (1, 3) else None
+
+    board = desk(Agents(review=review))
+    board.say("go")
+    board.say("sort it by day as well")
+    assert board.card["status"] == "checking"
+    claims = [o["claim"] for o in board.store.objections(board.sid)]
+    assert claims.count("leaks a key") == 2

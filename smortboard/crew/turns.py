@@ -171,7 +171,7 @@ class TurnRunner:
             fresh = [
                 m for m in messages if m["id"] > agent["seen"] and m["author"] != agent["name"]
             ]
-            head, text = "new since your last turn:", memory.tail(record_text(fresh), memory.WHOLE)
+            head, text = "new since your last turn:", memory.fit(fresh, record_text, memory.WHOLE)
         else:
             head, text = "the conversation so far:", recall()
         said = f"{head}\n\n{text}\n\n---\n\n" if text else ""

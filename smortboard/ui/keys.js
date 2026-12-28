@@ -258,6 +258,7 @@ addEventListener('click', evt => {
     if ((el = hit('[data-value]'))) return pick(Number(el.dataset.row), el.dataset.value);
     if ((el = hit('[data-pop]'))) return el.dataset.pop === 'yes' ? confirmPop() : closePop();
     if ((el = hit('[data-folder]'))) return el.dataset.repo ? openLook(el.dataset.folder) : openFolders(el.dataset.folder);
+    if (hit('[data-do]') && pop.kind === 'settings') return openKit();
     if ((el = hit('[data-do]')) && pop.kind === 'team') return teamKey(el.dataset.do);
     if ((el = hit('[data-do]'))) return cardKey(el.dataset.do, cardById(project(), pop.id));
     // a click beside a form must not lose what is written in it

@@ -78,3 +78,16 @@ def test_a_taken_port_is_said_in_words(tmp_path):
         port = str(taken.getsockname()[1])
         with pytest.raises(SystemExit, match="cannot open port"):
             cli.main(["--db", str(tmp_path / "b.db"), "--port", port, "--no-browser"])
+
+
+def test_a_secret_is_stored_out_of_sight_and_listed_by_name(monkeypatch, capsys):
+    monkeypatch.setattr("getpass.getpass", lambda prompt: "a-key-of-mine")
+    cli.main(["secrets", "add", "docs"])
+    cli.main(["secrets"])
+    out = capsys.readouterr().out
+    assert "docs" in out and "a-key-of-mine" not in out
+    cli.main(["secrets", "remove", "docs"])
+    cli.main(["secrets"])
+    assert "no secrets yet" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="not a name"):
+        cli.main(["secrets", "add", "../x"])

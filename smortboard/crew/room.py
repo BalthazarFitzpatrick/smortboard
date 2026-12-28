@@ -61,7 +61,9 @@ class Room:
         session_id: str,
         deliver: Callable[[str, str], credentials.Delivery] = credentials.deliver,
         sleep: Callable[[float], None] = time.sleep,
+        leaving: threading.Event | None = None,
     ) -> None:
+        self.leaving = leaving or threading.Event()
         self.store, self.driver, self.runner = store, driver, runner
         self.id = session_id
         self.deliver, self.sleep = deliver, sleep
@@ -114,6 +116,17 @@ class Room:
                 self._space = self._open_vm()
             return self._space
 
+    def forget_lost_vm(self) -> None:
+        """somebody may have removed the vm; the next turn then makes a new one"""
+        with self._vm_lock:
+            if self._space and self._space.vm not in {vm.name for vm in self.driver.list()}:
+                self._space = None
+
+    def check_leaving(self) -> None:
+        # the program goes down: whoever starts now would work where nobody listens
+        if self.leaving.is_set():
+            raise Hold("CLOSING", "")
+
     def close(self) -> None:
         """the container goes, the transcript stays; the next message would make a new one"""
         session, project = self.session, self.project
@@ -129,9 +142,10 @@ class Room:
                 if kept and kept != session["branch"]:
                     self.note(f"the branch was rewritten, its last state is on {kept}")
                 self.driver.remove(session["vm"])
-                git_bridge.drop_saved(project["path"], session["branch"])
-            else:
-                git_bridge.restore_saved(project["path"], session["branch"])
+            base = git_bridge.local_base(project["path"], project["base"])
+            put = git_bridge.settle_saved(project["path"], session["branch"], base)
+            if put:
+                self.note(f"its last commits are on branch {put}")
             self._space = self._kit = None
         self.store.set_session(self.id, ended=1, state="done", workdir=None)
 
@@ -211,6 +225,7 @@ class Room:
         space = self.space()
         pauses = list(RETRY_PAUSES)
         while True:
+            self.check_leaving()
             agent = self.store.agent(agent["id"])
             if agent["gone"]:
                 raise Left(agent["name"])

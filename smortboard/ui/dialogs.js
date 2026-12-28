@@ -248,6 +248,7 @@ function popKey(evt) {
   }
   if (inField || evt.ctrlKey || evt.metaKey || evt.altKey) return;
   if (pop.kind === 'talk' && code === 'KeyV') return closePop();
+  if (pop.kind === 'settings' && code === 'KeyK') { eat(); return openKit(); }
   if (pop.kind === 'team' && /^(KeyS|Delete|Backspace)$/.test(code)) { eat(); return teamKey(code); }
   if (pop.kind === 'card' && /^(KeyA|KeyE|KeyX|Delete|Backspace)$/.test(code)) { eat(); return cardKey(code, cardById(project(), pop.id)); }
   if (pop.kind === 'project') {

@@ -55,7 +55,7 @@ class Crew:
         self._threads: dict[str, bool] = {}
         self._jobs: dict[str, list[Callable[[], None]]] = {}
         self._timers: dict[str, threading.Timer] = {}
-        self._closing = False
+        self._leaving = threading.Event()
         for session in self.store.sessions():
             for agent in self.store.agents(session["id"]):
                 if agent["busy"]:
@@ -69,10 +69,10 @@ class Crew:
             if session["ended"]:
                 continue
             data = session["data"]
-            if data.get("hold") == "LIMIT_WAIT" and data.get("wake_at"):
-                self._wake_later(session["id"], data["wake_at"])
-            elif session["state"] in ("working", "queued"):
+            if session["state"] in ("working", "queued"):
                 self._go_on_after_restart(session)
+            elif data.get("hold") == "LIMIT_WAIT" and data.get("wake_at"):
+                self._wake_later(session["id"], data["wake_at"])
 
     def _go_on_after_restart(self, session: dict[str, Any]) -> None:
         said, _ = self.store.talk(session["id"])
@@ -102,8 +102,9 @@ class Crew:
                 self._runner = self._make_runner(self.store, self.driver)
             if session_id not in self._rooms:
                 self._rooms[session_id] = Room(
-                    self.store, self.driver, self._runner, session_id, self.deliver, self.sleep
-                )
+                    self.store, self.driver, self._runner, session_id, self.deliver, self.sleep,
+                    self._leaving,
+                )  # fmt: skip
             return self._rooms[session_id]
 
     # ---- sessions
@@ -363,7 +364,10 @@ class Crew:
             raise Refused("this card is being worked on")
         for agent in self.store.agents(session["id"]):
             self.store.set_agent(agent["id"], stopped=0)
-        self._wake(session["id"], lambda: CardRun(self.room(session["id"])).land())
+        room = self.room(session["id"])
+        # saved first, so the yes also counts when it waits in the queue and the board restarts
+        room.save(landing=True)
+        self._wake(session["id"], lambda: CardRun(room).land())
 
     def reject(self, card_id: str) -> None:
         card, session = self.store.card(card_id), self.store.session_of(card_id)
@@ -402,13 +406,13 @@ class Crew:
 
     def _work(self, session_id: str) -> None:
         while True:
-            if self._closing:
+            if self._leaving.is_set():
                 return self._left(session_id)
             try:
                 with self._place(session_id):
                     self._run(session_id)
             except Hold as hold:
-                if self._closing:
+                if self._leaving.is_set():
                     # its state stays "working", which is how the next start knows to go on
                     return self._left(session_id)
                 self._hold(session_id, hold)
@@ -417,7 +421,7 @@ class Crew:
             except NotFound:
                 pass  # its project was removed meanwhile
             except Exception as exc:  # a thread that dies silently would leave it "working" forever
-                if self._closing:
+                if self._leaving.is_set():
                     return self._left(session_id)
                 self._hold(session_id, Hold("CRASH", f"{_plain(exc)}. say go to try again."))
             with self._lock:
@@ -451,6 +455,8 @@ class Crew:
     def _run(self, session_id: str) -> None:
         session = self.store.session(session_id)
         room = self.room(session_id)
+        room.check_leaving()
+        room.forget_lost_vm()
         with self._lock:
             jobs = self._jobs.pop(session_id, [])
         landing = session["phase"] == "checking" and session["data"].get("landing")
@@ -468,6 +474,9 @@ class Crew:
                 CardRun(room).land()
             else:
                 self._run_card(room, session)
+        elif session["card_id"] and not room.data.get("waiting") and not room.orders(take=False):
+            # it was accepted, and the board went down before the container was gone
+            CardRun(room).leave()
         else:
             self.store.set_session(session_id, state=talk(room))
 
@@ -557,7 +566,7 @@ class Crew:
 
     def close(self) -> None:
         """the board goes down: no agent works on where nobody listens"""
-        self._closing = True
+        self._leaving.set()
         for session_id in list(self._timers):
             self._cancel_timer(session_id)
         if self._runner is not None:

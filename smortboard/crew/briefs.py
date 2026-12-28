@@ -37,8 +37,8 @@ OBJECTING = """an objection is one claim with one piece of evidence:
 - file: `where` is path:line in this repo, `text` is what stands there and why it matters
 - test: `where` is the command, `text` is how it failed
 - case: `text` is a concrete case, such as "two requests at the same moment both pass"
-without evidence (none) it is only a note and holds nothing up. at most 3. leave style to the
-linter. finding nothing is a valid answer."""
+without evidence (none) it is only a note and holds nothing up. at most 3. it is about what gets
+built, not about style or how to run the tests. finding nothing is a valid answer."""
 
 
 def job(agent: dict[str, Any]) -> str:
@@ -59,11 +59,13 @@ def system(agent: dict[str, Any], crew: list[dict[str, Any]], names: dict[str, s
     return "\n\n".join(parts)
 
 
-def card_text(card: dict[str, Any], words: list[str] | None = None) -> str:
+def card_text(card: dict[str, Any], words: list[str] | None = None, test: str | None = None) -> str:
     text = f"the card:\n{card['title']}\n\n{card['body']}".strip()
     if words:
         later = "\n".join(f"- {word}" for word in words)
         text += f"\n\nwhat the user said later. it beats the card, and it is settled:\n{later}"
+    if test:
+        text += f"\n\nsmortboard proves the work with `{test}` on a fresh checkout. that is settled too."
     return text
 
 
@@ -81,7 +83,7 @@ this is what gets built, and `done_when` is what the review checks against.
 - done_when: what is true once it is finished. each line is something a test or a command can show
 - steps: the work in order, 2 to 7 short lines
 - open_risk: what could still go wrong, or empty
-- touches: which of these it affects, if any
+- touches: which of these it changes in a way that is hard to take back. usually none
 {more}"""
 FROM_ALL = "you have seen everyone's approach. take the best of them, not the middle of them."
 USER_DECIDED = "the user has decided. follow their word, also where you had planned something else."
