@@ -5,6 +5,8 @@
 `l` opens the plan of a project: a talk with one or two partners, and beside it the text and the cards
 that come out of it. the partners read the code in their own copy and build nothing.
 
+![the talk with a partner on the left, the text of the plan on the right](images/plan.png)
+
 - **both of you write it.** `enter` on the text or a card changes it, `del` drops a card. if you and a
   partner change the same lines at once yours stay, and theirs are shown in the transcript.
 - **`a` approves.** first it shows which cards are new, changed or dropped. `enter` puts them on the
