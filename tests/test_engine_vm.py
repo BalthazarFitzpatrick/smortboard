@@ -40,7 +40,7 @@ def test_create_builds_clone_argv_with_template_and_env():
     SbxDriver(run=run).create(spec)
     assert run.argv == [
         "sbx", "create", "--no-input", "--name", "card-7", "--clone",
-        "--template", "smortcard:v2", "--pull", "never", "--env", "A=1", "shell", "/repo",
+        "--template", "smortcard:v2", "--pull", "never", "--env", "A=1", "shell", str(Path("/repo")),
     ]  # fmt: skip
     assert run.calls[-1]["env"]["SBX_NO_TELEMETRY"] == "1"
 

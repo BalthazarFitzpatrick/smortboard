@@ -4,7 +4,7 @@ the board binds to loopback, but a web page the operator happens to have open ca
 requests at it - blind form posts (csrf) or, via dns rebinding, full reads. three checks close that:
 the Host header must name the board rather than some other domain, a state-changing browser request
 must come from the board's own origin, and every /api/ request must carry the api key - as a
-SameSite=Strict cookie (the browser) or the X-Smortboard-Key header (smortboard-land and scripts).
+SameSite=Strict cookie (the browser) or the X-Smortboard-Key header (scripts).
 the key lives in a mode-600 file so it survives a restart and a local cli can read it.
 """
 
@@ -14,7 +14,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from smortboard.exec.backends import config_base
+from smortboard.paths import config_base
 from smortboard.profiles import _mode_ok, write_token_file
 
 # a test seam, mirrors the other *_PATH_ENV overrides

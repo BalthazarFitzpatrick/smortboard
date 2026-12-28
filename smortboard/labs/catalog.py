@@ -11,7 +11,7 @@ from typing import Any
 _LAB = re.compile(r"[a-z][a-z0-9_-]{0,49}\Z")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}\Z")
 _TIERS = {"light", "standard", "deep"}
-ROLES = ("worker", "reviewer", "orchestrator", "fold")
+ROLES = ("lead", "builder", "reviewer", "tester", "researcher")
 EFFORT_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 LEGACY_EFFORT_LEVELS = ("low", "medium", "high")
 
@@ -143,6 +143,20 @@ def validate_effort(lab: str, model: str, effort: Any, catalog: dict | None = No
         raise ValueError(f"effort {effort!r} is not supported by {lab}/{model}")
 
 
-def compatible_effort(lab: str, model: str, effort: str | None) -> str | None:
-    """an inherited setting from another model must not send an unsupported cli flag"""
-    return effort if effort in supported_efforts(lab, model) else None
+def pick_model(lab: str, role: str, catalog: dict | None = None) -> dict[str, Any]:
+    """the lab's own preference for a role, else its first standard model"""
+    catalog = load_catalog() if catalog is None else catalog
+    rows = catalog[lab]["models"]
+    preferred = [row for row in rows if role in row.get("prefer_for", [])]
+    standard = [row for row in rows if row["tier"] == "standard"]
+    return (preferred or standard or rows)[0]
+
+
+def find_model(lab: str, text: str, catalog: dict | None = None) -> dict[str, Any] | None:
+    """a model by id or by its label as typed on the command line: opus-5.6"""
+    catalog = load_catalog() if catalog is None else catalog
+    wanted = text.strip().lower().replace(" ", "-")
+    for row in catalog.get(lab, {}).get("models", []):
+        if wanted in (row["id"].lower(), row["label"].lower().replace(" ", "-")):
+            return row
+    return None

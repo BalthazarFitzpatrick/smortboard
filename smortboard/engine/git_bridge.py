@@ -1,88 +1,203 @@
-"""git bridge: the vm commits, the host fetches and ships. no github credential enters the vm
+"""the host's side of git and github: the vm commits, only the host pushes, opens and merges
 
-the vm's clone is reachable from the host as the remote sandbox-<name> (sbx --clone). the host
-pulls one branch, pinned to the sha the gates passed, then reuses today's pr and landing code
+no github credential enters a vm. a branch comes over fast-forward only and pinned to the commit
+that passed, and nothing here ever writes main, master or trunk
 """
 
+import json
+import os
+import shutil
 import subprocess
+import tempfile
+import threading
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from smortboard.engine.vm import git_remote
-from smortboard.review.integrate import IntegrateResult, integrate
-from smortboard.review.merge_request import MergeRequestResult, open_merge_request
 
-FETCH_TIMEOUT_SECONDS = 120
+OFF_LIMITS = frozenset({"main", "master", "trunk"})
+SECONDS = 120
+# two sessions of one repo must not write its refs or config at the same time
+_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 class BridgeRefused(RuntimeError):
     pass
 
 
+class Rewritten(BridgeRefused):
+    """the vm's branch no longer holds commits that were already delivered"""
+
+
 @dataclass(frozen=True)
-class Pulled:
-    branch: str
+class Pull:
+    state: str  # open, merged or closed
+    base: str
     sha: str
 
 
-def _git(repo: str | Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        text=True,
-        timeout=FETCH_TIMEOUT_SECONDS,
-        check=False,
-    )
+def _run(argv: list[str], cwd: str | Path) -> subprocess.CompletedProcess:
+    # never wait for a password nobody is there to type
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1"}
+    try:
+        return subprocess.run(
+            argv,
+            cwd=cwd,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=SECONDS,
+            env=env,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return subprocess.CompletedProcess(argv, 1, "", str(exc))
 
 
-def pull_branch(
-    repo: str | Path,
-    vm_name: str,
-    branch: str,
-    off_limits: frozenset[str],
-    expect_sha: str | None = None,
-) -> Pulled:
-    """fetches one branch from the vm into the same host branch, fast-forward only"""
-    if branch in off_limits:
+def git(repo: str | Path, *args: str) -> subprocess.CompletedProcess:
+    return _run(["git", *args], repo)
+
+
+def has_remote(repo: str | Path) -> bool:
+    return git(repo, "remote", "get-url", "origin").returncode == 0
+
+
+def on_github(repo: str | Path) -> bool:
+    url = git(repo, "remote", "get-url", "origin").stdout
+    return "github" in url and shutil.which("gh") is not None
+
+
+def identity(repo: str | Path) -> tuple[str, str]:
+    name = git(repo, "config", "user.name").stdout.strip()
+    email = git(repo, "config", "user.email").stdout.strip()
+    return name or "smortboard", email or "smortboard@localhost"
+
+
+def base_ref(repo: str | Path, base: str) -> str:
+    """brings the remote's base up to date and says which ref of this repo holds it"""
+    if has_remote(repo):
+        with _locks[str(repo)]:
+            fetched = git(repo, "fetch", "-q", "origin", base)
+        remote = f"refs/remotes/origin/{base}"
+        if git(repo, "show-ref", "-q", "--verify", remote).returncode == 0:
+            return remote
+        if fetched.returncode != 0:
+            raise BridgeRefused(f"origin has no branch {base}: {fetched.stderr.strip()[-300:]}")
+    local = f"refs/heads/{base}"
+    if git(repo, "show-ref", "-q", "--verify", local).returncode != 0:
+        raise BridgeRefused(f"{repo} has no branch {base}")
+    return local
+
+
+def local_base(repo: str | Path, base: str) -> str:
+    """the base as this repo knows it, without asking the network"""
+    remote = f"refs/remotes/origin/{base}"
+    known = git(repo, "show-ref", "-q", "--verify", remote).returncode == 0
+    return remote if known else f"refs/heads/{base}"
+
+
+def pull_branch(repo: str | Path, vm: str, branch: str, expect_sha: str | None = None) -> str:
+    """one branch from the vm into the same host branch; returns its commit"""
+    if branch in OFF_LIMITS:
         raise BridgeRefused(f"{branch} is off limits; a vm never delivers it")
-    remote = git_remote(vm_name)
     # no leading +: a vm that rewrote history is refused rather than overwriting the host branch
     refspec = f"refs/heads/{branch}:refs/heads/{branch}"
-    fetched = _git(repo, "fetch", "--no-tags", remote, refspec)
+    with _locks[str(repo)]:
+        fetched = git(repo, "fetch", "--no-tags", git_remote(vm), refspec)
+    if fetched.returncode != 0 and "[rejected]" in fetched.stderr:
+        raise Rewritten(f"{branch} was rewritten in the container")
     if fetched.returncode != 0:
-        raise BridgeRefused(f"fetching {branch} from {remote} failed: {fetched.stderr.strip()}")
-    sha = _git(repo, "rev-parse", f"refs/heads/{branch}").stdout.strip()
-    # the host ships the commit the gates passed, never a later one the vm made after them
+        raise BridgeRefused(f"fetching {branch} from the vm failed: {fetched.stderr.strip()}")
+    sha = git(repo, "rev-parse", f"refs/heads/{branch}").stdout.strip()
     if expect_sha and sha != expect_sha:
-        raise BridgeRefused(
-            f"{branch} is at {sha[:10]} in the vm, the gates passed {expect_sha[:10]}"
-        )
-    return Pulled(branch, sha)
+        raise BridgeRefused(f"{branch} is at {sha[:10]}, the checks passed {expect_sha[:10]}")
+    return sha
 
 
-def ship(
-    store: Any,
-    card_id: str,
-    repo: str | Path,
-    vm_name: str,
-    branch: str,
-    base: str,
-    off_limits: frozenset[str],
-    reviewed_sha: str,
-) -> MergeRequestResult:
-    """pulls the reviewed commit and opens (or updates) the branch's pull request from the host"""
-    pull_branch(repo, vm_name, branch, off_limits, expect_sha=reviewed_sha)
-    return open_merge_request(store, card_id, repo, branch, base=base)
+def keep_branch(repo: str | Path, vm: str, branch: str, base: str) -> str | None:
+    """what the vm committed, in a branch of this repo, before the vm goes. returns its name, or
+    None when there is nothing to keep"""
+    listed = git(repo, "ls-remote", git_remote(vm), f"refs/heads/{branch}")
+    if listed.returncode != 0:
+        raise BridgeRefused(f"its commits cannot be read: {listed.stderr.strip()[-300:]}")
+    if not listed.stdout.strip():
+        return None
+    sha = listed.stdout.split()[0]
+    if git(repo, "merge-base", "--is-ancestor", sha, base).returncode == 0:
+        return None
+    try:
+        pull_branch(repo, vm, branch)
+        return branch
+    except Rewritten:
+        # both versions stay: the delivered one under its name, this one beside it
+        other = f"{branch}-{sha[:7]}"
+        with _locks[str(repo)]:
+            args = ("fetch", "--no-tags", git_remote(vm), f"refs/heads/{branch}:refs/heads/{other}")
+            fetched = git(repo, *args)
+        if fetched.returncode != 0:
+            raise BridgeRefused(f"its commits cannot be fetched: {fetched.stderr}") from None
+        return other
 
 
-def land(
-    repo: str | Path,
-    branch: str,
-    base: str,
-    title: str,
-    url: str | None,
-    off_limits: frozenset[str],
-) -> IntegrateResult:
-    """merges the pull request pinned to the branch tip; refuses an off-limit base"""
-    return integrate(repo, branch, base, title, url, off_limits=off_limits)
+def push(repo: str | Path, branch: str) -> None:
+    """never forced, and always an explicit destination"""
+    if branch in OFF_LIMITS:
+        raise BridgeRefused(f"{branch} is off limits; smortboard never pushes it")
+    refspec = f"refs/heads/{branch}:refs/heads/{branch}"
+    with _locks[str(repo)]:
+        pushed = git(repo, "push", "origin", refspec)
+    if pushed.returncode != 0:
+        raise BridgeRefused(f"pushing {branch} failed: {pushed.stderr.strip()[-400:]}")
+
+
+def open_pull(repo: str | Path, branch: str, base: str, title: str, body: str) -> str:
+    """the branch's pull request: a new one, or the open one with its text brought up to date"""
+    fields = "url,baseRefName"
+    found = _run(
+        ["gh", "pr", "list", "--head", branch, "--state", "open", "--json", fields], cwd=repo
+    )
+    if found.returncode != 0:
+        raise BridgeRefused(f"gh could not list pull requests: {found.stderr.strip()[-300:]}")
+    rows = json.loads(found.stdout or "[]")
+    # a file, not an argument: a body that quotes a git command can trip a local command guard
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "body.md"
+        path.write_text(body, encoding="utf-8")
+        if rows:
+            done = _run(["gh", "pr", "edit", rows[0]["url"], "--body-file", str(path)], cwd=repo)
+        else:
+            argv = ["gh", "pr", "create", "--base", base, "--head", branch, "--title", title]
+            done = _run([*argv, "--body-file", str(path)], cwd=repo)
+    if rows:
+        # an old description is no reason to hold the work back
+        return rows[0]["url"]
+    url = next((word for word in done.stdout.split() if word.startswith("https://")), None)
+    if done.returncode != 0 or url is None:
+        raise BridgeRefused(f"gh could not open the pull request: {done.stderr.strip()[-300:]}")
+    return url
+
+
+def view_pull(repo: str | Path, url: str) -> Pull:
+    done = _run(["gh", "pr", "view", url, "--json", "state,baseRefName,headRefOid"], cwd=repo)
+    if done.returncode != 0:
+        raise BridgeRefused(f"gh could not read {url}: {done.stderr.strip()[-300:]}")
+    data = json.loads(done.stdout)
+    return Pull(data["state"].lower(), data["baseRefName"], data["headRefOid"])
+
+
+def merge_pull(repo: str | Path, url: str, sha: str) -> None:
+    """merges exactly the commit that passed; the pull request's real base decides if it may"""
+    pull = view_pull(repo, url)
+    if pull.base in OFF_LIMITS:
+        raise BridgeRefused(f"{pull.base} is yours to merge: {url}")
+    done = _run(["gh", "pr", "merge", url, "--merge", "--match-head-commit", sha], cwd=repo)
+    if done.returncode != 0:
+        said = (done.stderr or done.stdout).strip()[-400:]
+        raise BridgeRefused(f"github refused the merge: {said}")
+
+
+def close_pull(repo: str | Path, url: str) -> None:
+    done = _run(["gh", "pr", "close", url, "--comment", "rejected on the board."], cwd=repo)
+    if done.returncode != 0:
+        raise BridgeRefused(f"gh could not close {url}: {done.stderr.strip()[-300:]}")

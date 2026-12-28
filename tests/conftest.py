@@ -1,17 +1,13 @@
-"""repo-wide test isolation.
-
-every test runs against a throwaway credential-profiles state, never the operator's real
-~/.config/smortboard - profiles.py is consulted on every scheduler tick (see its module
-docstring), so a test file that forgets to isolate it silently reads real profile state instead of
-the tmp one it thinks it has. tests/test_profiles.py and tests/test_profiles_http.py already set
-these three per-test; this autouse fixture makes that the default for every OTHER test file too,
-so a test that never touches profiles.py directly still cannot see real state through the
-scheduler.
-"""
+"""every test runs against throwaway accounts, never the ones of the person running it"""
 
 import os
 
 import pytest
+
+from smortboard import profiles
+from smortboard.crew.crew import Crew
+from smortboard.store import Store
+from tests.fakes import FolderDriver, Script, deliver, make_repo
 
 
 @pytest.fixture(autouse=True)
@@ -36,23 +32,52 @@ def _card_token_on_disk(request, tmp_path):
     token.chmod(0o600)
 
 
-# the test files that touch code with an os branch: docker mount paths, preflight text, host
-# backend, profile file modes, repo setup commands. the windows ci job runs only these (-m windows)
-# because the rest is os-independent and linux already runs it
+@pytest.fixture
+def desk(tmp_path):
+    from tests.test_crew_card import Agents, Desk
+
+    made = []
+
+    def make(agents=None, **opts):
+        made.append(Desk(tmp_path, agents or Agents(), **opts))
+        return made[-1]
+
+    yield make
+    for one in made:
+        one.crew.join()
+        one.store.close()
+
+
+@pytest.fixture
+def table(tmp_path):
+    profiles.add_profile("work", "{}", "openai", "api_key")
+    made = []
+
+    def make(answer):
+        repo = make_repo(tmp_path / "shop")
+        store = Store(tmp_path / "board.db")
+        driver, script = FolderDriver(tmp_path / "vms"), Script(answer)
+        crew = Crew(store, lambda: driver, deliver, script, sleep=lambda seconds: None)
+        project = store.add_project("shop", str(repo), "development")
+        session = crew.new_session(project["id"])
+        made.append((crew, store))
+        return crew, store, session["id"], script, repo
+
+    yield make
+    for crew, store in made:
+        crew.join()
+        store.close()
+
+
+# files that touch code with an os branch. the windows ci job runs only these; the rest does not
+# depend on the os and linux already runs it
 WINDOWS_SENSITIVE_FILES = {
-    "test_backends.py",
-    "test_docker_paths.py",
-    "test_exec.py",
-    "test_host_backend.py",
-    "test_host_gate_reviewer.py",
-    "test_orchestrator_ledger.py",
-    "test_preflight.py",
+    "test_api.py",
+    "test_cli.py",
+    "test_engine_credentials.py",
+    "test_engine_vm.py",
     "test_profiles.py",
-    "test_profiles_http.py",
-    "test_repo_setup.py",
     "test_request_gate.py",
-    "test_run_watchdogs.py",
-    "test_seed_beta.py",
     "test_store.py",
 }
 

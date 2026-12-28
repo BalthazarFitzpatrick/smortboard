@@ -1,15 +1,16 @@
-"""construct an adapter per run so stream state never leaks across cards"""
+"""one fresh adapter per turn, so what it reads never leaks into the next one"""
 
 from smortboard.labs.base import LabAdapter
+from smortboard.labs.claude_code import ClaudeCode
+from smortboard.labs.codex import Codex
+
+# the name people type, and the lab behind it
+LABS = {"claude": "anthropic", "codex": "openai"}
+NAMES = {lab: name for name, lab in LABS.items()}
+_ADAPTERS = {"anthropic": ClaudeCode, "openai": Codex}
 
 
-def get_adapter(lab: str = "anthropic") -> LabAdapter:
-    if lab == "anthropic":
-        from smortboard.labs.claude_code import ClaudeCodeAdapter
-
-        return ClaudeCodeAdapter()
-    if lab == "openai":
-        from smortboard.labs.codex import CodexAdapter
-
-        return CodexAdapter()
-    raise ValueError(f"unknown lab: {lab}")
+def get_adapter(lab: str) -> LabAdapter:
+    if lab not in _ADAPTERS:
+        raise ValueError(f"unknown lab: {lab}")
+    return _ADAPTERS[lab]()

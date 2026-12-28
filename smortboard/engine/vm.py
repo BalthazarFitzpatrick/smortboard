@@ -38,7 +38,7 @@ class VmError(RuntimeError):
 class VmSpec:
     name: str
     workspace: Path
-    # "shell" is sbx's agent-less sandbox; the engine starts the agent itself inside tmux
+    # "shell" is sbx's agent-less sandbox; the engine starts each turn itself
     agent: str = "shell"
     template: str | None = None
     # a private clone inside the vm, reachable from the host as the git remote sandbox-<name>
@@ -85,6 +85,10 @@ class VmDriver(Protocol):
     def remove_secret(self, name: str, placeholder: str) -> None: ...
 
 
+# a repo may hold files in any encoding, and their diff must not break a card
+_TEXT = {"encoding": "utf-8", "errors": "replace"}
+
+
 def sbx_available(cli: str = "sbx") -> bool:
     return shutil.which(cli) is not None
 
@@ -120,10 +124,14 @@ class SbxDriver:
         return [self.cli, verb, "--no-input", *rest]
 
     def _call(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
-        result = self._run(argv, capture_output=True, text=True, env=self._env, **kwargs)
+        result = self._run(argv, capture_output=True, env=self._env, **_TEXT, **kwargs)
         if result.returncode != 0:
             raise VmError(argv, result.returncode, result.stderr or "")
         return result
+
+    def call(self, verb: str, *rest: str) -> subprocess.CompletedProcess:
+        """a verb that takes its own subcommand, such as template"""
+        return self._call([self.cli, verb, rest[0], "--no-input", *rest[1:]])
 
     def create(self, spec: VmSpec, secrets: Sequence[SecretSpec] = ()) -> None:
         """secrets go in first: sbx sets their env vars at create, and only then (s10)"""
@@ -155,7 +163,7 @@ class SbxDriver:
         argv += [spec.agent, str(spec.workspace)]
         self._call(argv)
 
-    def _exec_argv(
+    def exec_argv(
         self,
         name: str,
         argv: Sequence[str],
@@ -188,22 +196,24 @@ class SbxDriver:
         **opts: Any,
     ) -> subprocess.CompletedProcess:
         """run to completion; a 125 is always raised, other exit codes only with check"""
-        full = self._exec_argv(name, argv, interactive=input is not None, **opts)
+        full = self.exec_argv(name, argv, interactive=input is not None, **opts)
         result = self._run(
-            full, input=input, capture_output=True, text=True, env=self._env, timeout=timeout
+            full, input=input, capture_output=True, env=self._env, timeout=timeout, **_TEXT
         )
         if result.returncode == SBX_FAILED or (check and result.returncode != 0):
             raise VmError(full, result.returncode, result.stderr or "")
         return result
 
-    def open(self, name: str, argv: Sequence[str], **opts: Any) -> subprocess.Popen:
-        """a live byte pipe into the vm, for the relay and for headless stream-json"""
-        full = self._exec_argv(name, argv, interactive=True, **opts)
+    def open(
+        self, name: str, argv: Sequence[str], stderr: Any = subprocess.PIPE, **opts: Any
+    ) -> subprocess.Popen:
+        """a live byte pipe into the vm: a turn's prompt goes in, its events come out"""
+        full = self.exec_argv(name, argv, interactive=True, **opts)
         return self._popen(
             full,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=stderr,
             env=self._env,
         )
 

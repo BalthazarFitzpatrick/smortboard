@@ -4,12 +4,10 @@ import json
 import os
 import threading
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from smortboard.exec.backends import card_token_path, config_base
-from smortboard.labs.catalog import resolve_ref
+from smortboard.paths import card_token_path, config_base
 
 DEFAULT_PROFILE = "default"
 DEFAULT_LAB = "anthropic"
@@ -168,43 +166,6 @@ def active_profile(lab: str = DEFAULT_LAB) -> str | None:
     return _lab_state(_load_state(), lab)["active"]
 
 
-def _no_active_error(lab: str) -> ProfileError:
-    if _lab_state(_load_state(), lab)["profiles"]:
-        return ProfileError(f"no {lab} credential profile is active - activate one in shift+p")
-    return ProfileError(f"no credential profile configured for {lab}")
-
-
-def active_profile_path(lab: str = DEFAULT_LAB) -> Path:
-    name = active_profile(lab)
-    if name is None:
-        raise _no_active_error(lab)
-    return profile_path(name, lab)
-
-
-def has_multiple_profiles(lab: str = DEFAULT_LAB) -> bool:
-    return len(_lab_state(_load_state(), lab)["profiles"]) > 1
-
-
-def token_path_for_run(
-    explicit_override: str | Path | None, lab: str = DEFAULT_LAB
-) -> str | Path | None:
-    if explicit_override is not None:
-        return explicit_override
-    active = active_profile(lab)
-    if active is None:
-        raise _no_active_error(lab)
-    return None if lab == DEFAULT_LAB and active == DEFAULT_PROFILE else profile_path(active, lab)
-
-
-def token_path_for_profile(
-    name: str, explicit_override: str | Path | None = None
-) -> str | Path | None:
-    """resolve the captured anthropic identity, even if another run has since rotated it"""
-    if explicit_override is not None:
-        return explicit_override
-    return None if name == DEFAULT_PROFILE else profile_path(name, DEFAULT_LAB)
-
-
 def write_token_file(path: str | Path, token: str) -> None:
     """create private files without changing the process-wide umask of concurrent runs"""
     path = Path(path)
@@ -326,88 +287,26 @@ def next_available(now: float | None = None, lab: str = DEFAULT_LAB) -> str | No
     return _next_available(_lab_state(_load_state(), lab), time.time() if now is None else now)
 
 
-def _earliest_reset(state: dict[str, Any], now: float) -> float | None:
-    resets = [
-        info.get("limited_until")
-        for info in state["limits"].values()
-        if info.get("limited_until") and info["limited_until"] > now
-    ]
-    return min(resets) if resets else None
+def pick_available(lab: str = DEFAULT_LAB) -> str | None:
+    """the active profile, or the next one while the active one is at its limit"""
+    active = active_profile(lab)
+    if active and not is_limited(active, lab=lab):
+        return active
+    return next_available(lab=lab) or active
 
 
-def earliest_reset(now: float | None = None, lab: str = DEFAULT_LAB) -> float | None:
-    return _earliest_reset(_lab_state(_load_state(), lab), time.time() if now is None else now)
-
-
-def handle_usage_limit(
-    resets_at: float | None,
-    now: float | None = None,
-    lab: str = DEFAULT_LAB,
-    name: str | None = None,
-) -> dict[str, Any]:
-    """mark the run's credential and rotate within its lab under one state lock"""
-    now = time.time() if now is None else now
-    with _STATE_LOCK:
-        document = _load_state()
-        state = _lab_state(document, lab)
-        limited = name or state["active"]
-        if limited is None:
-            return {"rotated": False, "next_profile": None, "earliest_reset": None}
-        if len(state["profiles"]) <= 1:
-            if state["profiles"] and state_path().exists():
-                _mark_limited(state, limited, resets_at)
-                _save_state(document)
-            return {"rotated": False, "next_profile": None, "earliest_reset": None}
-        _mark_limited(state, limited, resets_at)
-        next_profile = _next_available(state, now)
-        if next_profile is not None:
-            state["active"] = next_profile
-        _save_state(document)
-        return {
-            "rotated": True,
-            "next_profile": next_profile,
-            "earliest_reset": _earliest_reset(state, now),
-        }
-
-
-def usable_fallback(
-    entries: list[dict[str, Any]],
-    from_lab: str,
-    skip: Callable[[str, str], bool] | None = None,
-) -> tuple[str, str, str, str | None] | None:
-    """the first fallback whose lab has a readable, unlimited credential:
-    (lab, model, profile, effort). entries are get_settings' {ref, effort}; effort None is the
-    role's own.
-
-    every observed limit is an account-wide five_hour/seven_day window, so a ref in the limited lab
-    itself is never a fallback. `skip(lab, profile)` drops a candidate the caller already knows is
-    out - a paused lab, a profile this turn already tried."""
-    for entry in entries or []:
-        target = resolve_ref(entry.get("ref"))
-        if target is None or target[0] == from_lab:
-            continue
-        lab, model = target
-        profile = next_available(lab=lab)
-        if profile is None or (skip is not None and skip(lab, profile)):
-            continue
-        try:
-            read_profile_token(lab, profile)
-        except ProfileError:
-            continue
-        return lab, model, profile, entry.get("effort")
-    return None
+def renew_profile(name: str, token: str, lab: str = DEFAULT_LAB) -> None:
+    """a new credential for an existing profile; its name, kind and place stay"""
+    if name not in _lab_state(_load_state(), lab)["profiles"]:
+        raise ProfileError(f"no such profile '{name}'")
+    if profile_kind(name, lab) == "auth_json":
+        token = _auth_json(token)
+    write_token_file(profile_path(name, lab), token)
 
 
 def read_profile_token(lab: str, name: str) -> str:
     """read credential files only at execution time"""
-    from smortboard.exec.backends import CardTokenMissing, read_card_token
-
     path = profile_path(name, lab)
-    if lab == DEFAULT_LAB and name == DEFAULT_PROFILE:
-        try:
-            return read_card_token()
-        except CardTokenMissing as exc:
-            raise ProfileError(str(exc)) from exc
     try:
         if not _mode_ok(path):
             raise ProfileError(f"{path} is not mode 600 - refusing to read it. chmod 600 {path}")
@@ -434,10 +333,3 @@ def _auth_json(token: str) -> str:
     if not isinstance(access, str) or not access.strip():
         raise ProfileError("chatgpt login must be a json object containing tokens.access_token")
     return json.dumps(data, separators=(",", ":"))
-
-
-def read_active_token(lab: str = DEFAULT_LAB) -> str:
-    active = active_profile(lab)
-    if active is None:
-        raise ProfileError(f"no credential profile configured for {lab}")
-    return read_profile_token(lab, active)

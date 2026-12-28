@@ -1,35 +1,29 @@
 [project]
 name = "smortboard"
-version = "0.2.0"
-description = "a browser-based board built on ui_base, python-served, docker in the backend"
+version = "0.3.0"
+description = "define work on a board, and let a crew of coding agents build it"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
-    # pinned while the shared soft focus glow and ambient pulse await release
-    # return to a tag once both primitives ship
-    "ui_base @ git+https://github.com/BalthazarFitzpatrick/smortui.git@9f90da59d42b21dd3d4256f3cbe690e0b4653413",
+    # pinned while the stacked floors and the side panel await a release; back to a tag after that
+    "ui_base @ git+https://github.com/BalthazarFitzpatrick/smortui.git@95579b87ff5b549ae82ebfdb711833b1d2b50874",
     # os-correct data dir for the default db location — not the cwd, not a hand-rolled path
     "platformdirs>=4.0",
-    # mission control's one screenshot per ask - host-side only, chromium headless. the browser
-    # binary itself is a separate `playwright install chromium` step, not a pip dependency
-    "playwright>=1.40",
 ]
 
 [project.scripts]
 smortboard = "smortboard.cli:main"
-smortboard-land = "smortboard.land_cli:main"
 
 # dependency-groups is the current form; [tool.uv] dev-dependencies is deprecated
 [dependency-groups]
 dev = [
     "ruff>=0.11.0",
     "pytest>=8.0",
-    # the suite is a thousand small i/o-bound tests, not a few slow ones: measured 2026-09-18 it
-    # ran 129s at 37% cpu on ten cores, and 24s under `-n auto`. that difference is what makes
-    # running the whole thing before every push affordable
+    # many small i/o-bound tests: parallel is what keeps the whole suite affordable before a push
     "pytest-xdist>=3.5",
-    "pre-commit>=3.7",
+    # the page tests; `uv run playwright install chromium` once fetches the browser itself
+    "playwright>=1.40",
 ]
 
 [build-system]
@@ -40,19 +34,16 @@ build-backend = "hatchling.build"
 # packaging must be told about them explicitly or the wheel installs but serves nothing
 [tool.hatch.build.targets.wheel]
 packages = ["smortboard"]
-artifacts = ["smortboard/ui/**", "smortboard/labs/*.json", "smortboard/labs/NOTICE", "smortboard/labs/LICENSE.seccomp"]
+artifacts = ["smortboard/ui/**", "smortboard/labs/*.json"]
 
 # hatchling's sdist default is "every git-tracked file" - none of this is needed to pip install
-# or run the package; docker/ is for users who clone and build the card image themselves
+# or run the package
 [tool.hatch.build.targets.sdist]
 exclude = [
     "tests/",
-    "docs/images/",
-    "ui_shots/",
-    "dev_ledger/",
+    "docs/",
     "TASKS.jsonl",
     "WORKLOG.md",
-    "docker/",
     "tools/",
     "CLAUDE.md",
     ".claude/",

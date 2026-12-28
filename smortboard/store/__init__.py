@@ -1,19 +1,5 @@
-"""smortboard's store: owns the schema, migrations, and every read/write of board state"""
+"""sqlite behind one small api; see api.py"""
 
-from smortboard.store.api import Store
-from smortboard.store.errors import (
-    BlockedReasonInvalidError,
-    BundleError,
-    NotFoundError,
-    StoreError,
-    UnknownFieldError,
-)
+from smortboard.store.api import NotFound, Store, WrongDatabase
 
-__all__ = [
-    "Store",
-    "StoreError",
-    "BlockedReasonInvalidError",
-    "BundleError",
-    "NotFoundError",
-    "UnknownFieldError",
-]
+__all__ = ["NotFound", "Store", "WrongDatabase"]

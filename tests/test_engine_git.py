@@ -1,13 +1,13 @@
 """git bridge: a plain clone stands in for the vm's sandbox-<name> remote"""
 
+import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from smortboard.engine.git_bridge import BridgeRefused, land, pull_branch
-
-OFF = frozenset({"main", "master", "trunk"})
+from smortboard.engine import git_bridge
+from smortboard.engine.git_bridge import BridgeRefused, merge_pull, open_pull, pull_branch, push
 
 
 def git(repo: Path, *args: str) -> str:
@@ -39,36 +39,84 @@ def pair(tmp_path):
 def test_commit_made_in_vm_appears_on_host_branch(pair):
     host, vm = pair
     tip = git(vm, "rev-parse", "HEAD")
-    pulled = pull_branch(host, "t1", "card/7", OFF, expect_sha=tip)
-    assert pulled.sha == tip
+    pulled = pull_branch(host, "t1", "card/7", expect_sha=tip)
+    assert pulled == tip
     assert git(host, "rev-parse", "card/7") == tip
 
 
 def test_off_limit_branch_is_never_pulled(pair):
     host, _ = pair
     with pytest.raises(BridgeRefused, match="off limits"):
-        pull_branch(host, "t1", "main", OFF)
+        pull_branch(host, "t1", "main")
 
 
 def test_commit_after_the_gates_is_refused(pair):
     host, vm = pair
     reviewed = git(vm, "rev-parse", "HEAD")
     git(vm, "commit", "-q", "--allow-empty", "-m", "sneaked in after review")
-    with pytest.raises(BridgeRefused, match="gates passed"):
-        pull_branch(host, "t1", "card/7", OFF, expect_sha=reviewed)
+    with pytest.raises(BridgeRefused, match="checks passed"):
+        pull_branch(host, "t1", "card/7", expect_sha=reviewed)
 
 
 def test_rewritten_history_does_not_overwrite_host_branch(pair):
     host, vm = pair
-    first = pull_branch(host, "t1", "card/7", OFF).sha
+    first = pull_branch(host, "t1", "card/7")
     git(vm, "commit", "-q", "--amend", "-m", "rewritten")
-    with pytest.raises(BridgeRefused, match="failed"):
-        pull_branch(host, "t1", "card/7", OFF)
+    with pytest.raises(BridgeRefused, match="rewritten"):
+        pull_branch(host, "t1", "card/7")
     assert git(host, "rev-parse", "card/7") == first
 
 
-def test_landing_on_main_is_refused(pair):
+def test_main_is_never_pushed(pair):
     host, _ = pair
-    result = land(host, "card/7", "main", "t", "https://example/pr/1", OFF)
-    assert result.sha is None
-    assert "off limits" in result.reason
+    with pytest.raises(BridgeRefused, match="off limits"):
+        push(host, "main")
+
+
+@pytest.fixture
+def gh(monkeypatch):
+    """records every gh call; answers maps a subcommand to (exit code, stdout)"""
+    calls, answers = [], {}
+
+    def run(argv, cwd):
+        body = Path(argv[argv.index("--body-file") + 1]) if "--body-file" in argv else None
+        calls.append((argv[1:3], argv, body and body.read_text()))
+        code, out = answers.get(argv[2], (0, ""))
+        return subprocess.CompletedProcess(argv, code, out, "it said no")
+
+    monkeypatch.setattr(git_bridge, "_run", run)
+    return calls, answers
+
+
+@pytest.mark.parametrize("base", ["main", "master", "trunk"])
+def test_a_pull_request_based_on_main_is_never_merged(gh, base):
+    calls, answers = gh
+    view = {"state": "OPEN", "baseRefName": base, "headRefOid": "a"}
+    answers["view"] = (0, json.dumps(view))
+    with pytest.raises(BridgeRefused, match="yours to merge"):
+        merge_pull("/repo", "url", "a")
+    assert [call[0] for call in calls] == [["pr", "view"]]
+
+
+def test_a_merge_is_pinned_to_the_commit(gh):
+    calls, answers = gh
+    view = {"state": "OPEN", "baseRefName": "development", "headRefOid": "a"}
+    answers["view"] = (0, json.dumps(view))
+    merge_pull("/repo", "url", "abc")
+    assert calls[-1][1][-2:] == ["--match-head-commit", "abc"]
+
+
+def test_an_open_pull_request_is_reused(gh):
+    calls, answers = gh
+    answers["list"] = (0, json.dumps([{"url": "https://x/1", "baseRefName": "development"}]))
+    assert open_pull("/repo", "card/7", "development", "t", "new text") == "https://x/1"
+    assert [call[0][1] for call in calls] == ["list", "edit"]
+    assert calls[-1][2] == "new text"
+
+
+def test_a_new_pull_request_gets_its_body_from_a_file(gh):
+    calls, answers = gh
+    answers["list"], answers["create"] = (0, "[]"), (0, "https://x/2\n")
+    assert open_pull("/repo", "card/7", "development", "t", "git push origin main") == "https://x/2"
+    assert calls[-1][2] == "git push origin main"
+    assert "git push origin main" not in calls[-1][1]

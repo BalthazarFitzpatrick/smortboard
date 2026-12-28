@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: how smortboard works
-    url: https://github.com/BalthazarFitzpatrick/smortboard/blob/main/docs/readme.md
-    about: the docs - setup, best practices, the keys, troubleshooting.
+    url: https://github.com/BalthazarFitzpatrick/smortboard/blob/main/docs/how-it-works.md
+    about: the docs - what a card goes through, the keys, security.
