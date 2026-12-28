@@ -387,14 +387,7 @@ class Crew:
                     self._run(session_id)
             except Hold as hold:
                 self._hold(session_id, hold)
-                if hold.reason == "LIMIT":
-                    # what was said before the question is no answer to it
-                    with self._lock:
-                        self._threads[session_id] = False
-                elif hold.reason == "STOPPED" and self._stopped(session_id):
-                    # nor does a message from before the stop start it again
-                    with self._lock:
-                        self._threads[session_id] = False
+                self._wait_for_an_answer(session_id, hold.reason)
             except NotFound:
                 pass  # its project was removed meanwhile
             except Exception as exc:  # a thread that dies silently would leave it "working" forever
@@ -405,6 +398,17 @@ class Crew:
                     continue
                 self._threads.pop(session_id, None)
                 return
+
+    def _wait_for_an_answer(self, session_id: str, reason: str) -> None:
+        """what was said before a question, or before a stop, does not start the session again"""
+        stopped = reason == "STOPPED" and self._stopped(session_id)
+        if reason != "LIMIT" and not stopped and not self.store.session(session_id)["card_id"]:
+            return
+        with self._lock:
+            messages = self.store.messages(session_id)
+            held = max((m["id"] for m in messages if m["author"] == "smortboard"), default=0)
+            said = any(m["kind"] == "you" and m["id"] > held for m in messages)
+            self._threads[session_id] = said or bool(self._jobs.get(session_id))
 
     def _stopped(self, session_id: str) -> bool:
         return any(agent["stopped"] for agent in self.store.agents(session_id))
@@ -439,8 +443,8 @@ class Crew:
         self.store.set_card(session["card_id"], status="doing", reason=None)
         if session["phase"] == "checking":
             orders = room.orders()
-            if not orders:
-                # woken by nothing new, such as a retry after a refused merge
+            if only_go(orders):
+                # nothing new to do, such as a retry after a refused merge
                 self.store.set_card(session["card_id"], status="checking")
                 self.store.set_session(session["id"], state="done")
                 return
@@ -448,28 +452,25 @@ class Crew:
         run.run()
 
     def _answered(self, room: Room, session: dict[str, Any]) -> None:
-        """the user's word after a hold; for all but a disagreement it only says to go on"""
+        """the user's word after a hold. it stays there for the phase to take, unless it only says
+        which account to go on with"""
         reason = session["data"].get("hold")
         if not reason:
             return
         room.save(hold=None)
-        if reason in ("DISAGREEMENT", "MERGE_CONFLICT", "TESTS_FAILED", "REVIEW_REJECTED"):
+        if reason != "LIMIT":
             return
-        if session["phase"] in ("checking", "closed") or not session["card_id"]:
-            if reason == "LIMIT":
-                self._go_on(room, reason, room.orders(take=False))
-            return
-        self._go_on(room, reason, room.orders())
-
-    def _go_on(self, room: Room, reason: str, orders: list[dict[str, Any]]) -> None:
+        orders = room.orders(take=False)
         said = " ".join(m["text"].lower() for m in orders)
-        if reason == "LIMIT":
-            if "switch" in said:
-                self._switch_limited(room)
-            elif "wait" in said:
-                resets = room.data.get("wake_at") or 0
-                if resets > time.time():
-                    raise Hold("LIMIT_WAIT", "waiting for the limit to reset", resets)
+        working = session["card_id"] and session["phase"] not in ("checking", "closed")
+        if working and all(only_go([m]) or _names_a_choice(m["text"]) for m in orders):
+            room.orders()
+        if "switch" in said:
+            self._switch_limited(room)
+        elif "wait" in said:
+            resets = room.data.get("wake_at") or 0
+            if resets > time.time():
+                raise Hold("LIMIT_WAIT", "waiting for the limit to reset", resets)
 
     def _switch_limited(self, room: Room) -> None:
         for agent in room.agents():
@@ -488,7 +489,10 @@ class Crew:
         quiet = hold.reason == "LIMIT_WAIT"
         if hold.text:
             kind, to = ("sys", "everyone") if quiet else ("ask", "you")
-            self.store.add_message(session_id, kind, "smortboard", hold.text, to)
+            asked = self.store.add_message(session_id, kind, "smortboard", hold.text, to)
+            if data.get("asked") or hold.reason == "DISAGREEMENT":
+                # only what comes after this is an answer to it
+                self.store.set_session(session_id, data={**data, "asked_id": asked["id"]})
         if session["card_id"]:
             status = self.store.card(session["card_id"])["status"]
             # a refused landing leaves the card in checking, where it can be accepted again
@@ -554,6 +558,10 @@ class _Place:
         with self.crew._places:
             self.crew._working -= 1
             self.crew._places.notify_all()
+
+
+def _names_a_choice(text: str) -> bool:
+    return len(text.split()) < 4 and any(word in text.lower() for word in ("switch", "wait"))
 
 
 def _plain(exc: Exception) -> str:

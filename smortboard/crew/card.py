@@ -11,7 +11,7 @@ after a hold, so everything it must not repeat is saved the moment it is done.
 from typing import Any
 
 from smortboard.crew import briefs, forms
-from smortboard.crew.room import Hold, Room
+from smortboard.crew.room import Hold, Left, Room
 from smortboard.engine import git_bridge
 from smortboard.engine.git_bridge import OFF_LIMITS, BridgeRefused, Rewritten
 from smortboard.engine.vm import VmError
@@ -24,9 +24,8 @@ BREAKING_TESTS = 3
 OPEN, BUSY, DONE = 0, 1, 2
 # the steps around the ones the team plans itself
 AGREE, TEST, CHECK, PULL = "agree on the plan", "run the tests", "review", "pull request"
-AROUND = (AGREE, TEST, CHECK, PULL)
 # these only say "go on"; anything else is a decision or a change
-_GO = ("go", "say go", "go on", "yes", "ok", "retry", "try again", "continue")
+_GO = ("go", "say go", "go on", "yes", "ok", "retry", "try again", "continue", "carry on")
 
 Agent = dict[str, Any]
 
@@ -36,7 +35,7 @@ def only_go(orders: list[dict[str, Any]]) -> bool:
 
 
 def words_of(orders: list[dict[str, Any]]) -> list[str]:
-    return [m["text"] for m in orders]
+    return [m["text"] for m in orders if not only_go([m])]
 
 
 def full_text(orders: list[dict[str, Any]]) -> str:
@@ -71,27 +70,63 @@ class CardRun:
             "verify": self.verify, "ship": self.ship,
         }  # fmt: skip
         while (phase := self.room.session["phase"]) in phases:
-            following = phases[phase]()
+            self._stop_here()
+            try:
+                following = phases[phase]()
+            except Left:
+                continue
             self.store.set_session(self.room.id, phase=following)
+
+    def _stop_here(self) -> None:
+        """a stop also counts while no agent has a turn, such as during the tests"""
+        if all(agent["stopped"] for agent in self.room.agents()):
+            raise Hold("STOPPED", "stopped. say something and it carries on.")
+
+    # ---- what the user says
+
+    def _add_words(self, orders: list[dict[str, Any]]) -> None:
+        """the user's words stand beside the card from now on, so everybody gets to read them"""
+        if words := words_of(orders):
+            self.room.save(words=[*self.room.data.get("words", []), *words])
+
+    def _answers(self) -> list[dict[str, Any]]:
+        """what the user said since the question; what came before it is no answer to it"""
+        orders, asked = self.room.orders(), self.room.data.get("asked_id") or 0
+        self._add_words(orders)
+        return [m for m in orders if m["id"] > asked]
+
+    def _wants_change(self) -> bool:
+        """said while the work was tested or reviewed, so it is not in there yet"""
+        orders = self.room.orders()
+        if only_go(orders):
+            return False
+        self.change(orders)
+        return True
 
     # ---- steps, for the percent in the title
 
-    def steps(self, names: list[str]) -> None:
-        self.store.set_session(self.room.id, steps=[{"text": t, "state": OPEN} for t in names])
+    def steps(self, planned: list[str], agree: bool = True) -> None:
+        def row(text: str, own: bool = False) -> dict[str, Any]:
+            return {"text": text, "state": OPEN, "planned": own}
+
+        before = [row(AGREE)] if agree else []
+        rows = [*before, *(row(t, True) for t in planned), row(TEST), row(CHECK), row(PULL)]
+        self.store.set_session(self.room.id, steps=rows)
 
     def mark(self, state: int, *names: str, number: int | None = None) -> None:
         steps = self.room.session["steps"]
-        planned = [s for s in steps if s["text"] not in AROUND]
         for step in steps:
-            if step["text"] in names or (
-                number is not None and planned[number - 1 : number] == [step]
-            ):
+            if step["text"] in names and not step["planned"]:
+                step["state"] = state
+        if number is not None:
+            for step in [s for s in steps if s["planned"]][number - 1 : number]:
                 step["state"] = state
         self.store.set_session(self.room.id, steps=steps)
 
     def mark_planned(self, state: int) -> None:
         steps = self.room.session["steps"]
-        self.mark(state, *[s["text"] for s in steps if s["text"] not in AROUND])
+        rows = [{**s, "state": state} if s["planned"] else s for s in steps]
+        self.store.set_session(self.room.id, steps=rows)
 
     # ---- objections, in the plan and in the review
 
@@ -124,8 +159,29 @@ class CardRun:
         return "\n".join(lines)
 
     def _object(self, agent: Agent, claim: str, evidence: str, round_: int, test=None) -> None:
+        for row in self.store.objections(self.room.id):
+            same = row["test"] == test if test else row["evidence"] == evidence
+            if same and (row["claim"], row["round"]) == (claim, round_):
+                # the stage broke off after this was written down, and runs again
+                return
         made = self.store.add_objection(self.room.id, agent["name"], claim, evidence, round_, test)
         self.room.say(agent, "objection", f"{claim}\n{evidence}", objection=made["number"])
+
+    def _adopt(self, key: str, crew: list[Agent], numbers: list[int] | None = None) -> None:
+        """objections whose author left or changed jobs go to somebody who is here. who already
+        gave its verdicts in this stage gives them again, with these among them"""
+        here = {a["name"] for a in crew}
+        for row in self.open_objections():
+            if row["author"] in here:
+                continue
+            if not crew:
+                self.store.close_objection(row["id"], "smortboard", "dropped", "its author left")
+                continue
+            self.store.hand_objection(row["id"], crew[0]["name"])
+            state = self.room.data[key]
+            if numbers is None or row["number"] in numbers:
+                done = {k: v for k, v in state["done"].items() if k != crew[0]["name"]}
+                self.room.save(**{key: {**state, "done": done}})
 
     def _keep_answers(self, builder: Agent, rows: list[dict[str, Any]], given: list) -> None:
         numbers = {o["number"]: o["author"] for o in rows}
@@ -154,11 +210,9 @@ class CardRun:
         return closed
 
     def _decided(self, orders: list[dict[str, Any]]) -> None:
-        """the user's word closes what is open for good, and stands beside the card from now on"""
-        words = words_of(orders)
+        """the user's word closes what is open for good"""
         for row in self.open_objections():
-            self.store.close_objection(row["id"], "you", "decided", words[-1])
-        self.room.save(words=[*self.room.data.get("words", []), *words])
+            self.store.close_objection(row["id"], "you", "decided", words_of(orders)[-1])
 
     # ---- the plan
 
@@ -166,15 +220,14 @@ class CardRun:
         self.builder()
         # what comes with the start says what to watch out for, and counts to the end
         orders = self.room.orders()
-        said = [] if only_go(orders) else words_of(orders)
         level = self.room.session["planning"]
-        self.steps([*([] if level == "low" else [AGREE]), "build it", TEST, CHECK, PULL])
+        self.steps(["build it"], agree=level != "low")
         self.store.clear_objections(self.room.id)
         stage = "propose" if level == "high" and self.beside("plans") else "write"
         self.room.save(
             talk={"stage": stage, "round": 1, "done": {}},
             plan=None,
-            words=said,
+            words=words_of(orders),
             fixes=0,
             answers={},
         )
@@ -190,12 +243,14 @@ class CardRun:
             stage = self.room.data["talk"]["stage"]
             if self._user_decided(stage):
                 stage = self._go_to("final")
+            if stage in ("revise", "judge"):
+                self._adopt("talk", self.beside("plans"))
             following = stages[stage](self.builder(), self.beside("plans"))
             if following == "agreed":
                 break
             self._go_to(following)
         plan = self.room.data["plan"]
-        self.steps([AGREE, *plan["steps"], TEST, CHECK, PULL])
+        self.steps(plan["steps"])
         self.mark(DONE, AGREE)
         return "build"
 
@@ -206,11 +261,12 @@ class CardRun:
     def _user_decided(self, stage: str) -> bool:
         """a word from the user to everyone ends the argument. once they were asked, a word to one
         agent is an answer too"""
-        orders = [m for m in self.room.orders() if stage == "ask" or m["target"] == "everyone"]
+        asked = stage == "ask" and self.room.data["talk"].get("asked")
+        orders = [m for m in self._answers() if asked or m["target"] == "everyone"]
         if not orders:
             return False
         if only_go(orders):
-            for row in self.open_objections() if stage == "ask" else []:
+            for row in self.open_objections() if asked else []:
                 self.store.close_objection(row["id"], "you", "decided", "the builder's plan")
             return False
         self._decided(orders)
@@ -275,6 +331,8 @@ class CardRun:
 
     def _revise(self, builder: Agent, others: list[Agent]) -> str:
         rows = self.open_objections()
+        if not rows:
+            return "agreed"
         task = briefs.REVISE.format(listed=self._listed(rows))
         check = forms.check_revised([o["number"] for o in rows])
         reply = self.room.turn(builder, task, forms.REVISE, check)
@@ -304,9 +362,9 @@ class CardRun:
 
         asked = [a for a in others if a["name"] in mine]
         given = self._each("talk", asked, judge)
-        for agent in asked:
+        for agent in [a for a in others if a["name"] in given]:
             reply = given[agent["name"]]
-            self._close_by_verdict(agent, mine[agent["name"]], reply["verdicts"])
+            self._close_by_verdict(agent, mine.get(agent["name"], []), reply["verdicts"])
             self._raise(agent, reply["objections"], round_ + 1)
         if not self.open_objections():
             return "agreed"
@@ -334,6 +392,7 @@ class CardRun:
         risks = ", ".join(sorted(set(self.room.data["plan"]["touches"])))
         points = self._listed(self.open_objections())
         text = f"they do not agree, and this touches {risks}. what should win?\n{points}"
+        self.room.save(talk={**self.room.data["talk"], "asked": True})
         raise Hold("DISAGREEMENT", text)
 
     # ---- the work
@@ -347,10 +406,8 @@ class CardRun:
 
     def _work(self, task: str, form=forms.BUILT, check=None) -> dict[str, Any]:
         """a building turn that has to end in a new commit"""
-        orders = self.room.orders()
-        if not only_go(orders):
-            # said while they worked: the reviewers have to know it too
-            self.room.save(words=[*self.room.data.get("words", []), *words_of(orders)])
+        # said while they worked: the reviewers have to know it too
+        self._add_words(self.room.orders())
         builder, space = self.builder(), self.room.space()
         # kept until the work is done: a turn that broke off after its commit has still built
         before = self.room.data.get("work_from") or space.head()
@@ -378,12 +435,12 @@ class CardRun:
         is wrong with the same commit, because then the last round changed nothing"""
         fixes, at = self.room.data.get("fixes", 0), [reason, self.room.space().head()]
         stuck = self.room.data.get("sent_back_at") == at
-        self.room.save(problem=problem, sent_back_at=at)
+        self.room.save(problem=problem, problem_is=reason, sent_back_at=at)
         self.store.set_session(self.room.id, phase="fix")
         if fixes >= FIXES or stuck:
-            self.room.save(asked=True)
             tries = "the last round changed nothing" if stuck else f"{FIXES} rounds did not help"
-            raise Hold(reason, f"{question}\n{tries}. how to go on?")
+            self.room.save(asked=f"{question}\n{tries}. how to go on?")
+            raise Hold(reason, self.room.data["asked"])
         self.room.save(fixes=fixes + 1)
         return "fix"
 
@@ -391,9 +448,12 @@ class CardRun:
         if self.room.data.get("asked"):
             self._answer_to_the_question()
         rows = self.open_objections()
+        head, other = self.text(), self.room.data.get("problem_is") != "REVIEW_REJECTED"
+        if other or not rows:
+            # red tests or a conflict come first, but do not make the open objections go away
+            head += "\n\n" + briefs.FIX.format(problem=self.room.data["problem"])
         if not rows:
-            problem = self.room.data["problem"]
-            self._work(f"{self.text()}\n\n{briefs.FIX.format(problem=problem)}")
+            self._work(head)
             return "verify"
         listed = self._listed(rows)
         for row in rows:
@@ -401,7 +461,7 @@ class CardRun:
                 test = row["test"]
                 listed += f"\n\nthe test for {row['number']}, {test['path']}, run with "
                 listed += f"`{test['command']}`:\n{test['content']}"
-        task = f"{self.text()}\n\n{briefs.FIX_OBJECTIONS.format(listed=listed)}"
+        task = f"{head}\n\n{briefs.FIX_OBJECTIONS.format(listed=listed)}"
         check = forms.check_answers([o["number"] for o in rows])
         reply = self._work(task, forms.FIXED, check)
         self._keep_answers(self.builder(), rows, reply["answers"])
@@ -409,12 +469,15 @@ class CardRun:
 
     def _answer_to_the_question(self) -> None:
         """the user's answer buys new rounds; more than a plain go also settles what was open"""
-        orders = self.room.orders()
-        if orders and not only_go(orders):
-            self._decided(orders)
+        orders = self._answers()
+        if not orders:
+            raise Hold(self.room.data["problem_is"], self.room.data["asked"])
+        if not only_go(orders):
+            if self.room.data["problem_is"] == "REVIEW_REJECTED":
+                self._decided(orders)
             problem = f"{self.room.data['problem']}\n\nthe user decided:\n{full_text(orders)}"
             self.room.save(problem=problem)
-        self.room.save(asked=False, fixes=0, sent_back_at=None)
+        self.room.save(asked=None, fixes=0, sent_back_at=None)
 
     # ---- tests and review
 
@@ -422,6 +485,8 @@ class CardRun:
         space = self.room.space()
         if not space.commits():
             return "build"
+        if self._wants_change():
+            return "fix"
         conflicts = space.sync()
         if conflicts:
             files = "\n".join(conflicts)
@@ -434,6 +499,13 @@ class CardRun:
 
     def _check_head(self) -> str | None:
         """tests and review of one commit; None when it passed both and is still the newest"""
+        while True:
+            try:
+                return self._check_once()
+            except Left:
+                continue
+
+    def _check_once(self) -> str | None:
         space = self.room.space()
         sha = space.head()
         sent = self._test(sha) or self._review(sha)
@@ -489,11 +561,7 @@ class CardRun:
             state["mine"] = [o["number"] for o in self.open_objections()]
             self.room.save(review=state)
         crew, hard = self._reviewers(), self.room.session["reviewing"] == "high"
-        here = {a["name"] for a in crew}
-        for row in self.open_objections():
-            # its author left or no longer reviews, so somebody else judges it
-            if row["author"] not in here:
-                self.store.hand_objection(row["id"], crew[0]["name"])
+        self._adopt("review", crew, state["mine"])
         mine = {
             a["name"]: [o for o in self.open_objections(a["name"]) if o["number"] in state["mine"]]
             for a in crew
@@ -611,6 +679,8 @@ class CardRun:
 
     def ship(self) -> str:
         project, session, card = self.room.project, self.room.session, self.card
+        if self._wants_change():
+            return "fix"
         if self.room.space().head() != self.room.data["passed_sha"]:
             return "verify"
         self.mark(BUSY, PULL)
@@ -640,10 +710,10 @@ class CardRun:
 
     def change(self, orders: list[dict[str, Any]]) -> None:
         """the user wants something else in a card that is already in checking"""
-        words = words_of(orders)
+        self._add_words(orders)
         self.room.save(
-            problem="the user asks for this change:\n" + full_text(orders), landing=False,
-            words=[*self.room.data.get("words", []), *words], fixes=0, sent_back_at=None,
+            problem="the user asks for this change:\n" + full_text(orders), problem_is="CHANGE",
+            landing=False, asked=None, fixes=0, sent_back_at=None,
         )  # fmt: skip
         self.store.set_session(self.room.id, phase="fix")
 
@@ -663,6 +733,12 @@ class CardRun:
                             f"{pull.base} is yours. merge {url} on github, then accept this card.",
                         )
                     if not self._current():
+                        return
+                    self._stop_here()
+                    if self._wants_change():
+                        self.store.set_card(card["id"], status="doing")
+                        self.store.set_session(self.room.id, state="working")
+                        self.run()
                         return
                     git_bridge.merge_pull(repo, url, self.card["sha"])
         except BridgeRefused as exc:

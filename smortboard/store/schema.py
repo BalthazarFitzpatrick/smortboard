@@ -1,7 +1,7 @@
 """the whole schema. a change adds a step to MIGRATIONS, never edits one that shipped"""
 
 # marks a file as ours, so the first version's database is never opened by mistake
-APPLICATION_ID = 0x534D4F32
+APPLICATION_ID = 0x534D4F33
 
 BASE = """
 CREATE TABLE projects (
