@@ -187,7 +187,9 @@ class Room:
                 lab = NAMES.get(row["lab"], row["lab"])
                 self.note(f"the {lab} account {row['name']} cannot be used in a container")
         if not found:
-            raise Hold("NO_ACCOUNT", "there is no lab account yet. run `smortboard accounts add`.")
+            raise Hold(
+                "NO_ACCOUNT", "there is no lab account yet. add one in the settings, then say go."
+            )
         return found
 
     def _set_up(self, delivery: credentials.Delivery) -> None:
@@ -354,8 +356,8 @@ class Room:
         tail = " ".join(failed.text.split())[-300:]
         texts = {
             STOPPED: f"{name} stopped. say something and it carries on.",
-            AUTH: f"the login of the {lab} account {agent['profile']} was refused. renew it with "
-            f"`smortboard accounts renew {lab} {agent['profile']}`, then say go.",
+            AUTH: f"the login of the {lab} account {agent['profile']} was refused. renew it in the "
+            "settings, then say go.",
             WRONG_FORM: f"{name} did not answer in the form it was given ({tail}). say go to try again.",
             UNREACHABLE: f"{lab} cannot be reached right now. say go to try again.",
             CRASH: f"{name} broke off: {tail or 'no output'}. say go to try again.",

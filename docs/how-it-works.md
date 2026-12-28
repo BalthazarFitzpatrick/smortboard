@@ -2,14 +2,14 @@
 
 ## the plan
 
-`l` opens the plan of a project: a talk with one or two partners, and beside it the text and the cards
+the plan is the first session of every project: a talk with one or two partners, and beside it the text and the cards
 that come out of it. the partners read the code in their own copy and build nothing.
 
 ![the talk with a partner on the left, the text of the plan on the right](images/plan.png)
 
-- **both of you write it.** `enter` on the text or a card changes it, `del` drops a card. if you and a
+- **both of you write it.** `enter` on the text or a card changes it, `space` `d` drops a card. if you and a
   partner change the same lines at once yours stay, and theirs are shown in the transcript.
-- **`a` approves.** first it shows which cards are new, changed or dropped. `enter` puts them on the
+- **approve it** with the button, or `space` `a`. first it shows which cards are new, changed or dropped. `enter` puts them on the
   board, `s` also starts them.
 - **a card can wait for others.** approved with `s`, it starts by itself once they are merged. without
   github, that is once their work is in the base, looked at every minute. say go in its session to
@@ -29,7 +29,7 @@ both, each in its own copy.
 | pair, the usual one | a builder and one partner | medium | medium |
 | trio | a builder and two partners | high | high |
 
-`t` picks a team. change an agent or a dial, then `s` in the same dialog saves it as your own, for
+`space` `t` in a session picks a team. change an agent or a dial, then `s` in the same dialog saves it as your own, for
 every project. settings hold the team a new card gets.
 
 | | planning | review |
@@ -48,7 +48,7 @@ every project. settings hold the team a new card gets.
 | test | smortboard runs the test command on a fresh checkout of what was committed |
 | review | with a clean memory: the card, what done means and the diff, not the plan or the talk |
 | fix | back to the builder until nobody has an open objection. it asks you after five rounds, or when a round changed nothing |
-| checking | a pull request is open. `a` accepts, and merges the exact commit that was tested and reviewed |
+| checking | a pull request is open. `space` `a` accepts, and merges the exact commit that was tested and reviewed |
 
 **an objection needs evidence**: a file, a line, a command. one without does not hold anything up.
 **tests have the last word**: an objection that came with a failing test closes when that test passes.
@@ -61,7 +61,7 @@ agree on the plan and you are away, they go on only when the choice is easy to u
 
 mcp servers, skills and hooks, the same for every agent of every lab. one file for all projects,
 `~/.config/smortboard/kit.toml` (windows: `%APPDATA%\smortboard\kit.toml`), and one in a repo,
-`.smortboard/kit.toml`, on top. `o`, then `k` lists all of it with a switch for each.
+`.smortboard/kit.toml`, on top. the last row of the settings lists all of it with a switch for each.
 
 ```toml
 [mcp.docs]
@@ -124,41 +124,40 @@ everything a lab's tool printed is in `logs/` beside the database, one file per 
 
 ## keys
 
-`n`, `enter` and `esc` always mean new, in and out. the bottom line shows what works right now.
+a few keys, the same everywhere. the bottom line shows them.
 
 | key | |
 |---|---|
-| `,` `.` | board, session |
-| arrows | walk through what is open, in the order it stands on screen |
+| `,` `.` | slide the board, the session, in and out. nothing else closes them |
 | `shift` + up, down | the project above or below |
-| `p` | all projects: `n` adds one, `del` takes one off |
-| `1`-`9` | a session |
-| `l` | the plan of this project |
-| `o` | settings and accounts, then `k` for servers, skills and hooks |
-| on a card | `enter` its session, `space` details, `e` change, `a` accept, `x` reject, `del` remove |
-| in the plan | `enter` type or change what is picked, `a` approve, `del` drop a card |
-| in a session | `enter` type, `h` hire, `f` fire, `e` adjust, `+` `-` effort, `s` skill, `t` team, `v` who talks |
+| arrows | move through what is open. they stop at the edge |
+| `enter` | go in: a card's session, a message, the thing itself |
+| `space` | what you can do with whatever is picked, a letter for each. `space` `a` accepts a card |
+| `esc` | one step back |
+| any letter | goes into the line at the bottom |
 
-## commands
+a right click opens the same menu as `space`.
 
-type `/` for the list. with an agent picked in the roster, commands and messages go to that agent.
+## the line
 
-| command | |
+one line at the bottom. in a session it writes to the agents, on the board it finds things.
+
+| you type | |
 |---|---|
-| `/message <agent> <text>`, `@<agent> <text>` | say something to one agent |
-| `/hire`, `/fire` | bring one in, send one home. what it said stays |
-| `/model`, `/effort` | takes effect with its next turn |
-| `/job` | who builds, and who plans, reviews or does both |
-| `/skill` | run a skill from the repo or from your own `~/.claude/skills` |
-| `/stop` | stop one agent, or all |
-| `/team`, `/save` | bring in a team, save these agents as one |
-| `/plan`, `/review` | low, medium or high |
-| `/end` | end the session. the container goes, transcript and branch stay |
+| text | a message to everyone, or to the agent picked on the right. on the board: a search |
+| `@` | the agents. pick one and the message goes to that one alone. on the board it opens their session |
+| `/` | everything you can do or go to: first what fits the picked thing, then settings, the plan, a new card, projects, cards, sessions |
+
+type on after `/` and it narrows down, in one go if you like: `/effort builder low`, `/review high`,
+`/hire codex`. `@builder /` shows only what you can do with the builder. what you wrote and did not
+send waits in its session.
 
 ## settings
 
-four, all in `o`: does a finished card wait for you (per project), the team for a new card, what happens
-at a usage limit, how many sessions work at once.
+`/settings`. the accounts come first: `space` on one uses it for new agents, renews its login or
+removes it. **add an account** asks for a name and the login, which goes into a file on this computer
+that only you can read. below: does a finished card wait for you (per project), the team for a new
+card, what happens at a usage limit, how many sessions work at once, and the kit.
 
 ## security
 

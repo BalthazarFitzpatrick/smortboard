@@ -40,27 +40,25 @@ function put(el, html) {
 const floors = makeFloors(floorsBox, {onPick: index => { cur = index; floors.setOverview(false); goTo(index); }});
 const floor = (p = project()) => p && floorsBox.children[board.projects.indexOf(p)];
 
+const LINE = `<div class="prompt"><div class="commands" hidden></div><label class="say focus-glow focus-glow-soft focus-glow-within"><span class="cream to">❯</span><textarea rows="1" autocomplete="off" spellcheck="false" aria-label="find"></textarea></label></div>`;
 const FLOOR = `<div class="stage">
   <div class="top"><button class="title" data-do="Home"></button><span class="crumb"></span><span class="sp"></span><span class="need"></span><span class="accounts"></span></div>
   <div class="well">
     <div class="rest"><div class="note"><span class="cream name"></span> <span class="dim sum"></span><dl>
-      <dt><kbd>,</kbd></dt><dd>the board, in from the left</dd>
-      <dt><kbd>.</kbd></dt><dd>the session, in from the right. both can be open</dd>
+      <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>slide the board or the session in and out</dd>
+      <dt><kbd>shift ↑ ↓</kbd></dt><dd>the project above or below</dd>
       <dt><kbd>← ↑ ↓ →</kbd></dt><dd>move through what is open</dd>
-      <dt><kbd>shift ↑ ↓</kbd></dt><dd>the project above or below, <kbd>p</kbd> shows all</dd>
-      <dt><kbd>enter</kbd></dt><dd>go in: a card's session, type a message</dd>
-      <dt><kbd>esc</kbd></dt><dd>come back out, one step at a time</dd>
-      <dt><kbd>n</kbd></dt><dd>something new: a card on the board, else a session</dd>
-      <dt><kbd>l</kbd></dt><dd>the plan: talk it through, then turn it into cards</dd>
-      <dt><kbd>o</kbd></dt><dd>settings and accounts</dd></dl></div></div>
-    <div class="side-panel side-left"><div class="side-body"><div class="board" data-zone="board"></div></div>
+      <dt><kbd>enter</kbd> <kbd>esc</kbd></dt><dd>go in, one step back</dd>
+      <dt><kbd>space</kbd></dt><dd>what you can do with what is picked</dd>
+      <dt><kbd>/</kbd></dt><dd>do or find anything: settings, the plan, a new card</dd>
+      <dt><kbd>@</kbd></dt><dd>write to one agent. to all of them: just write</dd></dl>${LINE}</div></div>
+    <div class="side-panel side-left"><div class="side-body"><div class="boarding"><div class="board" data-zone="board"></div>${LINE}</div></div>
       <div class="side-strip"><button class="side-handle" data-do="Comma" aria-label="slide the board back"><kbd>,</kbd><span>←</span></button><div class="side-summary"></div></div></div>
     <div class="side-panel side-right"><div class="side-strip"><button class="side-handle" data-do="Period" aria-label="slide the session back"><kbd>.</kbd><span>→</span></button><div class="side-summary"></div></div>
       <div class="side-body"><div class="session">
         <div class="rail" data-zone="rail"></div>
-        <div class="chat focus-glow focus-glow-soft" data-zone="mid" data-k="chat" data-t="chat" tabindex="-1">
-          <div class="head"></div><div class="log" aria-live="off"></div><div class="commands" hidden></div>
-          <label class="say focus-glow focus-glow-soft focus-glow-within"><span class="cream to"></span><textarea rows="1" autocomplete="off" spellcheck="false" aria-label="message"></textarea></label>
+        <div class="chat focus-glow focus-glow-soft" data-zone="mid" data-k="chat" tabindex="-1">
+          <div class="head"></div><div class="log" aria-live="off"></div>${LINE.replace('"find"', '"message"')}
         </div>
         <div class="crew" data-zone="crew"></div></div></div></div>
   </div></div><div class="floor-label"></div>`;
@@ -84,17 +82,18 @@ function drawAll() {
   start.hidden = !none;
   if (none) drawStart();
   board.projects.forEach((p, i) => { drawTop(p, floor(p)); drawBoard(p, floor(p)); drawSession(p, floor(p), i === cur); });
+  if (!none && look().session) loadSkills();
   floors.show(cur);
   place();
   drawFoot();
   if (pop) redrawPop();
-  drawMenu();
+  drawLine();
 }
 
 function drawStart() {
   if (put(start, `<div class="note"><span class="cream">smortboard</span> <span class="dim">no project yet</span>
     <p>a project is one git repo on this computer. it gets a board, and a crew of agents for each card.</p>
-    <button class="toggle prime" data-do="AddProject">n: add a project</button><div class="missing"></div></div>`)) loadMissing();
+    <button class="toggle prime" data-do="AddProject">enter: add a project</button>${board.accounts.length ? '' : ' <button class="toggle" data-do="AddAccount">add an account</button>'}<div class="missing"></div></div>`)) loadMissing();
 }
 async function loadMissing() {
   const rows = (await call('GET', '/checks')).filter(row => !row.ok);
@@ -148,7 +147,7 @@ function drawBoard(p, el) {
   put($('.board', el), LANES.map(name => `<div class="col"><h2><span>${name}</span><span>${lane(p, name).length}</span></h2>${lane(p, name).map(card => {
     const [left, right] = cardFoot(p, card);
     return `<button class="slip focus-glow" data-card="${card.id}" data-k="card:${card.id}" ${name === 'to do' ? '' : `style="--c:${laneColor(name)}"`}><div class="t">${esc(card.title)}</div><div class="f"><span>${left}</span><span>${right}</span></div></button>`;
-  }).join('')}</div>`).join(''));
+  }).join('')}${name === 'to do' ? '<button class="toggle fresh focus-glow" data-card="new" data-k="card:new">new card</button>' : ''}</div>`).join(''));
 }
 
 function box(s, i) {
@@ -159,14 +158,14 @@ function box(s, i) {
 function drawSession(p, el, here) {
   const need = waiting(p), work = p.sessions.filter(s => s.state === 'working').length, list = shown(p), s = session(p);
   put($('.side-right .side-summary', el), `<button class="plain strip-head" data-do="Period" aria-label="slide the session in"><kbd>.</kbd><span ${need ? 'style="color:var(--vanilla)"' : ''}>${need ? `${need} need${need > 1 ? '' : 's'} you` : work ? work + ' working' : 'all quiet'}</span></button>${list.filter(x => !quiet(x)).map(x => box(x, list.indexOf(x))).join('')}`);
-  put($('.rail', el), '<div class="dim">sessions</div>' + list.map((x, i) => `<button class="plain entry focus-glow focus-glow-soft ${x === s ? 'on' : ''}" data-open="${x.id}" data-k="sess:${x.id}" data-r="${x.id}" data-t="${esc(x.name)}"><span class="pip ${x.state === 'waiting' ? 'full' : ''}" style="--c:var(${STATE_COLOR[x.state]})">${i + 1}</span><span>${esc(x.name)}</span></button>`).join('') + '<button class="toggle" data-do="NewSession" data-k="new" data-r="new" data-t="new session">new session</button>');
+  put($('.rail', el), '<div class="dim">sessions</div>' + (planOf(p) ? '' : '<button class="plain entry focus-glow focus-glow-soft" data-do="OpenPlan" data-k="newplan" data-r="newplan"><span class="pip" style="--c:var(--todo)"></span><span>plan</span></button>') + list.map((x, i) => `<button class="plain entry focus-glow focus-glow-soft ${x === s ? 'on' : ''}" data-open="${x.id}" data-k="sess:${x.id}" data-r="${x.id}"><span class="pip ${x.state === 'waiting' ? 'full' : ''}" style="--c:var(${STATE_COLOR[x.state]})">${i + 1}</span><span>${esc(x.name)}</span></button>`).join('') + '<button class="toggle" data-do="NewSession" data-k="new" data-r="new">new session</button>');
   if (!s) {
-    put($('.head', el), '<span class="dim">no session yet. <kbd>n</kbd> starts one, or open a card.</span>');
+    put($('.head', el), '<span class="dim">no session yet. begin with the plan, a new session, or a card.</span>');
     put($('.crew', el), '');
     if ($('.log', el)._of) { $('.log', el)._of = ''; $('.log', el).replaceChildren(); }
     return;
   }
-  swapDraft($('textarea', el), s.id);
+  swapDraft($('.chat textarea', el), s.id);
   drawHead(p, el, s);
   drawCrew(p, el, s);
   if (here) drawLog(p, el, s);
@@ -177,7 +176,7 @@ function drawHead(p, el, s) {
   if (n) about.push(`<span title="steps finished, out of the steps the crew planned">${Math.round(done / n * 100)}% done <span class="dim">${done} of ${n} steps</span></span>`);
   about.push(`<span>${s.messages} <span class="dim">messages</span></span>`);
   if (card) about.push(`<span class="dim">planning ${s.planning}, review ${s.reviewing}</span>`);
-  put($('.head', el), `<button class="plain about focus-glow focus-glow-soft" ${card ? 'data-do="CardDetails" data-k="cardof" data-r="head" data-t="its card"' : 'tabindex="-1"'}><span class="line"><span class="cream">${esc(s.name)}</span><span style="color:var(${STATE_COLOR[s.state]})">${s.ended ? 'ended' : STATE_WORD[s.state]}</span>${about.join('')}</span><div class="dim its">${card ? esc(card.title) : s.kind === 'plan' ? planState(p.plan) : 'no card, just talking'}</div></button><button class="toggle" data-do="KeyV" data-k="talk" data-r="head" data-t="who talks">who talks</button>`);
+  put($('.head', el), `<button class="plain about focus-glow focus-glow-soft" ${card ? 'data-do="CardDetails" data-k="cardof" data-r="head"' : 'tabindex="-1"'}><span class="line"><span class="cream">${esc(s.name)}</span><span style="color:var(${STATE_COLOR[s.state]})">${s.ended ? 'ended' : STATE_WORD[s.state]}</span>${about.join('')}</span><div class="dim its">${card ? esc(card.title) : s.kind === 'plan' ? planState(p.plan) : 'no card, just talking'}</div></button><button class="toggle" data-do="WhoTalks" data-k="talk" data-r="head">who talks</button>`);
 }
 
 function drawCrew(p, el, s) {
@@ -186,7 +185,7 @@ function drawCrew(p, el, s) {
   put($('.crew', el), [null, ...s.agents].map(a => {
     const name = a ? a.name : '', full = Math.round(a?.context_pct || 0);
     const total = a ? a.tokens : s.agents.reduce((sum, x) => sum + x.tokens, 0);
-    return `<button class="plain member focus-glow focus-glow-soft ${a ? '' : 'all'} ${name === picked ? 'on' : ''} ${full > 80 ? 'high' : ''}" data-agent="${esc(name)}" data-k="tab:${esc(name)}" data-r="a${esc(name)}" data-t="${esc(name || 'everyone')}" ${a ? `title="${esc(a.lab)} ${esc(a.label)}, ${a.effort || 'no'} effort, ${JOBS[a.job]}, ${a.state}${a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : ''}"` : ''}>${a ? sign(a.lab) + tag(name) + (a.state === 'idle' ? '' : `<span class="dot full" style="--c:var(${STATE_COLOR[a.state] || '--rejected'})"></span>`) : '<span>everyone</span>'}<span class="used" title="tokens used in this session">${kilo(total)}</span>${a ? `<span class="context" title="how full its context is">${full}%</span><span class="fill"><i style="width:${Math.min(100, full)}%"></i></span>` : ''}</button>`;
+    return `<button class="plain member focus-glow focus-glow-soft ${a ? '' : 'all'} ${name === picked ? 'on' : ''} ${full > 80 ? 'high' : ''}" data-agent="${esc(name)}" data-k="tab:${esc(name)}" data-r="a${esc(name)}" ${a ? `title="${esc(a.lab)} ${esc(a.label)}, ${a.effort || 'no'} effort, ${JOBS[a.job]}, ${a.state}${a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : ''}"` : ''}>${a ? sign(a.lab) + tag(name) + (a.state === 'idle' ? '' : `<span class="dot full" style="--c:var(${STATE_COLOR[a.state] || '--rejected'})"></span>`) : '<span>everyone</span>'}<span class="used" title="tokens used in this session">${kilo(total)}</span>${a ? `<span class="context" title="how full its context is">${full}%</span><span class="fill"><i style="width:${Math.min(100, full)}%"></i></span>` : ''}</button>`;
   }).join('') + (s.kind === 'plan' ? planView(p) : stepsView(s)));
 }
 const STEP_COLOR = ['--todo', '--doing', '--accepted'];
@@ -199,10 +198,10 @@ function planView(p) {
   const cards = plan.cards.map(row => {
     const card = p.cards.find(x => x.plan_key === row.key), status = what[row.key] || card?.status || 'new';
     const color = {new: '--cream', changed: '--vanilla'}[status], after = row.after.map(k => plan.cards.find(x => x.key === k)?.title);
-    return `<button class="slip focus-glow focus-glow-soft" data-do="EditPlan" data-k="pc:${esc(row.key)}" data-r="pc:${esc(row.key)}" data-t="${esc(row.title)}" style="--c:${color ? `var(${color})` : laneColor(status)}"><div class="t">${esc(row.title)}</div><div class="dim brief">${esc(row.body)}</div><div class="f"><span>${status}</span><span>${after.length ? `after ${esc(after.join(', '))}` : ''}</span></div></button>`;
+    return `<button class="slip focus-glow focus-glow-soft" data-do="EditPlan" data-k="pc:${esc(row.key)}" data-r="pc:${esc(row.key)}" style="--c:${color ? `var(${color})` : laneColor(status)}"><div class="t">${esc(row.title)}</div><div class="dim brief">${esc(row.body)}</div><div class="f"><span>${status}</span><span>${after.length ? `after ${esc(after.join(', '))}` : ''}</span></div></button>`;
   }).join('');
   const gone = plan.difference.filter(x => x.what === 'dropped').map(x => `<div class="dim">${esc(x.title)}: dropped</div>`).join('');
-  return `<div class="plan"><button class="plain planned focus-glow focus-glow-soft" data-do="EditPlan" data-k="plan" data-r="plan" data-t="the plan">${plan.text ? linked(plan.text) : '<span class="dim">no text yet. say what you want to have, or write here yourself.</span>'}</button>${cards}${gone}${plan.number ? '<button class="toggle prime" data-do="Approve" data-k="approve" data-r="approve" data-t="approve">a: approve</button>' : ''}</div>`;
+  return `<div class="plan"><button class="plain planned focus-glow focus-glow-soft" data-do="EditPlan" data-k="plan" data-r="plan">${plan.text ? linked(plan.text) : '<span class="dim">no text yet. say what you want to have, or write here yourself.</span>'}</button>${cards}${gone}${plan.number ? '<button class="toggle prime" data-do="Approve" data-k="approve" data-r="approve">approve</button>' : ''}</div>`;
 }
 
 const KINDS = {approach: 'its approach', design: 'the plan', review: 'its review', note: 'a note'};
@@ -232,7 +231,6 @@ function drawLog(p, el, s) {
   if (all.length) log._last = all[all.length - 1].id;
   if (more.length) log.insertAdjacentHTML('beforeend', more.map(lineOf).join(''));
   if (first || (more.length && atEnd)) log.scrollTop = log.scrollHeight;
-  $('.to', el).textContent = `${name || 'everyone'} ❯`;
 }
 
 // who talked to whom, counted from the transcript
@@ -276,14 +274,15 @@ function place() {
   });
   const s = session(), name = s && (look().agent[s.id] || 'everyone');
   put($('.crumb', el), isShut() ? `<span class="dim">${esc(p.path)}</span>` : onBoard ? '<span class="dim">›</span> board' : `<span class="dim">›</span> ${esc(s?.name || 'sessions')} ${s ? `<span class="dim">›</span> ${esc(name)}` : ''}`);
-  $('textarea', el).placeholder = !typing ? 'press enter to type here' : s?.phase === 'new' && s.card_id ? 'say go, or what to watch out for' : 'say something, or / for commands';
+  for (const line of el.querySelectorAll('.prompt textarea')) line.placeholder = 'type to find something, / for anything else';
+  if (s) $('.chat textarea', el).placeholder = s.phase === 'new' && s.card_id ? 'say go, or what to watch out for' : 'just write. / does something, @ is someone';
   focusNow();
 }
 
 function focusNow() {
   if (pop || floors.isOverview() || !project()) return;
-  if (isShut()) { document.activeElement?.blur(); return; }
-  const target = typing ? $('textarea', floor()) : control(look().focus);
+  if (isShut() && !typing) { document.activeElement?.blur(); return; }
+  const target = typing ? input() : control(look().focus);
   if (!target || target === document.activeElement) return;
   target.focus({preventScroll: true});
   if (!typing) target.scrollIntoView({block: 'nearest', inline: 'nearest'});
@@ -293,29 +292,14 @@ function drawFoot() {
   const p = project();
   foot.innerHTML = (online ? '' : '<span class="flash">no connection to smortboard. is it still running?</span>') + (flashText ? `<span class="flash">${esc(flashText)}</span>` : '') + (p ? footKeys(p) : '');
 }
-// controls that enter presses; on anything else it starts a message
-const PRESS = /^(cardof|talk|new|approve|plan|pc:.*)$/;
+// controls that enter presses; on anything else in a session it starts a message
+const PRESS = /^(cardof|talk|new|newplan|approve|plan|pc:.*)$/;
 function footKeys(p) {
-  if (floors.isOverview()) return key('↑ ↓', 'pick a project') + key('enter', 'go in') + key('n', 'add a project') + key('del', 'take it off the board');
-  if (isShut()) return key(',', 'board') + key('.', 'session') + key('shift ↑ ↓', 'other project') + key('p', 'all projects') + key('1-9', 'a session') + key('n', 'new session') + key('l', 'plan') + key('o', 'settings');
-  if (typing) return key('enter', 'send') + key('shift enter', 'new line') + key('/', 'commands') + key('@', 'one agent') + key('esc', 'stop typing, move around');
-  const zone = zoneOf(look().focus), s = session();
-  if (zone === 'board') {
-    const card = cardById(p, look().card);
-    return arrowKeys() + (card ? key('enter', 'its session') + key('space', 'details') : '') + (card?.status === 'checking' ? key('a', 'accept') : '') + key('n', 'new card') + key('.', look().session ? 'close session' : 'session next to it') + key('l', 'plan') + key('p', 'all projects') + key('esc', 'close');
-  }
-  if (s?.kind === 'plan') {
-    const on = look().focus, does = /^(plan|pc:)/.test(on) ? 'change it' : PRESS.test(on) ? 'press' : 'type';
-    return arrowKeys() + key('enter', does) + (on.startsWith('pc:') && !begun(p, on.slice(3)) ? key('del', 'drop it') : '') + (p.plan.number ? key('a', 'approve') : '') + key('esc', 'close') + key('h', 'second partner') + key('e', 'adjust') + key('s', 'skill');
-  }
-  const press = PRESS.test(look().focus);
-  const accept = s && cardById(p, s.card_id)?.status === 'checking' ? key('a', 'accept') : '';
-  return arrowKeys() + (s ? key('enter', press ? 'press' : 'type') : '') + key('esc', 'close') + (s ? accept + key('h', 'hire') + key('f', 'fire') + key('e', 'adjust') + key('+ -', 'effort') + key('s', 'skill') + key('t', 'team') + key('v', 'who talks') : '');
-}
-function arrowKeys() {
-  const signs = [['←', 'ArrowLeft'], ['↑', 'ArrowUp'], ['↓', 'ArrowDown'], ['→', 'ArrowRight']];
-  const found = signs.map(([k, code]) => [k, nextFocus(code)]).filter(row => row[1]);
-  const onBoard = inBoard(), cards = found.filter(([, to]) => onBoard && to.startsWith('card:')).map(row => row[0]).join(' ');
-  return (cards ? key(cards, 'cards') : '') + found.filter(([, to]) => !(onBoard && to.startsWith('card:'))).map(([k, to]) =>
-    key(k, to.startsWith('scroll:') ? 'scroll' : to.startsWith('card:') ? 'the cards' : esc(control(to)?.dataset.t || ''))).join('');
+  if (floors.isOverview()) return key('↑ ↓', 'pick a project') + key('enter', 'go in') + key('space', 'what i can do here') + key('esc', 'back');
+  if (typing && lineList()) return key('↑ ↓', 'choose') + key('enter', 'take it') + key('esc', 'back');
+  if (typing) return (talking() ? key('enter', 'send') + key('shift enter', 'new line') : '') + key('esc', 'stop writing');
+  const on = look().focus, shut = isShut(), panels = key(',', 'board') + key('.', 'session') + key('shift ↑ ↓', 'project');
+  if (shut) return panels + key('/', 'do or find anything');
+  const verb = on === 'card:new' ? 'write one' : inBoard() ? 'its session' : /^(plan|pc:.*)$/.test(on) ? 'change it' : PRESS.test(on) || !session() ? 'press' : 'write';
+  return key('← ↑ ↓ →', 'move') + key('enter', verb) + key('space', 'what i can do here') + key('/', 'do or find anything') + (talking() ? key('@', 'someone') : '') + key('esc', 'back') + panels;
 }

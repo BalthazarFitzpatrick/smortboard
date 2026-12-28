@@ -35,7 +35,7 @@ def _containers() -> list[dict[str, Any]]:
 def _accounts() -> dict[str, Any]:
     ready = [row for row in profiles.list_all_profiles() if row["present"]]
     labs = sorted({NAMES[row["lab"]] for row in ready})
-    fix = "run `smortboard accounts add claude <name>` or `... add codex <name>`"
+    fix = "add an account of a lab: on the page, or with `smortboard accounts add`"
     return _row(f"accounts: {', '.join(labs) or 'none'}", bool(ready), fix)
 
 

@@ -9,8 +9,8 @@ when they cannot agree. `main` is off limits to all of them.
 ## how it works
 
 - **one screen per project.** `,` slides the board in from the left, `.` slides a session in from
-  the right. `shift` + up or down goes to the next project, `p` shows all of them.
-- **it starts with a plan.** `l` talks it through with a partner who reads the code. approve it, and it
+  the right. `shift` + up or down goes to the next project.
+- **it starts with a plan.** the plan of a project talks it through with a partner who reads the code. approve it, and it
   becomes cards. one that needs another starts by itself once that one is merged. plan again any time.
 - **a card is a unit of work**, not a small task. open it with `enter`, say go.
 - **one builds, the others keep it honest.** alone, as a pair or as a trio, with two dials: how much
@@ -25,8 +25,8 @@ when they cannot agree. `main` is off limits to all of them.
 - **then a pull request.** it waits for your yes, or merges by itself if you set the project to free.
 - **sessions without a card** are just talk: hire who you want, ask them things.
 
-you manage them with keys or commands: `/team`, `/hire`, `/fire`, `/model`, `/effort`, `/skill`,
-`/message`. every lab runs through its own tool. the conversation belongs to smortboard, so agents
+you manage them without leaving the keyboard: `space` shows what you can do with whatever is picked,
+`/` in the one line at the bottom does or finds anything, `@` writes to one agent. every lab runs through its own tool. the conversation belongs to smortboard, so agents
 from different labs share it, and it outlives any of them.
 
 ## start
@@ -38,12 +38,11 @@ needs [uv](https://docs.astral.sh/uv/getting-started/installation/), git, docker
 git clone https://github.com/BalthazarFitzpatrick/smortboard && cd smortboard
 uv sync
 uv run smortboard template build
-uv run smortboard accounts add claude <name>
 uv run smortboard
 ```
 
-`uv run smortboard check` names whatever is still missing. in the page: `n` adds a project, `l`
-opens its plan, `,` then `n` writes a card by hand.
+`uv run smortboard check` names whatever is still missing. the page asks for a project
+and an account first. then `/plan` opens its plan, `/new card` writes a card by hand.
 
 ## more
 
