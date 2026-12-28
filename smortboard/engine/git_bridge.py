@@ -168,7 +168,13 @@ def _holds(repo: str | Path, ref: str, sha: str) -> bool:
 
 def holds(repo: str | Path, base: str, sha: str) -> bool:
     """whether this commit is in the base by now, however it got there"""
-    return _holds(repo, base_ref(repo, base), sha)
+    ref = base_ref(repo, base)
+    if _holds(repo, ref, sha):
+        return True
+    # squashed or rebased: the commit is not there, but merging it would change nothing
+    merged = git(repo, "merge-tree", "--write-tree", ref, sha)
+    tree = git(repo, "rev-parse", f"{ref}^{{tree}}")
+    return merged.returncode == tree.returncode == 0 and merged.stdout == tree.stdout
 
 
 def settle_saved(repo: str | Path, branch: str, base: str) -> str | None:

@@ -10,7 +10,8 @@ that come out of it. the partners read the code in their own copy and build noth
 - **`a` approves.** first it shows which cards are new, changed or dropped. `enter` puts them on the
   board, `s` also starts them.
 - **a card can wait for others.** approved with `s`, it starts by itself once they are merged. without
-  github, that is once their branches are in the base, looked at every minute.
+  github, that is once their work is in the base, looked at every minute. say go in its session to
+  start it sooner.
 - **come back any time.** the partners read the code as it is now, and what became of each card: what it
   did differently, what you said later, where it is stuck.
 - **a card that has started stays as it is.** what should be different becomes a new card.

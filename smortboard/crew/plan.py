@@ -23,8 +23,9 @@ _KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _FIELDS = ("title", "body", "after")
 _EMPTY = {"number": 0, "author": "", "at": None, "text": "", "cards": [], "approved": 0}
 _MARK = 23
-# a version is read, changed and written as one step
-_writing = threading.RLock()
+# a version is read, changed and written, or put on the board, as one step. inside the crew's lock,
+# never around it
+writing = threading.RLock()
 
 Row = dict[str, Any]
 
@@ -60,7 +61,13 @@ def current(store: Store, project_id: str) -> Row:
     keys = {card["id"]: key for key, card in board.items()}
     fixed = {k: _as_planned(card, keys) for k, card in board.items() if started(store, card)}
     rows = [fixed.pop(row["key"], row) for row in found["cards"]]
-    return {**found, "cards": [*fixed.values(), *rows]}
+    return {**found, "cards": _known([*fixed.values(), *rows])}
+
+
+def _known(rows: list[Row]) -> list[Row]:
+    """without waiting for cards that are not there any more"""
+    keys = {row["key"] for row in rows}
+    return [{**row, "after": [key for key in row["after"] if key in keys]} for row in rows]
 
 
 def difference(store: Store, project_id: str) -> list[Row]:
@@ -89,26 +96,54 @@ def save(
     store: Store, project_id: str, author: str, base: int, text: str, cards: list[Row]
 ) -> tuple[Row, list[str]]:
     """a new version out of this change to version `base`; also what the change had to give up"""
-    with _writing:
-        now = current(store, project_id)
-        lost: list[str] = []
-        if base != now["number"]:
-            old = store.plan(project_id, base) or _EMPTY
-            mine = author == "you"
-            text, gone = _merge_text(old["text"], now["text"], text, mine)
-            lost += gone
-            cards, gone = _merge_cards(old["cards"], now["cards"], cards, mine)
-            lost += gone
-        cards = _checked(store, project_id, now, cards)
+    with writing:
+        now, text, cards, lost = _put_together(store, project_id, author, base, text, cards)
         if (text, cards) == (now["text"], now["cards"]):
             return now, lost
         return store.add_plan(project_id, author, text, cards), lost
 
 
+def _put_together(
+    store: Store, project_id: str, author: str, base: int, text: str, cards: list[Row]
+) -> tuple[Row, str, list[Row], list[str]]:
+    """this change on top of what stands now: that version, the new text and cards, what is lost"""
+    now, old = current(store, project_id), store.plan(project_id, base) or _EMPTY
+    lost: list[str] = []
+    if base != now["number"]:
+        mine = author == "you"
+        text, gone = _merge_text(old["text"], now["text"], text, mine)
+        yours = cards if mine else now["cards"]
+        cards, lost = _merge_cards(old["cards"], now["cards"], cards, mine)
+        cards, order = _untangled(cards, yours)
+        lost = [*gone, *lost, *order]
+    # one that started since then stands as it started, unless this very change is about it
+    was, new = ({row["key"]: row for row in rows} for rows in (old["cards"], cards))
+    board = on_board(store, project_id)
+    begun = [row for row in now["cards"] if (c := board.get(row["key"])) and started(store, c)]
+    as_begun = {r["key"]: r for r in begun if new.get(r["key"]) == was.get(r["key"])}
+    cards = [as_begun.pop(row["key"], row) for row in cards]
+    return now, text, _checked(store, project_id, now, [*as_begun.values(), *cards]), lost
+
+
+def _untangled(cards: list[Row], yours: list[Row]) -> tuple[list[Row], list[str]]:
+    """each side's order works alone, together they can be a circle. then the user's order counts"""
+    circle, order = _circle({row["key"]: row for row in cards}), {r["key"]: r for r in yours}
+    rows, lost = [], []
+    for row in cards:
+        if row["key"] in circle and row["key"] in order:
+            kept = order[row["key"]]["after"]
+            if gone := [key for key in row["after"] if key not in kept]:
+                lost.append(f"{row['key']}: after {', '.join(gone)}")
+            row = {**row, "after": kept}
+        rows.append(row)
+    return _known(rows), lost
+
+
 def _checked(store: Store, project_id: str, now: Row, cards: list[Row]) -> list[Row]:
-    if len(cards) > MOST_CARDS:
-        raise PlanError(f"at most {MOST_CARDS} cards. plan the later ones when you get there")
     rows, board = {}, on_board(store, project_id)
+    begun = {key for key, card in board.items() if started(store, card)}
+    if len({card["key"] for card in cards} - begun) > MOST_CARDS:
+        raise PlanError(f"at most {MOST_CARDS} open cards. plan the later ones when you get there")
     for card in cards:
         row = {
             "key": card["key"], "title": " ".join(card["title"].split())[:200],
@@ -122,16 +157,19 @@ def _checked(store: Store, project_id: str, now: Row, cards: list[Row]) -> list[
             raise PlanError(f"the card {row['key']} needs a title")
         rows[row["key"]] = row
     for before in now["cards"]:
-        key = before["key"]
-        if key in board and started(store, board[key]) and rows.get(key) != before:
+        key, row = before["key"], rows.get(before["key"])
+        if key not in begun:
+            continue
+        if not row or any(row[field] != before[field] for field in ("title", "body")):
             raise PlanError(
                 f"the card {key} has started and stays as it is. make a new card for what is different"
             )
+        row["after"] = [other for other in before["after"] if other in rows]
     for row in rows.values():
         for other in row["after"]:
             if other not in rows:
                 raise PlanError(f"{row['key']} waits for {other}, and there is no such card")
-    if circle := _circle(rows):
+    if circle := _circle({key: row for key, row in rows.items() if key not in begun}):
         raise PlanError(f"these cards wait for each other: {', '.join(circle)}")
     return list(rows.values())
 
@@ -153,7 +191,9 @@ def _merge_text(old: str, now: str, new: str, prefer_new: bool) -> tuple[str, li
         paths = [Path(folder, name) for name in ("now", "old", "new")]
         for path, text in zip(paths, (now, old, new), strict=True):
             path.write_bytes((text.rstrip("\n") + "\n").encode())
-        argv = ["git", "merge-file", "-p", f"--marker-size={_MARK}", *map(str, paths)]
+        # the user's own git may be set to show the old lines too, which nobody here expects
+        plain = ("-c", "merge.conflictStyle=merge")
+        argv = ["git", *plain, "merge-file", "-p", f"--marker-size={_MARK}", *map(str, paths)]
         done = subprocess.run(argv, capture_output=True, timeout=30)
     if done.returncode < 0 or done.returncode > 127:
         raise PlanError(f"the two changes could not be put together: {done.stderr.decode()[-200:]}")
@@ -182,10 +222,14 @@ def _merge_cards(
     for key in dict.fromkeys([*mine, *theirs]):
         before, a, b = was.get(key), theirs.get(key), mine.get(key)
         if a is None or b is None:
-            kept = a or b
-            # taken out by one side counts, unless the other side worked on it meanwhile
-            if kept != before:
+            kept, side = (a, theirs) if b is None else (b, mine)
+            # taken out by one side counts, unless the other side worked on it meanwhile. that it
+            # no longer waits for a card which went is no work on it
+            left = before and [other for other in before["after"] if other in side]
+            if not before or kept not in (before, {**before, "after": left}):
                 found.append(kept)
+                if before:
+                    lost.append(f"{key}: taking it out. it was changed meanwhile, so it stays")
         elif before is None and a != b:
             other = key
             while other in theirs or other in mine:
@@ -206,12 +250,20 @@ def _merge_cards(
                     lost.append(f"{key}: {field} {a[field] if prefer_new else b[field]}")
             found.append(row)
     # a card both kept can wait for one that the other side took out
-    keys = {row["key"] for row in found}
-    return [{**r, "after": [k for k in r["after"] if k in keys]} for r in found], lost
+    return _known(found), lost
 
 
 def edit(store: Store, project_id: str, base: int, change: Row) -> tuple[Row, list[str]]:
     """what the user changed on the page: the text, one card, or one card taken out"""
+    with writing:
+        after, lost = _edit(store, project_id, base, change)
+    talks = [s for s in store.sessions(project_id) if s["kind"] == "plan"]
+    if lost and talks:
+        store.add_message(talks[0]["id"], "sys", "smortboard", _lost_text(lost))
+    return after, lost
+
+
+def _edit(store: Store, project_id: str, base: int, change: Row) -> tuple[Row, list[str]]:
     plan = store.plan(project_id, base) or _EMPTY
     if base == (store.plan(project_id) or _EMPTY)["number"]:
         plan = current(store, project_id)
@@ -229,17 +281,20 @@ def _without(cards: dict[str, Row], key: str) -> dict[str, Row]:
     return {k: {**row, "after": [a for a in row["after"] if a != key]} for k, row in left.items()}
 
 
-def follow_board(store: Store, card: Row, gone: bool = False) -> None:
-    """a planned card was changed or removed on the board itself, so the plan says the same"""
+def follow_board(store: Store, card: Row, before: Row | None = None) -> None:
+    """a planned card was changed on the board itself, or removed when there is no `before`. the plan
+    follows in just that, so what else is planned for the card stays"""
     key, project_id = card["plan_key"], card["project_id"]
     if not key or not store.plan(project_id):
         return
-    change = {"drop": key} if gone else {"card": {k: card[k] for k in ("title", "body")}}
-    if not gone:
-        change["card"]["key"] = key
+    with writing:
         if key not in {row["key"] for row in current(store, project_id)["cards"]}:
             return
-    edit(store, project_id, store.plan(project_id)["number"], change)
+        change: Row = {"drop": key}
+        if before:
+            new = {k: card[k] for k in ("title", "body") if card[k] != before[k]}
+            change = {"card": {"key": key, **new}}
+        edit(store, project_id, store.plan(project_id)["number"], change)
 
 
 # ---- the talk about it
@@ -275,9 +330,8 @@ def turn(room: Room, agent: Row, names: list[str]) -> list[Row]:
 
     def check(reply: Row) -> str | None:
         try:
-            _checked(store, project_id, current(store, project_id), changed(reply)[1])
+            _put_together(store, project_id, agent["name"], plan["number"], *changed(reply))
         except PlanError as exc:
-            # a card that started during this very turn is not a mistake; save() deals with it
             return str(exc)
         return None
 
@@ -285,17 +339,25 @@ def turn(room: Room, agent: Row, names: list[str]) -> list[Row]:
     reply = room.turn(agent, task, schema, check)
     text, cards = changed(reply)
     before = store.plan(project_id) or _EMPTY
-    after, lost = save(store, project_id, agent["name"], plan["number"], text, cards)
+    try:
+        after, lost = save(store, project_id, agent["name"], plan["number"], text, cards)
+    except PlanError as exc:
+        # it fitted a moment ago. what the agent said is still worth reading
+        room.note(f"{agent['name']}'s change of the plan was left out: {exc}")
+        return reply["messages"]
     if after["number"] != before["number"]:
         room.note(f"{agent['name']} changed the plan: {summary(before, after)}")
     if lost:
-        room.say(agent, "note", _lost_text(lost, "yours stays. mine was"))
+        room.say(agent, "note", _lost_text(lost))
     room.save(plan_seen={**room.data.get("plan_seen", {}), agent["name"]: after["number"]})
     return reply["messages"]
 
 
-def _lost_text(lost: list[str], how: str) -> str:
-    return f"we both changed the same lines of the plan. {how}:\n" + "\n---\n".join(lost)
+def _lost_text(lost: list[str]) -> str:
+    return (
+        "the user and a partner changed the same part of the plan at once. the user's stays, this "
+        "is not in it:\n" + "\n---\n".join(lost)
+    )
 
 
 def summary(before: Row, after: Row) -> str:

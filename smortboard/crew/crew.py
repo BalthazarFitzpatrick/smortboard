@@ -164,32 +164,8 @@ class Crew:
     def approve(self, project_id: str, number: int, start: bool) -> None:
         """the board becomes what the plan says. only cards that have not started change"""
         with self._lock:
-            plan = plans.current(self.store, project_id)
-            if not plan["number"] or plan["number"] != number:
-                raise Refused("the plan was changed meanwhile. look at it again")
-            board = plans.on_board(self.store, project_id)
-            rows = plans.difference(self.store, project_id)
-            if any(self._starting(card) for card in board.values()):
-                raise Refused("a card of this plan is just starting. try again in a moment")
-            planned = {row["key"]: row for row in plan["cards"]}
-            for row in rows:
-                if row["what"] == "dropped":
-                    self.store.remove_card(board.pop(row["key"])["id"])
-                    continue
-                card = planned[row["key"]]
-                if row["what"] == "new":
-                    made = self.store.add_card(project_id, card["title"], card["body"], card["key"])
-                    board[card["key"]] = made
-                else:
-                    self.store.set_card(
-                        board[card["key"]]["id"], title=card["title"], body=card["body"]
-                    )
-            for key, card in planned.items():
-                if not plans.started(self.store, board[key]):
-                    waits = [board[other]["id"] for other in card["after"]]
-                    values = {"starts": 1} if start else {}
-                    self.store.set_card(board[key]["id"], waits_for=waits, **values)
-            self.store.approve_plan(project_id, number)
+            with plans.writing:
+                rows = self._put_on_board(project_id, number, start)
             session = self.open_plan(project_id)
         did = ", ".join(f"{row['title']} ({row['what']})" for row in rows) or "no card changed"
         self._tell(session["id"], f"approved: {did}" + (". they start now" if start else ""))
@@ -197,6 +173,35 @@ class Crew:
         with contextlib.suppress(Refused):
             # its container would only wait; the next word opens a new one
             self.end(session["id"])
+
+    def _put_on_board(self, project_id: str, number: int, start: bool) -> list[dict[str, Any]]:
+        plan = plans.current(self.store, project_id)
+        if not plan["number"] or plan["number"] != number:
+            raise Refused("the plan was changed meanwhile. look at it again")
+        board = plans.on_board(self.store, project_id)
+        rows = plans.difference(self.store, project_id)
+        if any(self._starting(card) for card in board.values()):
+            raise Refused("a card of this plan is just starting. try again in a moment")
+        planned = {row["key"]: row for row in plan["cards"]}
+        for row in rows:
+            if row["what"] == "dropped":
+                self.store.remove_card(board.pop(row["key"])["id"])
+                continue
+            card = planned[row["key"]]
+            if row["what"] == "new":
+                made = self.store.add_card(project_id, card["title"], card["body"], card["key"])
+                board[card["key"]] = made
+            else:
+                self.store.set_card(
+                    board[card["key"]]["id"], title=card["title"], body=card["body"]
+                )
+        for key, card in planned.items():
+            if not plans.started(self.store, board[key]):
+                waits = [board[other]["id"] for other in card["after"]]
+                values = {"starts": 1} if start else {}
+                self.store.set_card(board[key]["id"], waits_for=waits, **values)
+        self.store.approve_plan(project_id, number)
+        return rows
 
     def _starting(self, card: dict[str, Any]) -> bool:
         """its thread runs, but the store does not say so yet"""
@@ -240,6 +245,9 @@ class Crew:
         with self._lock:
             card = self.store.card(card_id)
             session = self.open_card(card_id)
+            if set(card["waits_for"]) - {other["id"] for other in before}:
+                # a new plan was approved during the look; that looked again itself
+                return
             if not card["starts"] or plans.started(self.store, card) or self._busy(session["id"]):
                 return
             # in this order, so a restart in between finds it queued and goes on

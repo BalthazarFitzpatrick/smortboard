@@ -319,7 +319,10 @@ def test_a_plan_is_talked_through_edited_approved_and_becomes_cards(page, api):
     assert titles == ["a report per day", "mail it every morning"]
     page.press("l")
     page.see(".head", "the board says the same")
-    page.press("ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown", "Delete")
+    page.until("!look().board")
+    page.press("ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown")
+    page.until("look().focus.startsWith('pc:')")
+    page.press("Delete")
     page.see(".pop", "drop from the plan")
 
 

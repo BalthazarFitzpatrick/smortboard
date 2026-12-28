@@ -130,7 +130,11 @@ function cardFoot(p, card) {
   const before = card.waits_for.map(id => cardById(p, id)).filter(x => x && x.status !== 'accepted');
   if (card.status === 'to do' && s?.state === 'queued') return ['queued', ''];
   if (card.status === 'to do' && before.length) return [`waits for ${esc(before[0].title)}${before.length > 1 ? ` and ${before.length - 1} more` : ''}`, ''];
-  if (card.status === 'to do' && card.starts) return [card.waits_for.length ? 'waits for a merge' : 'starts soon', ''];
+  if (card.status === 'to do' && card.starts) {
+    // with a pull request accepted means merged, so only the others can still be missing
+    const loose = card.waits_for.map(id => cardById(p, id)).filter(x => x && !x.pr_url);
+    return [loose.length ? `starts once ${esc(loose.map(x => x.title).join(' and '))} is merged into ${esc(p.base)}` : 'starts soon', ''];
+  }
   if (!s || card.status === 'to do') return ['not started', ''];
   if (card.status === 'accepted' || card.status === 'rejected') return [card.pr_url ? 'pr ' + card.pr_url.split('/').pop() : 'closed', ''];
   return [s.state === 'queued' ? 'queued' : plural(s.agents.length, 'agent'), s.steps.length ? `${doneSteps(s)} of ${s.steps.length}` : 'new'];
@@ -302,7 +306,7 @@ function footKeys(p) {
   }
   if (s?.kind === 'plan') {
     const on = look().focus, does = /^(plan|pc:)/.test(on) ? 'change it' : PRESS.test(on) ? 'press' : 'type';
-    return arrowKeys() + key('enter', does) + (on.startsWith('pc:') ? key('del', 'drop it') : '') + key('a', 'approve') + key('esc', 'close') + key('h', 'second partner') + key('e', 'adjust') + key('s', 'skill');
+    return arrowKeys() + key('enter', does) + (on.startsWith('pc:') && !begun(p, on.slice(3)) ? key('del', 'drop it') : '') + (p.plan.number ? key('a', 'approve') : '') + key('esc', 'close') + key('h', 'second partner') + key('e', 'adjust') + key('s', 'skill');
   }
   const press = PRESS.test(look().focus);
   const accept = s && cardById(p, s.card_id)?.status === 'checking' ? key('a', 'accept') : '';

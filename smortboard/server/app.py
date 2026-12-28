@@ -123,9 +123,9 @@ class Api:
 
     def edit_card(self, body, query, card_id):
         self._not_started(card_id)
-        text = str(body.get("body") or "").strip()
+        text, before = str(body.get("body") or "").strip(), self.store.card(card_id)
         card = self.store.set_card(card_id, title=_title(body), body=text)
-        plans.follow_board(self.store, card)
+        plans.follow_board(self.store, card, before)
         return card
 
     def edit_plan(self, body, query, project_id):
@@ -150,7 +150,7 @@ class Api:
         self._not_started(card_id)
         card = self.store.card(card_id)
         self.store.remove_card(card_id)
-        plans.follow_board(self.store, card, gone=True)
+        plans.follow_board(self.store, card)
         # another one may have waited for nothing else
         self.crew.start_ready(card["project_id"])
 

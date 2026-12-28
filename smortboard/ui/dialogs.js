@@ -117,21 +117,26 @@ async function openPlan() {
   showSession(s.id);
   drawAll();
 }
+// the board's card for a planned one, once it has started and the plan cannot change it any more
+function begun(p, planKey) {
+  const card = p.cards.find(x => x.plan_key === planKey), s = card && sessionOf(p, card.id);
+  return card && (card.status !== 'to do' || /queued|working/.test(s?.state)) ? card : null;
+}
 // what is picked in the plan: its text or one of its cards
 function editPlan() {
   const plan = project().plan, card = plan.cards.find(x => 'pc:' + x.key === look().focus);
   if (!card) return openPop({kind: 'plantext', base: plan.number, text: plan.text});
-  const real = project().cards.find(x => x.plan_key === card.key), s = real && sessionOf(project(), real.id);
-  if (real && (real.status !== 'to do' || /queued|working/.test(s?.state))) return openCardPop(real);
+  const real = begun(project(), card.key);
+  if (real) return openCardPop(real);
   openPop({kind: 'plancard', base: plan.number, card, others: plan.cards.map(x => x.key).filter(k => k !== card.key)});
 }
 function dropPlanned() {
   const plan = project().plan, card = plan.cards.find(x => 'pc:' + x.key === look().focus);
-  if (card) ask(`drop from the plan: ${card.title}`, 'the board changes once you approve the plan.', 'drop it', () => changePlan(plan.number, {drop: card.key}));
+  if (card && !begun(project(), card.key)) ask(`drop from the plan: ${card.title}`, 'the board changes once you approve the plan.', 'drop it', () => changePlan(plan.number, {drop: card.key}));
 }
 async function changePlan(base, change) {
   const saved = await act('PATCH', `/projects/${project().id}/plan`, {base, ...change});
-  if (saved?.lost.length) flash(`the partner had changed the same lines. yours stay, these went: ${saved.lost.join(' / ').slice(0, 200)}`);
+  if (saved?.lost.length) flash(`a partner changed the same part at once. yours stays, the talk shows what is not in it: ${saved.lost.join(' / ').slice(0, 200)}`);
   return saved;
 }
 

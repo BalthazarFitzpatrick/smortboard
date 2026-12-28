@@ -1,5 +1,8 @@
 """the plan: two people writing at once, what an approval does, and cards that wait for others"""
 
+import contextlib
+import threading
+
 import pytest
 
 from smortboard.crew import crew as crews
@@ -66,6 +69,47 @@ def test_a_card_one_drops_while_the_other_works_on_it_stays(store):
     write(store, cards=[card("a"), card("b", "more")], author="you")
     made, _ = write(store, cards=[card("a", after=[])], author="planner", base=first["number"])
     assert [row["key"] for row in made["cards"]] == ["a", "b"]
+
+
+def test_a_card_you_drop_stays_gone_when_the_other_drops_what_it_waited_for(store):
+    first, _ = write(store, cards=[card("b"), card("c", after=["b"])])
+    write(store, cards=[card("c")], author="planner")
+    made, lost = plans.edit(store, store.home, first["number"], {"drop": "c"})
+    assert (made["cards"], lost) == ([], [])
+
+
+def test_two_orders_that_only_clash_together_end_in_yours(store):
+    first, _ = write(store, cards=[card("a"), card("b")])
+    write(store, cards=[card("a", after=["b"]), card("b")])
+    theirs = [card("a"), card("b", after=["a"])]
+    made, lost = write(store, cards=theirs, author="planner", base=first["number"])
+    assert [row["after"] for row in made["cards"]] == [["b"], []] and lost == ["b: after a"]
+
+
+@pytest.mark.parametrize("last", ["you", "planner"])
+def test_your_git_settings_do_not_get_into_the_plan(store, tmp_path, monkeypatch, last):
+    (tmp_path / "gitconfig").write_text("[merge]\n\tconflictStyle = zdiff3\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    test_on_the_same_line_yours_stays_and_the_other_is_handed_back(store, last)
+
+
+def test_a_project_can_be_planned_again_after_many_cards(store):
+    write(store, cards=[card(f"c{n}") for n in range(plans.MOST_CARDS)])
+    for n in range(plans.MOST_CARDS):
+        made = store.add_card(store.home, f"the c{n}", "why", f"c{n}")
+        store.set_card(made["id"], status="accepted")
+    assert write(store, cards=[*plans.current(store, store.home)["cards"], card("new")])[0]
+    with pytest.raises(PlanError, match="at most"):
+        write(store, cards=[*plans.current(store, store.home)["cards"],
+                            *(card(f"d{n}") for n in range(plans.MOST_CARDS))])  # fmt: skip
+
+
+def test_an_edit_on_the_board_keeps_what_else_is_planned_for_the_card(store):
+    write(store, cards=[card("a", "old")])
+    before = store.add_card(store.home, "the a", "old", "a")
+    write(store, cards=[card("a", "new")], author="planner")
+    plans.follow_board(store, store.set_card(before["id"], title="the A"), before)
+    assert plans.current(store, store.home)["cards"] == [card("a", "new", title="the A")]
 
 
 def test_two_new_cards_with_one_key_are_both_kept(store):
@@ -286,3 +330,104 @@ def test_nobody_builds_in_the_plan_and_two_partners_are_the_most(tmp_path):
     with pytest.raises(Refused, match="2 agents"):
         board.crew.command(board.sid, "hire", ["claude", "claude-haiku-5-5"])
     assert board.crew.open_plan(board.project)["id"] == board.sid
+
+
+def test_what_a_partner_loses_to_your_edit_is_in_the_talk(tmp_path):
+    board = Planned(tmp_path, card("a"))
+    base = board.plan["number"]
+    plans.save(board.store, board.project, "planner", base, "its goal", [card("a")])
+    plans.edit(board.store, board.project, base, {"text": "your goal"})
+    assert "its goal" in board.store.messages(board.sid)[-1]["text"]
+
+
+def test_a_card_that_starts_during_a_turn_does_not_spoil_the_turn(tmp_path):
+    def talk(agent, task, workdir, n):
+        if n == 2:
+            board.store.set_card(board.cards["a"]["id"], status="doing")
+            return reply("done", text="a better goal")
+
+    board = Planned(tmp_path, card("a"), talk=talk)
+    board.approve()
+    board.edit(card={"key": "a", "title": "not approved yet"})
+    board.say("improve the text")
+    assert board.plan["text"] == "a better goal"
+    assert board.plan["cards"][0]["title"] == "the a" and len(board.agents.turns) == 2
+
+
+def test_a_waiting_card_started_by_hand_does_not_block_the_plan(tmp_path):
+    board = Planned(tmp_path, card("a"), card("b", after=["a"]))
+    board.approve()
+    board.store.set_card(board.cards["b"]["id"], status="doing")
+    board.edit(drop="a")
+    board.edit(text="only the text")
+    board.approve()
+    assert list(board.cards) == ["b"]
+
+
+def test_a_partners_commits_never_reach_your_repo(tmp_path):
+    def talk(agent, task, workdir, n):
+        commit(workdir, "mine.py", "x\n")
+        git(workdir, "push", "-q", "origin", f"HEAD:refs/heads/{board.session['branch']}")
+
+    board = Planned(tmp_path, talk=talk)
+    board.say("plan it")
+    board.edit(card=card("a"))
+    git(board.repo, "commit", "-q", "--amend", "-m", "amended")
+    board.approve()
+    assert git(board.repo, "branch", "--list", "plan/*") == ""
+
+
+def test_a_card_does_not_start_past_a_plan_approved_during_the_look(tmp_path, monkeypatch):
+    board = Planned(tmp_path, card("a"), card("b", after=["a"]))
+    board.approve()
+    head = git(board.repo, "rev-parse", "HEAD")
+    board.store.set_card(board.cards["a"]["id"], status="accepted", sha=head)
+    board.store.set_card(board.cards["b"]["id"], starts=1)
+    real, seen = crews.git_bridge.holds, []
+
+    def holds(*args):
+        if not seen:
+            seen.append(1)
+            board.edit(card=card("c"))
+            board.edit(card={"key": "b", "after": ["a", "c"]})
+            board.crew.approve(board.project, board.plan["number"], False)
+        return real(*args)
+
+    monkeypatch.setattr(crews.git_bridge, "holds", holds)
+    board.crew.start_ready(board.project)
+    board.crew.join()
+    assert board.cards["b"]["status"] == "to do"
+
+
+def test_a_squashed_branch_counts_as_merged(tmp_path):
+    board = Planned(tmp_path, card("a"), card("b", after=["a"]))
+    board.approve(start=True)
+    board.crew.accept(board.cards["a"]["id"])
+    board.crew.join()
+    assert board.cards["b"]["status"] == "to do"
+    git(board.repo, "merge", "-q", "--squash", board.cards["a"]["branch"])
+    git(board.repo, "commit", "-q", "-m", "squashed")
+    commit(board.repo, "later.py", "x\n")
+    board.crew.start_ready(board.project)
+    board.crew.join()
+    assert board.cards["b"]["status"] == "checking"
+
+
+def test_an_approval_and_edits_at_the_same_time_never_mix_versions(tmp_path):
+    board, stop = Planned(tmp_path, card("a")), threading.Event()
+    board.approve()
+
+    def edits():
+        while not stop.is_set():
+            board.edit(card=card("k"))
+            board.edit(drop="k")
+
+    thread = threading.Thread(target=edits)
+    thread.start()
+    try:
+        for _ in range(60):
+            with contextlib.suppress(Refused):
+                board.crew.approve(board.project, board.plan["number"], False)
+    finally:
+        stop.set()
+        thread.join()
