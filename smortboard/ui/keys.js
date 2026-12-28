@@ -146,6 +146,12 @@ function run(code) {
   } else if (code === 'Home') l.board = l.session = false;
   else if (code === 'KeyP') floors.setOverview(!floors.isOverview());
   else if (code === 'KeyO') openSettings();
+  else if (code === 'KeyL') openPlan();
+  else if (inSession && s.kind === 'plan' && /^(KeyA|Approve|EditPlan|Delete|Backspace)$/.test(code)) {
+    if (code === 'EditPlan') editPlan();
+    else if (/^(Delete|Backspace)$/.test(code)) dropPlanned();
+    else if (p.plan.number) openPop({kind: 'approve'});
+  } else if (inSession && s.kind === 'plan' && code === 'KeyT') return false;
   else if (/^Digit[1-9]$/.test(code)) { const found = shown(p)[code[5] - 1]; if (found) showSession(found.id); }
   else if (code === 'KeyN') inBoard(l) && l.board ? openWrite() : newSession();
   else if (code === 'NewSession') newSession();
@@ -220,7 +226,7 @@ addEventListener('keydown', evt => {
   if (l.session && !inBoard()) {
     if (code === 'Enter' || code === 'Space') {
       evt.preventDefault();
-      if (/^(cardof|talk|new)$/.test(l.focus)) return control(l.focus).click();
+      if (PRESS.test(l.focus)) return control(l.focus).click();
       if (session() && code === 'Enter') { startLine(input().value); drawAll(); }
       return;
     }
@@ -259,10 +265,11 @@ addEventListener('click', evt => {
     if ((el = hit('[data-pop]'))) return el.dataset.pop === 'yes' ? confirmPop() : closePop();
     if ((el = hit('[data-folder]'))) return el.dataset.repo ? openLook(el.dataset.folder) : openFolders(el.dataset.folder);
     if (hit('[data-do]') && pop.kind === 'settings') return openKit();
+    if (hit('[data-do]') && pop.kind === 'approve') return approve(true);
     if ((el = hit('[data-do]')) && pop.kind === 'team') return teamKey(el.dataset.do);
     if ((el = hit('[data-do]'))) return cardKey(el.dataset.do, cardById(project(), pop.id));
     // a click beside a form must not lose what is written in it
-    if (evt.target === veil && !/^(write|look|name)$/.test(pop.kind)) closePop();
+    if (evt.target === veil && !FORM.test(pop.kind)) closePop();
     return;
   }
   if ((el = hit('[data-do]')) && el.dataset.do === 'AddProject') return openFolders();

@@ -53,8 +53,11 @@ function closePop() {
   drawFoot();
 }
 
+// a form someone writes in, and those among them where enter makes a new line
+const FORM = /^(write|look|name|plantext|plancard)$/, LONG = /^(write|plantext|plancard)$/;
 const frame = (title, body, acts, wide) => `<div class="pop ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<.*/, ''))}"><h2>${title}</h2>${body}<div class="acts">${acts}</div></div>`;
 const yes = text => `<button class="toggle prime" data-pop="yes">enter: ${text}</button>`;
+const saveLong = '<button class="toggle prime" data-pop="yes">ctrl enter: save</button>';
 const no = '<button class="toggle" data-pop="no">esc: close</button>';
 
 function teamSaid(name) {
@@ -87,15 +90,55 @@ const DRAW = {
   talk: () => frame(`who talks to whom <span class="dim">in ${esc(session().name)}</span>`, `<hr>${talkMap(session())}`, no, true),
   confirm: () => frame(esc(pop.title), `<hr><div class="pre">${pop.body}</div>`, yes(pop.word) + no),
   card: () => cardPop(cardById(project(), pop.id)),
-  write: () => frame(pop.id ? 'change the card' : `a new card for ${esc(project().name)}`, `<label>what should be done<input class="field" name="title" maxlength="200" autofocus value="${esc(pop.title)}"></label><label>what matters: why, limits, when it is done<textarea class="field" name="body">${esc(pop.body)}</textarea></label>`, '<button class="toggle prime" data-pop="yes">ctrl enter: save</button>' + no, true),
+  write: () => frame(pop.id ? 'change the card' : `a new card for ${esc(project().name)}`, `<label>what should be done<input class="field" name="title" maxlength="200" autofocus value="${esc(pop.title)}"></label><label>what matters: why, limits, when it is done<textarea class="field" name="body">${esc(pop.body)}</textarea></label>`, saveLong + no, true),
+  plantext: () => frame('the plan', `<label>the goal, what is decided and why, what is open. the cards have their own place<textarea class="field tall" name="text" autofocus>${esc(pop.text)}</textarea></label>`, saveLong + no, true),
+  plancard: () => frame(`a card of the plan <span class="dim">${esc(pop.card.key)}</span>`, `<label>what will be there when it is done<input class="field" name="title" maxlength="200" autofocus value="${esc(pop.card.title)}"></label><label>why, what is in, what is not, and when it is done<textarea class="field" name="body">${esc(pop.card.body)}</textarea></label><label>starts after these are merged${pop.others.length ? `, out of ${esc(pop.others.join(', '))}` : ''}<input class="field" name="after" value="${esc(pop.card.after.join(', '))}"></label>`, saveLong + '<span class="dim">it is on the board once you approve the plan</span>' + no, true),
+  approve: () => approvePop(project().plan),
   project: () => frame('add a project', `<div class="dim">pick a git repo on this computer</div><div class="dim pre">${esc(pop.here || '')}</div><div class="folders">${(pop.folders || []).map(f => `<button class="plain" data-folder="${esc(f.path)}" data-repo="${f.repo ? 1 : ''}"><span>${esc(f.name)}</span><span class="dim">${f.repo ? 'git repo' : ''}</span></button>`).join('')}</div>`, no, true),
   look: () => frame(`add ${esc(pop.found.name)}`, `<div class="dim pre">${esc(pop.found.path)}</div><label>name<input class="field" name="name" autofocus value="${esc(pop.found.name)}"></label><label>work starts from and goes back to this branch<input class="field" name="base" value="${esc(pop.found.base)}"></label><label>the command that proves it works, run on a fresh checkout<input class="field" name="test_command" value="${esc(pop.found.test_command || '')}" placeholder="none: only the reviewer checks"></label>`, yes('add') + no),
 };
 
+const WHAT = {new: '--cream', changed: '--vanilla', dropped: '--rejected'};
+function approvePop(plan) {
+  const list = plan.difference.map(x => `<span style="color:var(${WHAT[x.what]})">${x.what}</span><span>${esc(x.title)}</span>`).join('');
+  return frame('approve the plan', `<div class="dim">cards that have started stay as they are</div><hr>${list ? `<div class="changes">${list}</div>` : 'the board already says the same.'}`, yes('put it on the board') + '<button class="toggle" data-do="KeyS">s: and start</button>' + no + '<span class="dim">a card that waits for another starts once that one is merged</span>');
+}
+async function approve(startNow) {
+  const done = await act('POST', `/projects/${project().id}/approve`, {number: project().plan.number, start: startNow});
+  if (!done) return;
+  Object.assign(look(), {board: true, session: false});
+  closePop();
+  drawAll();
+}
+async function openPlan() {
+  const s = await act('POST', `/projects/${project().id}/plan`);
+  if (!s) return;
+  look().board = false;
+  showSession(s.id);
+  drawAll();
+}
+// what is picked in the plan: its text or one of its cards
+function editPlan() {
+  const plan = project().plan, card = plan.cards.find(x => 'pc:' + x.key === look().focus);
+  if (!card) return openPop({kind: 'plantext', base: plan.number, text: plan.text});
+  const real = project().cards.find(x => x.plan_key === card.key), s = real && sessionOf(project(), real.id);
+  if (real && (real.status !== 'to do' || /queued|working/.test(s?.state))) return openCardPop(real);
+  openPop({kind: 'plancard', base: plan.number, card, others: plan.cards.map(x => x.key).filter(k => k !== card.key)});
+}
+function dropPlanned() {
+  const plan = project().plan, card = plan.cards.find(x => 'pc:' + x.key === look().focus);
+  if (card) ask(`drop from the plan: ${card.title}`, 'the board changes once you approve the plan.', 'drop it', () => changePlan(plan.number, {drop: card.key}));
+}
+async function changePlan(base, change) {
+  const saved = await act('PATCH', `/projects/${project().id}/plan`, {base, ...change});
+  if (saved?.lost.length) flash(`the partner had changed the same lines. yours stay, these went: ${saved.lost.join(' / ').slice(0, 200)}`);
+  return saved;
+}
+
 function cardPop(card) {
   if (!card) return frame('this card is gone', '', no);
   const s = sessionOf(project(), card.id), idle = card.status === 'to do';
-  const steps = s?.steps.length ? `<hr><div class="dim">${doneSteps(s)} of ${s.steps.length} steps</div><div class="steps">${s.steps.map(step => `<span class="dot ${step.state ? 'full' : ''}" style="--c:var(${['--todo', '--doing', '--accepted'][step.state]})"></span><span class="${step.state === 2 ? 'dim' : 'cream'}">${esc(step.text)}</span>`).join('')}</div>` : '';
+  const steps = s?.steps.length ? '<hr>' + stepsView(s) : '';
   const facts = [s && `session ${esc(s.name)}: ${s.agents.map(a => `${esc(a.name)} ${esc(a.label)}`).join(', ')}`, card.branch && `branch ${esc(card.branch)}`, card.pr_url && linked(card.pr_url)].filter(Boolean);
   const acts = yes('its session') + (card.status === 'checking' ? '<button class="toggle" data-do="KeyA">a: accept</button>' : '') + (idle ? '<button class="toggle" data-do="KeyE">e: change</button><button class="toggle" data-do="Delete">del: remove</button>' : /accepted|rejected/.test(card.status) ? '' : '<button class="toggle" data-do="KeyX">x: reject</button>') + no;
   return frame(esc(card.title), `<div style="color:${laneColor(card.status)}">${card.status}</div><hr><div class="pre">${linked(card.body) || '<span class="dim">no more than the title</span>'}</div>${steps}${facts.length ? `<hr>${facts.map(f => `<div class="dim">${f}</div>`).join('')}` : ''}`, acts);
@@ -104,8 +147,7 @@ function cardPop(card) {
 function redrawPop() {
   if (!pop) return;
   // a form someone writes in is drawn once, or a change elsewhere would eat the text
-  const form = /^(write|look|name)$/.test(pop.kind);
-  if (form && veil._html) return;
+  if (FORM.test(pop.kind) && veil._html) return;
   const list = $('.folders', veil)?.scrollTop, far = $('.pop', veil)?.scrollTop;
   put(veil, DRAW[pop.kind]());
   veil.hidden = false;
@@ -217,6 +259,12 @@ async function confirmPop() {
   } else if (p.kind === 'card') {
     closePop();
     openCardSession(cardById(project(), p.id));
+  } else if (p.kind === 'approve') approve(false);
+  else if (p.kind === 'plantext') {
+    if (await changePlan(p.base, {text: field('text')})) closePop();
+  } else if (p.kind === 'plancard') {
+    const after = field('after').split(/[\s,]+/).filter(Boolean);
+    if (await changePlan(p.base, {card: {key: p.card.key, title: field('title'), body: field('body'), after}})) closePop();
   } else if (p.kind === 'write') {
     const body = {title: field('title'), body: field('body')};
     if (!body.title) return $('[name=title]', veil).focus();
@@ -241,13 +289,14 @@ function popKey(evt) {
   const code = evt.code, inField = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
   const eat = () => evt.preventDefault();
   if (code === 'Escape') { eat(); return closePop(); }
-  if (code === 'Enter' && (pop.kind !== 'write' || evt.ctrlKey || evt.metaKey)) {
+  if (code === 'Enter' && (!LONG.test(pop.kind) || evt.ctrlKey || evt.metaKey)) {
     if (pop.kind === 'project') return;
     eat();
     return confirmPop();
   }
   if (inField || evt.ctrlKey || evt.metaKey || evt.altKey) return;
   if (pop.kind === 'talk' && code === 'KeyV') return closePop();
+  if (pop.kind === 'approve' && code === 'KeyS') { eat(); return approve(true); }
   if (pop.kind === 'settings' && code === 'KeyK') { eat(); return openKit(); }
   if (pop.kind === 'team' && /^(KeyS|Delete|Backspace)$/.test(code)) { eat(); return teamKey(code); }
   if (pop.kind === 'card' && /^(KeyA|KeyE|KeyX|Delete|Backspace)$/.test(code)) { eat(); return cardKey(code, cardById(project(), pop.id)); }
@@ -272,7 +321,8 @@ function cardKey(code, card) {
     const where = card.pr_url ? `${card.pr_url}\nis merged into ${project().base}, at the commit that was tested and reviewed.` : `the work stays on branch ${card.branch}. merging it is up to you.`;
     ask(`accept: ${card.title}`, `${where}\nits container is removed.`, 'accept', () => act('POST', `/cards/${card.id}/accept`));
   } else if (code === 'KeyX' && !/accepted|rejected/.test(card.status)) {
-    ask(`reject: ${card.title}`, 'its pull request is closed and its container removed. the branch stays.', 'reject', () => act('POST', `/cards/${card.id}/reject`));
+    const late = project().cards.filter(x => x.status === 'to do' && x.waits_for.includes(card.id)).map(x => x.title);
+    ask(`reject: ${card.title}`, 'its pull request is closed and its container removed. the branch stays.' + (late.length ? `\nthese wait for it and will not start by themselves: ${late.join(', ')}. change the plan with l.` : ''), 'reject', () => act('POST', `/cards/${card.id}/reject`));
   } else if (code === 'KeyE' && card.status === 'to do') openWrite(card);
   else if ((code === 'Delete' || code === 'Backspace') && card.status === 'to do') {
     ask(`remove: ${card.title}`, 'nothing was built for it yet, so nothing else is lost.', 'remove', () => act('DELETE', `/cards/${card.id}`));
