@@ -18,7 +18,7 @@
 
 2. **sbx.** install it, run `sbx login`, then `sbx ls`. an empty list means it works.
 
-3. **the container image.** `uv run smortboard template build` puts claude code and codex into one
+3. **the container image.** `uv run smortboard template build` puts claude code, codex, node and codegraph into one
    image. there is no login in it. run it again to get newer versions of both.
 
 4. **accounts.** as many per lab as you like:
