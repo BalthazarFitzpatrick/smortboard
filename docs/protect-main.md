@@ -17,9 +17,8 @@ git switch -c development origin/main
 git push -u origin development
 ```
 
-register the repo on the board with `development` as its default branch (`b`, or
-`PATCH /api/repos/<id>` with `{"default_branch": "development"}`). cards then land there, and the
-board keeps one pull request from `development` into `main` open for you.
+add the repo to smortboard with `development` as its branch. cards then go back there. the pull
+request from `development` into `main` is yours to open and to merge.
 
 ## 2. the hook
 

@@ -9,8 +9,7 @@ permissions:
 on:
   push:
     branches: [main, development]
-    # a documentation-only change cannot break the suite, and waiting four minutes to learn that
-    # is what makes a handover feel slow. code paths still run everything
+    # a documentation-only change cannot break the suite
     paths-ignore: ["**.md"]
   # NO paths-ignore ON pull_request, deliberately: `test (3.11)` is a required check, and a run
   # that never starts never reports, so a documentation-only pull request would sit unmergeable
@@ -40,7 +39,7 @@ jobs:
           fetch-depth: 0
 
       # a markdown-only change cannot break the suite. the job still runs and still reports, so the
-      # required check arrives either way; it just skips the four minutes of toolchain and tests
+      # required check arrives either way; it just skips the toolchain and the tests
       - name: what changed
         id: changes
         run: |
@@ -72,11 +71,6 @@ jobs:
         if: steps.changes.outputs.docs == 'true'
         run: uv run --locked --python ${{ matrix.python }} pytest -q -n0 tests/test_docs_links.py
 
-      - uses: actions/setup-node@v4
-        if: steps.changes.outputs.code == 'true'
-        with:
-          node-version: "22"
-
       - name: sync
         if: steps.changes.outputs.code == 'true'
         run: uv sync --locked --dev --python ${{ matrix.python }}
@@ -91,31 +85,11 @@ jobs:
 
       - name: pytest
         if: steps.changes.outputs.code == 'true'
-        run: uv run --no-sync pytest -q -k 'not test_capture_takes_a_real_screenshot_of_a_faked_server'
-
-      - name: provision screenshot image
-        if: steps.changes.outputs.code == 'true'
         run: |
-          docker build -f docker/card.Dockerfile -t smortboard-card:ci .
-          docker build -f docker/screenshot.Dockerfile --build-arg CARD_IMAGE=smortboard-card:ci -t smortboard-screenshot:ci .
+          uv run --no-sync playwright install --with-deps chromium
+          uv run --no-sync pytest -q
 
-      - name: screenshot with no external network or unrelated host files
-        if: steps.changes.outputs.code == 'true'
-        run: |
-          mkdir -p .work/screenshot-artifacts
-          chmod 777 .work/screenshot-artifacts
-          docker run --rm --network none --read-only --cap-drop=ALL \
-            --security-opt=no-new-privileges --pids-limit=512 --memory=2g \
-            --tmpfs /tmp:rw,nosuid,size=512m \
-            --mount type=bind,src="$PWD/smortboard",dst=/workspace/smortboard,readonly \
-            --mount type=bind,src="$PWD/tests",dst=/workspace/tests,readonly \
-            --mount type=bind,src="$PWD/tools/check_screenshot_isolation.py",dst=/checks/check_screenshot_isolation.py,readonly \
-            --mount type=bind,src="$PWD/.work/screenshot-artifacts",dst=/artifacts \
-            -e PYTHONDONTWRITEBYTECODE=1 -e UV_CACHE_DIR=/tmp/uv-cache \
-            smortboard-screenshot:ci uv run --no-sync python /checks/check_screenshot_isolation.py
-
-  # the windows host: lint and the suite, no containers. the runner's docker only runs windows
-  # containers, so the linux-container smoke test and the screenshot image steps stay on ubuntu.
+  # the windows host: lint and the tests that touch code with an os branch.
   # a markdown-only change skips the steps and still reports, like the job above
   test-windows:
     runs-on: windows-latest
@@ -147,11 +121,6 @@ jobs:
         with:
           enable-cache: true
 
-      - uses: actions/setup-node@v4
-        if: steps.changes.outputs.code == 'true'
-        with:
-          node-version: "22"
-
       - name: sync
         if: steps.changes.outputs.code == 'true'
         run: uv sync --locked --dev --python 3.11
@@ -166,8 +135,4 @@ jobs:
 
       - name: pytest
         if: steps.changes.outputs.code == 'true'
-        run: >-
-          uv run --no-sync pytest -q
-          -k 'not test_capture_takes_a_real_screenshot_of_a_faked_server'
-          --deselect tests/test_backends.py::test_container_backend_real_docker_smoke
-          -m windows --durations=40
+        run: uv run --no-sync pytest -q -m windows --durations=20

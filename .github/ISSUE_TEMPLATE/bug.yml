@@ -6,13 +6,13 @@ body:
     attributes:
       value: |
         Thanks for testing. The more of this you fill in, the faster it gets fixed.
-        Never paste your card token or anything from `~/.config/smortboard/card_token`.
+        Never paste a token or anything from `~/.config/smortboard`.
   - type: input
     id: version
     attributes:
       label: Version
       description: The output of `smortboard --version`, or the version `GET /health` reports.
-      placeholder: 0.2.0
+      placeholder: 0.3.0
     validations:
       required: true
   - type: dropdown
@@ -28,8 +28,8 @@ body:
   - type: textarea
     id: preflight
     attributes:
-      label: Pre-flight
-      description: Press `h` on the board and paste anything that is not ready. Leave empty if everything was green.
+      label: Checks
+      description: The output of `smortboard check`.
       render: text
   - type: textarea
     id: steps
@@ -37,9 +37,9 @@ body:
       label: What you did
       description: The keys you pressed or the card you ran, in order.
       placeholder: |
-        1. created a board with b and registered a repo
-        2. asked mission control for a card
-        3. pressed r on it
+        1. added a project with n
+        2. wrote a card
+        3. opened its session and said go
     validations:
       required: true
   - type: textarea
@@ -53,5 +53,5 @@ body:
     attributes:
       label: Screenshots, replay, terminal output
       description: |
-        A screenshot of the board, the card's replay (`t`), the card's comments, or the terminal
+        A screenshot of the page, the lines around the problem in the session, or the terminal
         smortboard runs in. Drag images straight in.
