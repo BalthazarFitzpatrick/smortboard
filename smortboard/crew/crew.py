@@ -387,7 +387,8 @@ class Crew:
                     self._run(session_id)
             except Hold as hold:
                 self._hold(session_id, hold)
-                self._wait_for_an_answer(session_id, hold.reason)
+                with contextlib.suppress(NotFound):
+                    self._wait_for_an_answer(session_id, hold.reason)
             except NotFound:
                 pass  # its project was removed meanwhile
             except Exception as exc:  # a thread that dies silently would leave it "working" forever
