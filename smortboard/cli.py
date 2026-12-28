@@ -5,6 +5,7 @@ import contextlib
 import getpass
 import importlib.metadata
 import os
+import signal
 import sqlite3
 import webbrowser
 from collections.abc import Iterator
@@ -164,6 +165,8 @@ def _serve(args: argparse.Namespace, db: Path) -> None:
         print(f"smortboard is on {url}\nboard: {db}", flush=True)
         if not args.no_browser:
             webbrowser.open(url)
+        # a kill ends it like ctrl c does, or its agents would work on with nobody listening
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
         with contextlib.suppress(KeyboardInterrupt):
             server.serve_forever()
         server.server_close()

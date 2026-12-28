@@ -1,6 +1,7 @@
 """the http server: the gate in front of every request, the json api, the live stream, the assets"""
 
 import json
+import os
 import re
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -138,10 +139,13 @@ def _title(body: dict[str, Any]) -> str:
 
 class BoardServer(ThreadingHTTPServer):
     daemon_threads = True
+    # on windows this option lets two servers share a port, on posix it only skips a wait
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, address, handler, live: Live) -> None:
-        super().__init__(address, handler)
+        # first: when the port is taken, the base class closes this before it is done
         self.live = live
+        super().__init__(address, handler)
 
     def server_close(self) -> None:
         self.live.close()

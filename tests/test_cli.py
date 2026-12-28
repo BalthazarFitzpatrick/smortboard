@@ -1,5 +1,6 @@
 """the command line, without a server"""
 
+import socket
 import sqlite3
 
 import pytest
@@ -68,3 +69,12 @@ def test_import_copies_open_cards_and_only_reads_the_old_file(tmp_path, capsys):
         [card] = store.cards(project["id"])
     assert (card["title"], card["body"]) == ("open one", "text\n\ndone when:\n- it works")
     assert path.read_bytes() == before
+
+
+def test_a_taken_port_is_said_in_words(tmp_path):
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = str(taken.getsockname()[1])
+        with pytest.raises(SystemExit, match="cannot open port"):
+            cli.main(["--db", str(tmp_path / "b.db"), "--port", port, "--no-browser"])
