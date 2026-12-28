@@ -44,7 +44,7 @@ class Lab:
 
     def agent(self, lab="anthropic", role="builder"):
         return self.store.add_agent(
-            self.session["id"], role, lab=lab, profile="a", model="m", effort="low", mode="edit"
+            self.session["id"], role, lab=lab, profile="a", model="m", effort="low", builds=1
         )
 
     def answers(self, *scripts):

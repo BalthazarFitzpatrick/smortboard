@@ -34,27 +34,30 @@ def one_of(*values: str) -> dict[str, Any]:
 EVIDENCE = form(kind=one_of("file", "test", "case", "none"), where=TEXT, text=TEXT)
 OBJECTION = form(claim=TEXT, evidence=EVIDENCE)
 
-APPROACH = form(
-    summary=TEXT, files=many(TEXT), rejected=TEXT, proof=TEXT, trivial=BOOL,
+APPROACH = form(summary=TEXT, files=many(TEXT), rejected=TEXT, proof=TEXT)
+PLAN = form(
+    approach=TEXT, rejected=TEXT, done_when=many(TEXT), steps=many(TEXT), open_risk=TEXT,
     touches=many(one_of(*RISKS)),
 )  # fmt: skip
-ATTACK = form(checked=TEXT, objections=many(OBJECTION))
-ANSWER = form(
-    answers=many(
-        form(objection=INT, answer=one_of("give in", "push back", "propose a test"), text=TEXT)
-    )
+OBJECT = form(checked=TEXT, objections=many(OBJECTION))
+REVISE = form(
+    answers=many(form(objection=INT, answer=one_of("give in", "push back"), text=TEXT)), plan=PLAN
 )
-VERDICT = form(
-    verdicts=many(form(objection=INT, closed=BOOL, reason=TEXT)), objections=many(OBJECTION)
-)
-SETTLE = form(tests=many(form(objection=INT, possible=BOOL, path=TEXT, content=TEXT, command=TEXT)))
-NOTE = form(approach=TEXT, rejected=TEXT, steps=many(TEXT), tests=many(TEXT), open_risk=TEXT)
-SIGN = form(signed=BOOL, missing=TEXT)
-BUILT = form(summary=TEXT, left_the_note=TEXT)
-REVIEW = form(
-    summary=TEXT,
-    findings=many(form(blocking=BOOL, file=TEXT, line=INT, problem=TEXT)),
-)
+VERDICTS = many(form(objection=INT, closed=BOOL, reason=TEXT))
+JUDGE = form(verdicts=VERDICTS, objections=many(OBJECTION))
+BUILT = form(summary=TEXT, left_the_plan=TEXT)
+FIXED = form(
+    summary=TEXT, left_the_plan=TEXT,
+    answers=many(form(objection=INT, answer=one_of("fixed", "push back"), text=TEXT)),
+)  # fmt: skip
+_REVIEW = {
+    "summary": TEXT,
+    "verdicts": VERDICTS,
+    "findings": many(form(blocking=BOOL, file=TEXT, line=INT, problem=TEXT)),
+}
+REVIEW = form(**_REVIEW)
+# at the high level a reviewer also tries to break it, with tests smortboard runs
+REVIEW_HARD = form(**_REVIEW, tests=many(form(claim=TEXT, path=TEXT, content=TEXT, command=TEXT)))
 
 
 def talk_form(names: list[str]) -> dict[str, Any]:
@@ -112,7 +115,7 @@ def check_approach(reply: dict[str, Any]) -> str | None:
     return None
 
 
-def check_attack(reply: dict[str, Any]) -> str | None:
+def check_objections(reply: dict[str, Any]) -> str | None:
     if len(reply["objections"]) > MAX_OBJECTIONS:
         return f"at most {MAX_OBJECTIONS} objections. keep the ones that matter"
     if not reply["objections"] and says_nothing(reply["checked"]):
@@ -133,7 +136,14 @@ def check_answers(numbers: list[int]):
     return check
 
 
-def check_verdicts(numbers: list[int], new_allowed: bool):
+def check_revised(numbers: list[int]):
+    def check(reply: dict[str, Any]) -> str | None:
+        return check_answers(numbers)(reply) or check_plan(reply["plan"])
+
+    return check
+
+
+def check_verdicts(numbers: list[int], new_allowed: bool = True):
     def check(reply: dict[str, Any]) -> str | None:
         given = {row["objection"]: row for row in reply["verdicts"]}
         for number in numbers:
@@ -141,18 +151,21 @@ def check_verdicts(numbers: list[int], new_allowed: bool):
                 return f"objection {number} has no verdict"
             if says_nothing(given[number]["reason"]):
                 return f"objection {number}: give the reason for your verdict"
-        if reply["objections"] and not new_allowed:
+        fresh = reply.get("objections", [])
+        if fresh and not new_allowed:
             return "no new objections any more. only close or keep the open ones"
-        if len(reply["objections"]) > MAX_OBJECTIONS:
+        if len(fresh) > MAX_OBJECTIONS:
             return f"at most {MAX_OBJECTIONS} objections. keep the ones that matter"
         return None
 
     return check
 
 
-def check_note(reply: dict[str, Any]) -> str | None:
+def check_plan(reply: dict[str, Any]) -> str | None:
     if says_nothing(reply["approach"]) or not reply["steps"]:
-        return "the note needs the approach and at least one step"
+        return "the plan needs the approach and at least one step"
+    if not reply["done_when"]:
+        return "say when it is done: at least one line that a test or a command can show"
     return None
 
 
@@ -164,8 +177,6 @@ def approach_text(reply: dict[str, Any]) -> str:
     if reply["rejected"]:
         lines.append("chose against: " + reply["rejected"])
     lines.append("proof: " + reply["proof"])
-    if reply["touches"]:
-        lines.append("touches: " + ", ".join(reply["touches"]))
     return "\n".join(lines)
 
 
@@ -173,16 +184,19 @@ def evidence_text(evidence: dict[str, Any]) -> str:
     return ": ".join(part for part in (evidence["where"].strip(), evidence["text"].strip()) if part)
 
 
-def note_text(note: dict[str, Any]) -> str:
-    steps = [f"{number}. {step}" for number, step in enumerate(note["steps"], start=1)]
-    parts = [note["approach"]]
-    if note["rejected"]:
-        parts.append("rejected: " + note["rejected"])
+def bullets(rows: list[str]) -> str:
+    return "\n".join(f"- {row}" for row in rows)
+
+
+def plan_text(plan: dict[str, Any]) -> str:
+    steps = [f"{number}. {step}" for number, step in enumerate(plan["steps"], start=1)]
+    parts = [plan["approach"]]
+    if plan["rejected"]:
+        parts.append("chose against: " + plan["rejected"])
+    parts.append("done when:\n" + bullets(plan["done_when"]))
     parts.append("steps:\n" + "\n".join(steps))
-    if note["tests"]:
-        parts.append("tests:\n" + "\n".join(f"- {test}" for test in note["tests"]))
-    if note["open_risk"]:
-        parts.append("open risk: " + note["open_risk"])
+    if plan["open_risk"]:
+        parts.append("open risk: " + plan["open_risk"])
     return "\n\n".join(parts)
 
 

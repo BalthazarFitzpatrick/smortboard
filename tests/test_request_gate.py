@@ -95,20 +95,20 @@ def test_localhost_host_is_accepted(board):
 def test_cross_origin_post_is_refused(board):
     base, _ = board
     headers = {"Origin": "http://evil.test", access.KEY_HEADER: KEY}
-    status, _ = _call(f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers)
+    status, _ = _call(f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers)
     assert status == 403
 
 
 def test_cross_site_fetch_without_origin_is_refused(board):
     base, _ = board
     headers = {"Sec-Fetch-Site": "cross-site", access.KEY_HEADER: KEY}
-    assert _call(f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers)[0] == 403
+    assert _call(f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers)[0] == 403
 
 
 def test_same_origin_post_is_served(board):
     base, port = board
     headers = {"Origin": f"http://127.0.0.1:{port}", access.KEY_HEADER: KEY}
-    assert _call(f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers)[0] == 200
+    assert _call(f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers)[0] == 200
 
 
 @pytest.mark.parametrize(
@@ -121,7 +121,7 @@ def test_another_local_origin_cannot_mutate_with_the_cookie(board, origin):
         "Cookie": f"{access.cookie_name(port)}={KEY}",
     }
     status, _ = _call(
-        f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers, "text/plain"
+        f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers, "text/plain"
     )
     assert status == 403
 
@@ -133,14 +133,14 @@ def test_localhost_page_can_mutate_its_own_origin(board):
         "Origin": f"http://localhost:{port}",
         access.KEY_HEADER: KEY,
     }
-    assert _call(f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers)[0] == 200
+    assert _call(f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers)[0] == 200
 
 
 def test_cli_post_without_browser_headers_is_served(board):
     base, _ = board
     assert (
         _call(
-            f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, {access.KEY_HEADER: KEY}
+            f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, {access.KEY_HEADER: KEY}
         )[0]
         == 200
     )
@@ -149,7 +149,7 @@ def test_cli_post_without_browser_headers_is_served(board):
 def test_same_site_browser_request_without_origin_is_refused(board):
     base, _ = board
     headers = {"Sec-Fetch-Site": "same-site", access.KEY_HEADER: KEY}
-    assert _call(f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers)[0] == 403
+    assert _call(f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers)[0] == 403
 
 
 @pytest.mark.parametrize(
@@ -194,13 +194,13 @@ def test_forwarded_port_origin_can_mutate(board):
         "Origin": "http://127.0.0.1:9999",
         access.KEY_HEADER: KEY,
     }
-    assert _call(f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers)[0] == 200
+    assert _call(f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers)[0] == 200
 
 
 def test_bound_port_origin_cannot_mutate_a_different_request_authority(board):
     base, _ = board
     headers = {"Host": "127.0.0.1:9999", "Origin": base, access.KEY_HEADER: KEY}
-    assert _call(f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers)[0] == 403
+    assert _call(f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers)[0] == 403
 
 
 def test_non_json_body_is_refused(board):
@@ -208,7 +208,7 @@ def test_non_json_body_is_refused(board):
     base, _ = board
     headers = {access.KEY_HEADER: KEY}
     status, _ = _call(
-        f"{base}/api/settings", "POST", {"key": "cap", "value": "$5"}, headers, "text/plain"
+        f"{base}/api/settings", "POST", {"key": "many", "value": "8"}, headers, "text/plain"
     )
     assert status == 415
 

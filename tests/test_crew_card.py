@@ -1,12 +1,16 @@
 """a card end to end with scripted agents, real git, and a folder for a vm"""
 
+import re
+
 import pytest
 
 from smortboard import profiles
 from smortboard.crew import briefs
+from smortboard.crew.card import FIXES, CardRun
 from smortboard.crew.crew import Crew, Refused
 from smortboard.crew.turns import TurnFailed
 from smortboard.engine import git_bridge
+from smortboard.engine.workspace import Workspace
 from smortboard.store import Store
 from tests.fakes import FolderDriver, Script, deliver, git, make_repo
 
@@ -15,10 +19,11 @@ pytestmark = pytest.mark.posix_only
 EVIDENCE = {"kind": "file", "where": "money.py:1", "text": "round_money is there already"}
 
 
-def approach(**over):
+def planned(**over):
     base = {
-        "summary": "add a helper next to the report", "files": ["report.py"], "rejected": "",
-        "proof": "a test", "trivial": False, "touches": [],
+        "approach": "the report uses round_money", "rejected": "a new helper",
+        "done_when": ["totals add up"], "steps": ["add report.py", "test it"], "open_risk": "",
+        "touches": [],
     }  # fmt: skip
     return {**base, **over}
 
@@ -39,49 +44,65 @@ class Agents:
     @staticmethod
     def kind(task: str) -> str:
         marks = {
-            "approach": "write your own approach", "attack": "you have now seen both",
-            "answer": "answer every open objection", "verdict": "the answers to your open",
-            "settle": "still open after two rounds", "note": "write the design note",
-            "sign": "here is the design note", "review": "in a fresh pair of eyes",
+            "approach": "write your own approach", "plan": "then write the plan",
+            "object": "look for bad design", "revise": "against your plan",
+            "judge": "the builder answered your open", "answer": "the review objects:",
+            "review": "in a fresh pair of eyes",
         }  # fmt: skip
         return next((name for name, mark in marks.items() if mark in task), "build")
 
-    def approach(self, *_):
-        return approach()
+    @staticmethod
+    def numbers(task: str) -> list[int]:
+        return [int(n) for n in re.findall(r"^(\d+)\. ", task, re.MULTILINE)]
 
-    def attack(self, agent, *_):
-        if agent["name"] == "builder":
-            return {"checked": "the reviewer's files and their callers", "objections": []}
+    def approach(self, *_):
+        return {"summary": "a helper next to the report", "files": ["report.py"], "rejected": "",
+                "proof": "a test"}  # fmt: skip
+
+    def plan(self, *_):
+        return planned()
+
+    def object(self, *_):
         claim = {"claim": "the code already has a rounding helper", "evidence": EVIDENCE}
         return {"checked": "all callers", "objections": [claim]}
 
-    def answer(self, agent, task, *_):
+    def revise(self, agent, task, *_):
         said = "i use round_money instead of a new helper"
-        return {"answers": [{"objection": 1, "answer": "give in", "text": said}]}
+        rows = [{"objection": n, "answer": "give in", "text": said} for n in self.numbers(task)]
+        return {"answers": rows, "plan": planned()}
 
-    def verdict(self, *_):
-        row = {"objection": 1, "closed": True, "reason": "the helper is used now"}
-        return {"verdicts": [row], "objections": []}
+    def judge(self, agent, task, *_):
+        return {"verdicts": self.verdicts(task), "objections": []}
 
-    def settle(self, *_):
-        row = {"objection": 1, "possible": False, "path": "", "content": "", "command": ""}
-        return {"tests": [row]}
-
-    def note(self, *_):
-        return {
-            "approach": "the report uses round_money", "rejected": "a new helper",
-            "steps": ["add report.py", "test it"], "tests": ["totals add up"], "open_risk": "",
-        }  # fmt: skip
-
-    def sign(self, *_):
-        return {"signed": True, "missing": ""}
+    def verdicts(self, task, closed=True):
+        why = "the code settles this now"
+        return [{"objection": n, "closed": closed, "reason": why} for n in self.numbers(task)]
 
     def build(self, agent, task, workdir, n):
         commit(workdir, "report.py", f"import money\n# {n}\n")
-        return {"summary": "built it", "left_the_note": ""}
+        return {"summary": "built it", "left_the_plan": ""}
 
-    def review(self, *_):
-        return {"summary": "fine", "findings": []}
+    def answer(self, agent, task, workdir, n):
+        commit(workdir, "report.py", f"import money\n# fixed {n}\n")
+        rows = [{"objection": o, "answer": "fixed", "text": "it does not leak any more"}
+                for o in self.numbers(task)]  # fmt: skip
+        return {"summary": "fixed it", "left_the_plan": "", "answers": rows}
+
+    def review(self, agent, task, *_):
+        return reviewed(verdicts=self.verdicts(task))
+
+
+def reviewed(*findings, verdicts=(), tests=()):
+    rows = [{"blocking": True, "file": file, "line": 1, "problem": said} for file, said in findings]
+    return {"summary": "looked at it", "verdicts": list(verdicts), "findings": rows,
+            "tests": list(tests)}  # fmt: skip
+
+
+def argue_back(agent, task, *_):
+    """answers the review without touching the code"""
+    rows = [{"objection": n, "answer": "push back", "text": "that is how it was asked for"}
+            for n in Agents.numbers(task)]  # fmt: skip
+    return {"summary": "nothing to change", "left_the_plan": "", "answers": rows}
 
 
 def commit(workdir, name, text):
@@ -124,129 +145,199 @@ class Desk:
         return [t for t in self.agents.turns if Agents.kind(t[1]) == kind]
 
 
-def test_card_is_argued_built_tested_reviewed_and_waits_for_a_yes(desk):
+def test_a_pair_plans_builds_tests_reviews_and_waits_for_a_yes(desk):
     board = desk()
     board.say("go")
     assert board.card["status"] == "checking", board.lines("ask", "sys")
     assert board.session["state"] == "done"
     assert git(board.repo, "rev-parse", board.card["branch"]) == board.card["sha"]
     [objection] = board.store.objections(board.sid)
-    assert (objection["closed_by"], objection["outcome"]) == ("reviewer", "settled")
+    assert (objection["closed_by"], objection["outcome"]) == ("partner", "settled")
     assert all(step["state"] == 2 for step in board.session["steps"])
     # git was told who the user is, the vm has no identity of its own
     assert git(board.repo, "log", "-1", "--format=%s", board.card["branch"]) == "wrote report.py"
 
 
-def test_neither_approach_is_visible_before_both_are_in(desk):
+def test_solo_starts_at_once_and_reviews_itself_without_its_memory(desk):
+    board = desk()
+    board.crew.command(board.sid, "team", ["solo"])
+    board.say("go")
+    assert board.card["status"] == "checking", board.lines("ask")
+    assert not board.tasks("plan")
+    [(name, task, blind, _)] = board.tasks("review")
+    assert (name, blind) == ("builder", True) and "real bugs only" in task
+
+
+def test_a_trio_proposes_blind_and_everyone_reviews(desk):
     seen = []
 
     def look(agent, task, workdir, n):
         seen.append([m for m in board.store.messages(board.sid) if m["kind"] == "approach"])
 
     board = desk(Agents(approach=look))
+    board.crew.command(board.sid, "team", ["trio"])
     board.say("go")
-    assert seen == [[], []]
-    assert len(board.lines("approach")) == 2
+    assert board.card["status"] == "checking", board.lines("ask")
+    assert seen == [[], [], []] and len(board.lines("approach")) == 3
+    names = ["partner", "partner-2"]
+    assert sorted(t[0] for t in board.tasks("object")) == names
+    assert sorted(t[0] for t in board.tasks("review")) == names
 
 
-def test_two_trivial_approaches_skip_the_argument(desk):
-    board = desk(Agents(approach=lambda *_: approach(trivial=True)))
+def test_a_reviewer_sees_what_done_means_and_never_the_talk(desk):
+    board = desk()
     board.say("go")
-    assert board.card["status"] == "checking"
-    assert not board.tasks("attack") and not board.tasks("note")
+    [(_, task, blind, _)] = board.tasks("review")
+    assert blind and "totals add up" in task
+    assert "a new helper" not in task and "round_money instead" not in task
+
+
+def test_what_the_user_says_meanwhile_reaches_the_reviewer(desk):
+    def build(agent, task, workdir, n):
+        if n == 1:
+            board.crew.say(board.sid, "and never round twice")
+
+    def review(agent, task, workdir, n):
+        if "never round twice" not in task:
+            return reviewed(("report.py", "rounds twice"))
+
+    board = desk(Agents(build=build, review=review))
+    board.say("go, and keep it small")
+    assert board.card["status"] == "checking", board.lines("ask")
+    assert "keep it small" in board.tasks("review")[0][1]
+    assert "never round twice" in board.tasks("review")[-1][1]
 
 
 def test_objection_with_a_made_up_file_is_only_a_note(desk):
-    def attack(agent, *_):
+    def bad(*_):
         proof = {"kind": "file", "where": "nothere.py:9", "text": "trust me"}
         return {"checked": "all callers", "objections": [{"claim": "bad", "evidence": proof}]}
 
-    board = desk(Agents(attack=attack))
+    board = desk(Agents(object=bad))
     board.say("go")
     assert board.store.objections(board.sid) == []
-    assert ("note", "reviewer", "bad") in board.lines("note")
+    assert ("note", "partner", "bad") in board.lines("note")
     assert board.card["status"] == "checking"
 
 
-def stubborn(*_):
-    row = {"objection": 1, "closed": False, "reason": "you only told me no"}
-    return {"verdicts": [row], "objections": []}
+def stubborn(agent, task, *_):
+    why = "you only told me no"
+    rows = [{"objection": n, "closed": False, "reason": why} for n in Agents.numbers(task)]
+    return {"verdicts": rows, "objections": []}
 
 
 def test_disagreement_that_is_easy_to_undo_goes_on_and_says_so(desk):
-    board = desk(Agents(verdict=stubborn))
+    board = desk(Agents(judge=stubborn))
     board.say("go")
     assert board.card["status"] == "checking"
-    assert len(board.tasks("verdict")) == 2
+    assert len(board.tasks("judge")) == 2
     assert board.store.objections(board.sid)[0]["outcome"] == "overruled"
-    from smortboard.crew.card import CardRun
-
     body = CardRun(board.crew.room(board.sid)).body()
-    assert body.startswith("**the agents did not agree on this.**")
+    assert body.startswith("**the agents did not agree on the plan.**")
 
 
-def test_disagreement_about_stored_data_asks_the_user_and_the_answer_ends_it(desk):
-    board = desk(Agents(verdict=stubborn, approach=lambda *_: approach(touches=["stored data"])))
+def risky(agent, task, *_):
+    rows = [{"objection": n, "answer": "push back", "text": "it has to be stored that way"}
+            for n in Agents.numbers(task)]  # fmt: skip
+    return {"answers": rows, "plan": planned(touches=["stored data"])}
+
+
+@pytest.mark.parametrize(("word", "plans"), [("use the helper that is there", 2), ("go", 1)])
+def test_disagreement_about_stored_data_asks_the_user_and_the_answer_ends_it(desk, word, plans):
+    board = desk(Agents(judge=stubborn, revise=risky))
     board.say("go")
     assert (board.card["status"], board.card["reason"]) == ("attention", "DISAGREEMENT")
     assert "stored data" in board.lines("ask")[-1][2]
-    board.say("use the helper that is there")
+    board.say(word)
     [objection] = board.store.objections(board.sid)
     assert (objection["closed_by"], objection["outcome"]) == ("you", "decided")
     assert board.card["status"] == "checking"
-    assert len(board.tasks("attack")) == 2
+    # a word is planned in; a plain go takes the builder's plan
+    assert len(board.tasks("plan")) == plans and len(board.tasks("object")) == 1
 
 
-@pytest.mark.parametrize(
-    ("command", "outcome"), [("test -e proof.txt && exit 1", "upheld"), ("true", "wrong")]
-)
-def test_a_test_settles_what_talk_could_not(desk, command, outcome):
-    def settle(*_):
-        row = {"objection": 1, "possible": True, "path": "proof.txt", "content": "x"}
-        return {"tests": [{**row, "command": command}]}
-
-    board = desk(Agents(verdict=stubborn, settle=settle))
-    board.say("go")
-    [objection] = board.store.objections(board.sid)
-    assert (objection["closed_by"], objection["outcome"]) == ("test", outcome)
-    assert board.card["status"] == "checking"
-
-
-def test_a_command_that_does_not_exist_proves_nothing(desk):
-    def settle(*_):
-        row = {"objection": 1, "possible": True, "path": "p.txt", "content": "x"}
-        return {"tests": [{**row, "command": "no-such-tool-here"}]}
-
-    board = desk(Agents(verdict=stubborn, settle=settle))
-    board.say("go")
-    assert board.store.objections(board.sid)[0]["closed_by"] == "smortboard"
-
-
-def test_red_tests_go_back_to_the_builder_twice_and_then_to_the_user(desk):
+def test_red_tests_go_back_to_the_builder_and_then_to_the_user(desk):
     board = desk(test_command="false")
     board.say("go")
     assert (board.card["status"], board.card["reason"]) == ("attention", "TESTS_FAILED")
-    assert len(board.tasks("build")) == 3
+    assert len(board.tasks("build")) == 1 + FIXES
     assert not board.tasks("review")
     board.store.set_project(board.project, test_command="true")
     board.say("the command was wrong, try again")
     assert board.card["status"] == "checking"
 
 
-def test_a_blocking_finding_is_fixed_before_the_card_goes_on(desk):
+def test_a_planted_bug_is_fixed_before_the_card_goes_on(desk):
     def review(agent, task, workdir, n):
-        found = {"blocking": True, "file": "report.py", "line": 1, "problem": "leaks a key"}
-        return {"summary": "one problem", "findings": [found] if n == 1 else []}
+        return reviewed(("report.py", "leaks a key")) if n == 1 else None
 
     board = desk(Agents(review=review))
     board.say("go")
     assert board.card["status"] == "checking"
-    assert "leaks a key" in board.tasks("build")[1][1]
-    assert all(blind for _, _, blind, _ in board.tasks("review"))
+    assert "leaks a key" in board.tasks("answer")[0][1]
+    again = board.tasks("review")[1]
+    assert again[2] and "it does not leak any more" in again[1]
+    assert board.store.objections(board.sid)[-1]["closed_by"] == "partner"
+
+
+def keeps_objecting(agent, task, *_):
+    if Agents.numbers(task):
+        return reviewed(verdicts=stubborn(agent, task)["verdicts"])
+    return reviewed(("report.py", "leaks a key"))
+
+
+def test_a_round_that_changes_nothing_asks_and_the_word_of_the_user_settles_it(desk):
+    def review(agent, task, *_):
+        return reviewed() if "leave the key" in task else keeps_objecting(agent, task)
+
+    board = desk(Agents(review=review, answer=argue_back))
+    board.say("go")
+    assert board.card["reason"] == "REVIEW_REJECTED"
+    assert "changed nothing" in board.lines("ask")[-1][2] and len(board.tasks("review")) == 2
+    board.say("leave the key, it is a public one")
+    assert board.card["status"] == "checking"
+    assert board.store.objections(board.sid)[-1]["closed_by"] == "you"
+
+
+def test_a_review_that_never_ends_asks_after_five_rounds(desk):
+    board = desk(Agents(review=keeps_objecting))
+    board.say("go")
+    assert board.card["reason"] == "REVIEW_REJECTED"
+    assert len(board.tasks("answer")) == FIXES
+
+
+def test_a_good_answer_closes_a_review_objection_without_a_change(desk):
+    def review(agent, task, workdir, n):
+        return reviewed(("report.py", "leaks a key")) if n == 1 else None
+
+    board = desk(Agents(review=review, answer=argue_back))
+    board.say("go")
+    assert board.card["status"] == "checking"
+    # the same commit is not tested twice
+    assert sum("fresh checkout" in text for _, _, text in board.lines("sys")) == 1
+
+
+def test_a_test_that_breaks_it_counts_and_a_passing_one_has_the_last_word(desk):
+    def review(agent, task, workdir, n):
+        test = {
+            "claim": "it is not marked as fixed",
+            "path": "t.sh",
+            "content": "grep fixed report.py",
+        }
+        rows = [{**test, "command": "sh t.sh"}, {**test, "command": "no-such-tool-here"},
+                {**test, "command": "true"}]  # fmt: skip
+        return reviewed(tests=rows) if n == 1 else None
+
+    board = desk(Agents(review=review))
+    board.crew.command(board.sid, "review", ["high"])
+    board.say("go")
+    assert board.card["status"] == "checking", board.lines("ask")
+    assert "grep fixed report.py" in board.tasks("answer")[0][1]
+    assert [o["closed_by"] for o in board.store.objections(board.sid)] == ["partner", "test"]
 
 
 def test_builder_that_commits_nothing_ends_in_a_question(desk):
-    idle = {"summary": "all good", "left_the_note": ""}
+    idle = {"summary": "all good", "left_the_plan": ""}
     board = desk(Agents(build=lambda *_: idle))
     board.say("go")
     assert board.card["reason"] == "NOTHING_BUILT"
@@ -275,11 +366,11 @@ def test_a_message_in_checking_starts_another_round(desk):
     assert "sort it by day" in board.tasks("build")[-1][1]
 
 
-def test_straight_builds_without_a_design_round(desk):
+def test_planning_low_builds_right_away(desk):
     board = desk()
-    board.crew.command(board.sid, "design", ["straight"])
+    board.crew.command(board.sid, "plan", ["low"])
     board.say("go")
-    assert not board.tasks("approach")
+    assert not board.tasks("plan")
     assert board.card["status"] == "checking"
 
 
@@ -293,7 +384,7 @@ def test_base_that_moved_into_a_conflict_is_sent_to_the_builder(desk):
         with pytest.raises(Exception, match="merge"):
             git(workdir, "merge", "refs/smortboard/base")
         commit(workdir, "report.py", "both\n")
-        return {"summary": "merged", "left_the_note": ""}
+        return {"summary": "merged", "left_the_plan": ""}
 
     board = desk(Agents(build=build))
     board.say("go")
@@ -314,7 +405,7 @@ def test_limit_switches_the_account_when_the_setting_says_so(desk):
         if len(seen) == 1:
             limited(agent)
 
-    board = desk(Agents(approach=once))
+    board = desk(Agents(plan=once))
     board.store.set_setting("limit", "switch")
     board.say("go")
     assert board.card["status"] == "checking", board.lines("ask")
@@ -330,7 +421,7 @@ def test_limit_asks_and_switch_is_an_answer(desk):
             first.append(1)
             limited(agent)
 
-    board = desk(Agents(note=once))
+    board = desk(Agents(revise=once))
     board.say("go")
     assert board.card["reason"] == "LIMIT"
     assert "switch" in board.lines("ask")[-1][2]
@@ -339,21 +430,7 @@ def test_limit_asks_and_switch_is_an_answer(desk):
     assert board.card["status"] == "checking"
     assert {a["profile"] for a in board.store.agents(board.sid)} != before
     # the argument was over; it is not held again
-    assert len(board.tasks("attack")) == 2
-
-
-def test_spend_cap_stops_the_card_until_the_user_lifts_it(desk):
-    def pricey(agent, *_):
-        board.store.spend(agent["id"], 10, 3.0)
-
-    board = desk(Agents(approach=pricey))
-    board.store.set_setting("cap", "$5")
-    board.say("go")
-    assert board.card["reason"] == "SPEND_CAP"
-    board.say("no")
-    assert board.card["reason"] == "SPEND_CAP"
-    board.say("go")
-    assert board.card["status"] == "checking"
+    assert len(board.tasks("object")) == 1
 
 
 def test_restart_asks_and_goes_on_where_it_was(desk):
@@ -395,7 +472,7 @@ class GitHub:
 def test_accept_merges_exactly_the_reviewed_commit(desk, monkeypatch):
     hub, board = GitHub(monkeypatch), desk()
     board.say("go")
-    assert hub.merged is None and "design note" in hub.body
+    assert hub.merged is None and "the plan:" in hub.body
     sha = board.card["sha"]
     board.crew.accept(board.card_id)
     board.crew.join()
@@ -437,3 +514,201 @@ def test_reject_closes_the_session(desk):
     assert board.driver.vms == {}
     with pytest.raises(Refused):
         board.crew.accept(board.card_id)
+
+
+def test_red_tests_are_told_even_while_an_objection_is_open(desk):
+    def review(agent, task, workdir, n):
+        return reviewed(("report.py", "leaks a key")) if n == 1 else None
+
+    def answer(agent, task, workdir, n):
+        if n == 1:
+            commit(workdir, "broken", "x")
+            return argue_back(agent, task)
+        git(workdir, "rm", "-q", "broken")
+        git(workdir, "commit", "-q", "-m", "mended")
+        return argue_back(agent, task)
+
+    board = desk(Agents(review=review, answer=answer), test_command="test ! -e broken")
+    board.say("go")
+    assert board.card["status"] == "checking", board.lines("ask")
+    second = board.tasks("answer")[1][1]
+    assert "fails on a fresh checkout" in second and "leaks a key" in second
+
+
+def test_what_is_said_after_a_hold_in_the_tests_is_built(desk):
+    board = desk()
+    board.say("go")
+    board.store.set_session(board.sid, state="working", phase="verify")
+    board.store.set_card(board.card_id, status="doing")
+    board.crew = Crew(board.store, lambda: board.driver, deliver, board.agents)
+    board.say("also add a csv export")
+    assert board.card["status"] == "checking", board.lines("ask")
+    assert "csv export" in board.tasks("build")[-1][1]
+    assert "csv export" in board.tasks("review")[-1][1]
+
+
+def test_a_free_merge_waits_for_what_was_said_during_the_review(desk, monkeypatch):
+    hub = GitHub(monkeypatch)
+
+    def review(agent, task, workdir, n):
+        if n == 1:
+            board.crew.say(board.sid, "wait, use cents not euros")
+
+    board = desk(Agents(review=review))
+    board.store.set_project(board.project, merge="free")
+    board.say("go")
+    assert board.card["status"] == "accepted", board.lines("ask")
+    assert "use cents" in board.tasks("build")[-1][1] and hub.merged == board.card["sha"]
+    assert len(board.tasks("review")) == 2
+
+
+def test_a_stop_during_the_tests_keeps_it_from_merging(desk, monkeypatch):
+    hub, real = GitHub(monkeypatch), Workspace.test
+
+    def slow(self, *args):
+        if not board.lines("ask"):
+            board.crew.command(board.sid, "stop", [])
+        return real(self, *args)
+
+    monkeypatch.setattr(Workspace, "test", slow)
+    # nobody has a turn after the tests: the review is what would notice otherwise
+    monkeypatch.setattr(CardRun, "_review", lambda self, sha: None)
+    board = desk()
+    board.store.set_project(board.project, merge="free")
+    board.say("go")
+    assert (board.card["reason"], hub.merged) == ("STOPPED", None)
+    board.say("go")
+    assert board.card["status"] == "accepted" and hub.merged
+
+
+def test_a_message_from_before_the_question_is_no_answer_to_it(desk):
+    said = []
+
+    def review(agent, task, *_):
+        if Agents.numbers(task) and not said:
+            said.append(1)
+            board.crew.say(board.sid, "nice progress so far", "partner")
+        return keeps_objecting(agent, task)
+
+    # the message makes one more round, and then the question stands until it is answered
+    board = desk(Agents(review=review, answer=argue_back, build=lambda *_: None))
+    board.say("go")
+    assert board.card["reason"] == "REVIEW_REJECTED"
+    assert not [o for o in board.store.objections(board.sid) if o["closed_by"] == "you"]
+
+
+def test_a_word_during_the_last_judging_does_not_settle_stored_data(desk):
+    def judge(agent, task, workdir, n):
+        if n == 2:
+            board.crew.say(board.sid, "please also check the callers", "partner")
+        return stubborn(agent, task)
+
+    board = desk(Agents(judge=judge, revise=risky))
+    board.say("go")
+    assert board.card["reason"] == "DISAGREEMENT", board.lines("ask")
+    assert board.store.objections(board.sid)[0]["closed_by"] is None
+    board.say("use the helper that is there")
+    assert board.card["status"] == "checking"
+    # and the reviewers get to read it all the same
+    assert "check the callers" in board.tasks("review")[0][1]
+
+
+def test_a_review_that_broke_off_does_not_object_twice(desk, monkeypatch):
+    real, hit = Workspace.test, []
+
+    def away(self, command, ref=None, extra=None):
+        if extra and not hit:
+            hit.append(1)
+            raise OSError("sbx went away")
+        return real(self, command, ref, extra)
+
+    monkeypatch.setattr(Workspace, "test", away)
+    test = {"claim": "it breaks", "path": "t.sh", "content": "true", "command": "sh t.sh"}
+    board = desk(Agents(review=lambda a, t, w, n: reviewed(("report.py", "leaks"), tests=[test]) if n == 1 else None))  # fmt: skip
+    board.crew.command(board.sid, "review", ["high"])
+    board.say("go")
+    assert board.card["reason"] == "CRASH"
+    board.say("go")
+    assert [o["claim"] for o in board.store.objections(board.sid)].count("leaks") == 1
+    assert board.card["status"] == "checking"
+
+
+def test_objections_of_an_agent_that_left_do_not_ask_the_user(desk):
+    def revise(agent, task, workdir, n):
+        if n == 1:
+            board.crew.command(board.sid, "fire", ["partner"])
+        return risky(agent, task)
+
+    board = desk(Agents(revise=revise))
+    board.say("go")
+    assert board.card["status"] == "checking", board.lines("ask")
+    assert board.store.objections(board.sid)[0]["outcome"] == "dropped"
+
+
+def test_firing_an_agent_at_work_goes_on_with_the_others(desk):
+    def review(agent, task, workdir, n):
+        if agent["name"] == "partner-2":
+            board.crew.command(board.sid, "fire", ["partner-2"])
+            raise TurnFailed(agent, "STOPPED", "stopped")
+
+    board = desk(Agents(review=review))
+    board.crew.command(board.sid, "team", ["trio"])
+    board.say("go")
+    assert board.card["status"] == "checking", board.lines("ask")
+
+
+def test_an_objection_handed_over_late_is_still_judged(desk):
+    def review(agent, task, workdir, n):
+        if agent["name"] == "partner-2":
+            if n == 1:
+                return reviewed(("report.py", "leaks a key"))
+            raise TurnFailed(agent, "CRASH", "x")
+
+    board = desk(Agents(review=review, answer=argue_back))
+    board.crew.command(board.sid, "team", ["trio"])
+    board.crew.command(board.sid, "review", ["medium"])
+    board.say("go")
+    assert board.card["reason"] == "CRASH"
+    board.crew.command(board.sid, "fire", ["partner-2"])
+    board.say("go")
+    assert board.card["status"] == "checking", board.lines("ask")
+    assert board.store.objections(board.sid)[-1]["closed_by"] == "partner"
+
+
+def test_a_planned_step_may_be_called_like_one_of_ours(desk):
+    def plan(*_):
+        return planned(steps=["review", "run the tests", "write it"])
+
+    def build(agent, task, workdir, n):
+        run.mark(2, number=3)
+        seen.append([s["state"] for s in board.session["steps"]])
+
+    seen = []
+    board = desk(Agents(plan=plan, revise=lambda a, t, *_: {**Agents().revise(a, t), "plan": plan()}, build=build))  # fmt: skip
+    run = CardRun(board.crew.room(board.sid))
+    board.say("go")
+    assert seen == [[2, 0, 0, 2, 0, 0, 0]]
+    assert all(s["state"] == 2 for s in board.session["steps"])
+
+
+def test_only_the_first_review_writes_new_tests_until_the_user_wants_more(desk):
+    board = desk(Agents(review=lambda a, t, w, n: reviewed(("report.py", "leaks")) if n == 1 else None))  # fmt: skip
+    board.crew.command(board.sid, "review", ["high"])
+    board.say("go")
+    first, second = [task for _, task, _, _ in board.tasks("review")]
+    assert "try to break it" in first and "try to break it" not in second
+    assert "what changed since" in second
+    board.say("sort it by day as well")
+    assert "try to break it" in board.tasks("review")[-1][1]
+
+
+def test_the_same_finding_counts_again_after_a_change(desk):
+    def review(agent, task, workdir, n):
+        return reviewed(("report.py", "leaks a key")) if n in (1, 3) else None
+
+    board = desk(Agents(review=review))
+    board.say("go")
+    board.say("sort it by day as well")
+    assert board.card["status"] == "checking"
+    claims = [o["claim"] for o in board.store.objections(board.sid)]
+    assert claims.count("leaks a key") == 2

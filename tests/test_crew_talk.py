@@ -1,9 +1,12 @@
 """sessions without a card, and the fixed list of commands"""
 
+import sqlite3
+
 import pytest
 
+from smortboard.crew import teams
 from smortboard.crew.crew import Refused
-from tests.fakes import git
+from tests.fakes import git, make_repo
 
 
 def reply(*messages):
@@ -14,23 +17,23 @@ def reply(*messages):
 @pytest.mark.posix_only
 def test_agents_answer_each_other_until_it_is_quiet(table):
     def answer(agent, task, workdir):
-        # both hear the user; only the builder has something to say, and only to the lead
-        if agent["name"] == "builder":
-            return reply(("lead", "can you check this?", False))
+        # both hear the user; only the partner has something to say, and only to the builder
+        if agent["name"] == "partner":
+            return reply(("builder", "can you check this?", False))
         return reply()
 
     crew, store, sid, script, _ = table(answer)
     crew.command(sid, "hire", ["codex", "gpt-6.2-sol"])
     crew.say(sid, "look at the readme")
     crew.join()
-    assert [turn[0] for turn in script.turns] == ["lead", "builder", "lead"]
+    assert [turn[0] for turn in script.turns] == ["builder", "partner", "builder"]
     assert store.session(sid)["state"] == "idle"
 
 
 @pytest.mark.posix_only
 def test_two_agents_that_never_stop_are_stopped(table):
     def answer(agent, task, workdir):
-        other = "builder" if agent["name"] == "lead" else "lead"
+        other = "builder" if agent["name"] == "partner" else "partner"
         return reply((other, "and one more thing", False))
 
     crew, store, sid, script, _ = table(answer)
@@ -72,18 +75,59 @@ def test_a_turn_that_blows_up_becomes_a_question_not_a_dead_session(table):
 
 def test_hire_and_adjust(table):
     crew, store, sid, *_ = table(None)
-    crew.command(sid, "hire", ["codex", "gpt-6.2-sol", "high", "review", "tester"])
-    crew.command(sid, "hire", ["claude", "opus-5.6", "low", "edit", "tester"])
-    crew.command(sid, "effort", ["tester", "low"])
-    crew.command(sid, "mode", ["tester", "plan"])
-    crew.command(sid, "model", ["tester-2", "haiku-5.5"])
-    crew.command(sid, "fire", ["lead"])
-    rows = [(a["name"], a["model"], a["effort"], a["mode"]) for a in store.agents(sid)]
+    crew.command(sid, "hire", ["codex", "gpt-6.2-sol", "high", "reviews"])
+    crew.command(sid, "hire", ["claude", "opus-5.6", "low"])
+    crew.command(sid, "effort", ["reviewer", "low"])
+    crew.command(sid, "model", ["partner", "haiku-5.5"])
+    crew.command(sid, "job", ["partner", "builds"])
+    crew.command(sid, "fire", ["builder"])
+    rows = [(a["name"], a["model"], a["effort"], teams.job_of(a)) for a in store.agents(sid)]
     assert rows == [
-        ("tester", "gpt-6.2-sol", "low", "plan"),
+        ("reviewer", "gpt-6.2-sol", "low", "reviews"),
         # haiku has no effort levels, so the old one does not travel along
-        ("tester-2", "claude-haiku-5-5", None, "edit"),
+        ("partner", "claude-haiku-5-5", None, "builds"),
     ]
+
+
+def test_a_fifth_agent_is_refused(table):
+    crew, store, sid, *_ = table(None)
+    for _ in range(3):
+        crew.command(sid, "hire", ["claude", "opus-5.6"])
+    with pytest.raises(Refused, match="4 agents"):
+        crew.command(sid, "hire", ["claude", "opus-5.6"])
+
+
+def test_there_is_never_a_second_builder(table):
+    crew, store, sid, *_ = table(None)
+    with pytest.raises(Refused, match="job"):
+        crew.command(sid, "hire", ["claude", "opus-5.6", "low", "builds"])
+    values = {"lab": "openai", "profile": "a", "model": "m", "builds": 1}
+    with pytest.raises(sqlite3.IntegrityError):
+        store.add_agent(sid, "builder", **values)
+
+
+def test_a_saved_team_is_there_for_every_project_and_can_be_the_usual_one(table, tmp_path):
+    crew, store, sid, *_ = table(None)
+    crew.command(sid, "team", ["trio"])
+    crew.command(sid, "model", ["partner", "haiku-5.5"])
+    crew.command(sid, "save", ["mine"])
+    teams.make_default(store, "mine")
+    other = store.add_project("other", str(make_repo(tmp_path / "other")), "development")
+    made = crew.open_card(store.add_card(other["id"], "a card")["id"])
+    assert (made["planning"], made["reviewing"]) == ("high", "high")
+    assert [a["model"] for a in store.agents(made["id"])][1] == "claude-haiku-5-5"
+    teams.forget(store, "mine")
+    assert store.settings()["team"] == "pair"
+
+
+def test_a_team_for_a_lab_without_an_account_uses_the_lab_there_is(table, monkeypatch):
+    crew, store, sid, *_ = table(None)
+    row = {"lab": "openai", "model": "gone-model", "effort": None, "job": "builds"}
+    store.save_team("old", {"planning": "low", "reviewing": "low", "agents": [row]})
+    monkeypatch.setattr(teams, "ready_labs", lambda: ["anthropic"])
+    crew.command(sid, "team", ["old"])
+    [agent] = store.agents(sid)
+    assert (agent["lab"], agent["builds"]) == ("anthropic", 1)
 
 
 @pytest.mark.parametrize(
@@ -93,10 +137,12 @@ def test_hire_and_adjust(table):
         ("hire", ["gemini", "pro"], "no lab"),
         ("hire", ["claude", "gpt-6.2-sol"], "no model"),
         ("hire", ["claude"], "different words"),
-        ("effort", ["lead", "extreme"], "opus"),
-        ("fire", ["lead"], "last agent"),
-        ("skill", ["lead", "../../etc"], "no skill"),
-        ("design", ["straight"], "before a card"),
+        ("effort", ["builder", "extreme"], "sol"),
+        ("fire", ["builder"], "last agent"),
+        ("skill", ["builder", "../../etc"], "no skill"),
+        ("team", ["nobody"], "no team"),
+        ("job", ["builder", "both"], "has to build"),
+        ("plan", ["high"], "before a card"),
     ],
 )
 def test_what_cannot_be_done_is_said_in_words(table, name, words, says):

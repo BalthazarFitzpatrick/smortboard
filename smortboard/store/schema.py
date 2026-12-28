@@ -1,7 +1,7 @@
 """the whole schema. a change adds a step to MIGRATIONS, never edits one that shipped"""
 
 # marks a file as ours, so the first version's database is never opened by mistake
-APPLICATION_ID = 0x534D4F32
+APPLICATION_ID = 0x534D4F33
 
 BASE = """
 CREATE TABLE projects (
@@ -23,20 +23,24 @@ CREATE TABLE sessions (
     name TEXT NOT NULL, vm TEXT NOT NULL, branch TEXT NOT NULL, workdir TEXT,
     state TEXT NOT NULL DEFAULT 'idle'
         CHECK (state IN ('idle', 'queued', 'working', 'waiting', 'done')),
-    split INTEGER NOT NULL DEFAULT 0, argue INTEGER NOT NULL DEFAULT 1,
+    planning TEXT NOT NULL DEFAULT 'medium' CHECK (planning IN ('low', 'medium', 'high')),
+    reviewing TEXT NOT NULL DEFAULT 'medium' CHECK (reviewing IN ('low', 'medium', 'high')),
     phase TEXT NOT NULL DEFAULT 'new', steps TEXT NOT NULL DEFAULT '[]',
     data TEXT NOT NULL DEFAULT '{}', ended INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX one_session_per_card ON sessions (card_id) WHERE card_id IS NOT NULL;
 CREATE TABLE agents (
     id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    name TEXT NOT NULL, role TEXT NOT NULL, lab TEXT NOT NULL, profile TEXT NOT NULL,
-    model TEXT NOT NULL, effort TEXT, mode TEXT NOT NULL CHECK (mode IN ('plan', 'edit', 'review')),
+    name TEXT NOT NULL, lab TEXT NOT NULL, profile TEXT NOT NULL, model TEXT NOT NULL, effort TEXT,
+    builds INTEGER NOT NULL DEFAULT 0, plans INTEGER NOT NULL DEFAULT 0,
+    reviews INTEGER NOT NULL DEFAULT 0,
     position INTEGER NOT NULL, stopped INTEGER NOT NULL DEFAULT 0, gone INTEGER NOT NULL DEFAULT 0,
     busy INTEGER NOT NULL DEFAULT 0, thread TEXT, totals TEXT NOT NULL DEFAULT '{}',
     seen INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0,
     cost_usd REAL NOT NULL DEFAULT 0, context_pct REAL
 );
+CREATE UNIQUE INDEX one_builder_per_session ON agents (session_id) WHERE builds = 1 AND gone = 0;
+CREATE TABLE teams (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -49,6 +53,7 @@ CREATE TABLE objections (
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     number INTEGER NOT NULL, author TEXT NOT NULL, claim TEXT NOT NULL, evidence TEXT NOT NULL,
     round INTEGER NOT NULL, closed_by TEXT, closing TEXT, outcome TEXT,
+    test TEXT NOT NULL DEFAULT '{}',
     UNIQUE (session_id, number)
 );
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);

@@ -4,7 +4,7 @@ from collections import deque
 from typing import Any
 
 from smortboard.crew import briefs, forms
-from smortboard.crew.room import Room
+from smortboard.crew.room import Left, Room
 from smortboard.engine import git_bridge
 from smortboard.engine.git_bridge import BridgeRefused
 
@@ -35,7 +35,10 @@ def talk(room: Room) -> str:
             room.note("they have talked enough for one message from you. say go to let them go on.")
             break
         left -= 1
-        said = _turn(room, crew[name], list(crew))
+        try:
+            said = _turn(room, crew[name], list(crew))
+        except Left:
+            continue
         waiting.popleft()
         for message in said:
             asked = asked or (message["to"] == "user" and message["needs_an_answer"])
@@ -46,8 +49,7 @@ def talk(room: Room) -> str:
 
 
 def _turn(room: Room, agent: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
-    split = room.session["split"] and len(names) > 1
-    how = "" if len(names) < 2 else briefs.SPLIT if split else briefs.TOGETHER
+    how = briefs.TOGETHER if len(names) > 1 else ""
     schema = forms.talk_form([name for name in names if name != agent["name"]])
     reply = room.turn(agent, briefs.TALK.format(how=how), schema)
     for message in reply["messages"]:

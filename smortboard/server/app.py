@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from smortboard import repos, skills
 from smortboard.checks import run_checks
+from smortboard.crew import teams
 from smortboard.crew.crew import Crew, Refused
 from smortboard.engine.git_bridge import BridgeRefused
 from smortboard.server import access
@@ -61,7 +62,8 @@ class Api:
             ("GET", f"/api/sessions/{_ID}/messages", self.messages),
             ("POST", f"/api/sessions/{_ID}/say", self.say),
             ("POST", f"/api/sessions/{_ID}/command", self.command),
-            ("POST", "/api/settings", lambda b, q: store.set_setting(b["key"], b["value"])),
+            ("POST", "/api/settings", self.set_setting),
+            ("DELETE", r"/api/teams/([a-z0-9-]+)", lambda b, q, name: teams.forget(store, name)),
         ]
         self.routes = [(verb, re.compile(path), run) for verb, path, run in routes]
 
@@ -117,6 +119,12 @@ class Api:
 
     def say(self, body, query, session_id):
         return self.crew.say(session_id, body["text"], body.get("to") or "everyone")
+
+    def set_setting(self, body, query):
+        if body["key"] == "team":
+            teams.make_default(self.store, body["value"])
+        else:
+            self.store.set_setting(body["key"], body["value"])
 
     def command(self, body, query, session_id):
         words = body.get("words") or []

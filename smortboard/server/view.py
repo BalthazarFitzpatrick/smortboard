@@ -3,6 +3,7 @@
 from typing import Any
 
 from smortboard import profiles
+from smortboard.crew import teams
 from smortboard.labs import catalog
 from smortboard.labs.registry import LABS, NAMES
 from smortboard.store.api import SETTINGS, Store
@@ -14,8 +15,8 @@ def board(store: Store) -> dict[str, Any]:
         "accounts": _accounts(store),
         "labs": _labs(),
         "settings": store.settings(),
-        "choices": {key: list(options) for key, (_, options) in SETTINGS.items()},
-        "roles": list(catalog.ROLES),
+        "choices": {key: list(options) for key, (_, options) in SETTINGS.items() if options},
+        "teams": teams.shown(store),
     }
 
 
@@ -28,7 +29,8 @@ def _project(store: Store, project: dict[str, Any]) -> dict[str, Any]:
 
 
 def _session(store: Store, session: dict[str, Any]) -> dict[str, Any]:
-    keep = ("id", "card_id", "name", "branch", "state", "split", "argue", "phase", "steps", "ended")
+    keep = ("id", "card_id", "name", "branch", "state", "planning", "reviewing", "phase",
+            "steps", "ended")  # fmt: skip
     asks = session["state"] == "waiting"
     count, last = store.talk(session["id"])
     return {
@@ -41,7 +43,7 @@ def _session(store: Store, session: dict[str, Any]) -> dict[str, Any]:
 
 
 def _agent(agent: dict[str, Any], asked: dict[str, Any] | None) -> dict[str, Any]:
-    keep = ("id", "name", "role", "model", "effort", "mode", "tokens", "cost_usd", "context_pct")
+    keep = ("id", "name", "model", "effort", "tokens", "cost_usd", "context_pct")
     if agent["busy"]:
         state = "working"
     elif agent["stopped"]:
@@ -55,6 +57,7 @@ def _agent(agent: dict[str, Any], asked: dict[str, Any] | None) -> dict[str, Any
         **{key: agent[key] for key in keep},
         "lab": NAMES.get(agent["lab"], agent["lab"]),
         "label": found["label"] if found else agent["model"],
+        "job": teams.job_of(agent),
         "state": state,
     }
 

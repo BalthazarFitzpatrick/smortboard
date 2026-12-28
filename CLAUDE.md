@@ -5,9 +5,9 @@
 ## project mission
 
 one screen per project: a board of cards on the left, sessions with agents on the right. a session
-holds one or more agents, from any lab, in one container. on a card, a builder and a reviewer argue
-the design first, then one builds and the other reviews. the operator is asked only when they cannot
-go on. single user, local-first.
+holds one to four agents, from any lab, in one container. on a card one agent builds, the others plan
+with it and review it, as thoroughly as two dials say. the operator is asked only when they cannot go
+on. single user, local-first.
 
 target os: macos daily; linux and windows are kept portable and tested in ci.
 
@@ -33,7 +33,7 @@ smortboard/
 gets built in `ui_base`, never here, in domain-free words: no card, board, kanban or agent in class
 names, ids or comments there.
 
-a card's phases: new -> argue -> note -> build -> verify -> ship -> checking -> closed, `fix` loops
+a card's phases: new -> plan -> build -> verify -> ship -> checking -> closed, `fix` loops
 back to verify. **a room never waits on a person**: it raises `Hold(reason, text)`, saves its phase
 and returns; the next message wakes it at the same place. a phase may run again from its start, so
 whatever must not repeat is saved the moment it is done.

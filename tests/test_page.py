@@ -85,13 +85,13 @@ def seed(api, page):
     session = crew.open_card(cards["attention"])
     store.set_card(cards["attention"], reason="DISAGREEMENT")
     steps = [{"text": "agree on the design", "state": 2}, {"text": "build it", "state": 0}]
-    store.set_session(session["id"], state="waiting", phase="argue", steps=steps)
+    store.set_session(session["id"], state="waiting", phase="plan", steps=steps)
     for kind, author, text, to in (
         ("you", "you", "go, and keep it small", "everyone"),
         ("approach", "builder", "a helper beside the report", "everyone"),
-        ("objection", "reviewer", "the code already has round_money\nmoney.py:1", "everyone"),
-        ("answer", "builder", "push back: that one rounds half to even", "reviewer"),
-        ("tool", "reviewer", "ran pytest -q", "everyone"),
+        ("objection", "partner", "the code already has round_money\nmoney.py:1", "everyone"),
+        ("answer", "builder", "push back: that one rounds half to even", "partner"),
+        ("tool", "partner", "ran pytest -q", "everyone"),
         ("ask", "smortboard", "they do not agree. what should win?", "you"),
     ):
         data = {"objection": 1} if kind in ("objection", "answer") else {}
@@ -179,18 +179,18 @@ def test_question_command_menu_and_dialogs(page, api):
     page.see(".commands", "bring an agent in")
     page.tab.keyboard.type("eff")
     page.press("Enter")
-    page.see(".commands", "reviewer")
+    page.see(".commands", "partner")
     page.shot("menu")
-    page.tab.keyboard.type("rev")
+    page.tab.keyboard.type("par")
     page.press("Enter")
     page.tab.keyboard.type("low")
     page.press("Enter")
-    page.see(".log .sys", "reviewer is on low effort")
+    page.see(".log .sys", "partner is on low effort")
     page.press("Escape", "h")
     page.see(".pop", "hire an agent")
     page.shot("hire")
     page.press("Enter")
-    page.see(".member", "builder-2")
+    page.see(".member", "partner-2")
     page.press("v")
     page.see(".net")
     page.shot("talk")
@@ -206,6 +206,42 @@ def test_question_command_menu_and_dialogs(page, api):
     page.shot("overview")
     page.press("ArrowDown", "Enter")
     page.see(".floor-current .title", "docs")
+
+
+def test_a_team_is_picked_changed_and_saved(page, api):
+    seed(api, page)
+    page.press(".", "t")
+    page.see(".pop", "the team of")
+    page.press("ArrowRight", "ArrowRight", "ArrowRight")
+    page.see(".opt.on .toggle.on", "trio")
+    page.shot("team")
+    page.press("Enter")
+    page.until("session().agents.length === 3")
+    assert api.store.session(api.store.sessions()[0]["id"])["reviewing"] == "high"
+    page.press("t", "s")
+    page.tab.keyboard.type("mine")
+    page.shot("team-name")
+    page.press("Enter")
+    page.until("board.teams.some(t => t.name === 'mine' && t.own)")
+    # a dial changed in the dialog is part of what s saves
+    page.press("t", "ArrowDown", "ArrowLeft", "s")
+    page.see(".pop", "enter: save")
+    page.tab.keyboard.type("mild")
+    page.press("Enter")
+    page.until("board.teams.some(t => t.name === 'mild' && t.reviewing === 'medium')")
+    api.store.drop_team("mild")
+    page.until("!board.teams.some(t => t.name === 'mild')")
+    page.press("t", "ArrowLeft")
+    page.see(".opt.on .toggle.on", "mine")
+    page.press("Delete")
+    page.see(".pop", "forget the team mine")
+    page.press("Enter")
+    page.until("!board.teams.some(t => t.own)")
+    page.press("/")
+    page.tab.keyboard.type("review ")
+    page.see(".commands", "real bugs only")
+    page.press("Enter")
+    page.see(".log .sys", "reviewing is low")
 
 
 def test_a_change_elsewhere_keeps_the_line_and_the_dialog(page, api):

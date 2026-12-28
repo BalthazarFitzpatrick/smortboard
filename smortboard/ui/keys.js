@@ -157,7 +157,7 @@ function run(code) {
   else if (code === 'KeyS') startLine('/skill ');
   else if (code === 'KeyF') onlyAgent(s) ? ask(`fire ${onlyAgent(s).name}`, 'it leaves the session. what it said stays.', 'fire', () => command('fire', onlyAgent(session()).name)) : startLine('/fire ');
   else if (code === 'KeyE') onlyAgent(s) ? openAdjust(onlyAgent(s)) : startLine('/effort ');
-  else if (code === 'KeyT') s.card_id ? s.phase === 'new' && command('design', s.argue ? 'straight' : 'argue') : command('team', s.split ? 'together' : 'split');
+  else if (code === 'KeyT') openTeam(s);
   else if (code === 'Up' || code === 'Down') turnEffort(s, code === 'Up' ? 1 : -1);
   else return false;
   return true;
@@ -258,9 +258,10 @@ addEventListener('click', evt => {
     if ((el = hit('[data-value]'))) return pick(Number(el.dataset.row), el.dataset.value);
     if ((el = hit('[data-pop]'))) return el.dataset.pop === 'yes' ? confirmPop() : closePop();
     if ((el = hit('[data-folder]'))) return el.dataset.repo ? openLook(el.dataset.folder) : openFolders(el.dataset.folder);
+    if ((el = hit('[data-do]')) && pop.kind === 'team') return teamKey(el.dataset.do);
     if ((el = hit('[data-do]'))) return cardKey(el.dataset.do, cardById(project(), pop.id));
     // a click beside a form must not lose what is written in it
-    if (evt.target === veil && !/^(write|look)$/.test(pop.kind)) closePop();
+    if (evt.target === veil && !/^(write|look|name)$/.test(pop.kind)) closePop();
     return;
   }
   if ((el = hit('[data-do]')) && el.dataset.do === 'AddProject') return openFolders();
