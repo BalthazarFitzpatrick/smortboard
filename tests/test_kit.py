@@ -171,7 +171,8 @@ def hook(tmp_path):
     folder.mkdir(parents=True)
 
     def call(rules, event, tool, given, times=1):
-        (folder / "a1.json").write_text(json.dumps(rules))
+        if rules is not None:
+            (folder / "a1.json").write_text(json.dumps(rules))
         env = {**os.environ, "HOME": str(tmp_path / "vmhome"), "SMORTBOARD_AGENT": "a1"}
         say = {"hook_event_name": event, "tool_name": tool, "tool_input": given}
         for _ in range(times):
@@ -217,6 +218,21 @@ def test_a_check_runs_after_an_edit_by_either_lab(hook, tmp_path):
         assert "failed" in said["additionalContext"], tool
     assert hook(rules, "PostToolUse", "Write", {"file_path": str(tmp_path / "good.py")}) is None
     assert hook(rules, "PostToolUse", "Write", {"file_path": str(tmp_path / "x.txt")}) is None
+
+
+@pytest.mark.posix_only
+def test_a_check_also_sees_what_a_shell_command_wrote_and_only_once(hook, tmp_path):
+    rules = [{"when": "after edit", "every": 0, "match": "*.py", "run": "grep -q ok {file}"}]
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "old.py").write_text("bad")
+    given = {"command": "cat > new.py"}
+    assert hook(rules, "PostToolUse", "Bash", given) is None
+    (tmp_path / "new.py").write_text("bad")
+    # the turn's rules are written once, before its first tool
+    os.utime(tmp_path / "vmhome/.smortboard/kit/a1.json", (1, 1))
+    said = hook(None, "PostToolUse", "Bash", given)["additionalContext"]
+    assert "new.py" in said and "old.py" not in said
+    assert hook(None, "PostToolUse", "Bash", given) is None
 
 
 @pytest.mark.posix_only

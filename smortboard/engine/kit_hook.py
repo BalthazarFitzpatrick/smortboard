@@ -19,6 +19,8 @@ KIT = Path.home() / ".smortboard" / "kit"
 EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch")
 RUN_SECONDS = 60
 PROBE_SECONDS = 60
+# more than this at once is a checkout or a merge, not an edit
+MOST_FILES = 20
 HELLO = {
     "jsonrpc": "2.0", "id": 1, "method": "initialize",
     "params": {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -32,6 +34,21 @@ def edited(tool, given):
         return re.findall(r"^\*\*\* (?:Add|Update) File: (.+)$", patch, re.MULTILINE)
     path = given.get("file_path") or given.get("notebook_path")
     return [path] if path else []
+
+
+def written(agent, cwd):
+    """files a shell command wrote. codex often edits with `cat > file`, which no edit tool sees"""
+    # since the last look, or since this turn began
+    marks = [KIT / f"{agent}.seen", KIT / f"{agent}.json"]
+    since = max(mark.stat().st_mtime_ns for mark in marks if mark.exists())
+    argv = ["git", "ls-files", "-z", "-co", "--exclude-standard"]
+    listed = subprocess.run(argv, cwd=cwd, capture_output=True, timeout=RUN_SECONDS).stdout
+    found = []
+    for name in listed.decode(errors="replace").split("\0"):
+        path = Path(cwd, name)
+        if name and path.is_file() and path.stat().st_mtime_ns > since:
+            found.append(name)
+    return found if len(found) <= MOST_FILES else []
 
 
 def fits(match, tool, given):
@@ -80,7 +97,7 @@ def count(agent):
         return handle.tell()
 
 
-def answer(call, rules, calls):
+def answer(call, rules, calls, agent=""):
     event, tool = call.get("hook_event_name"), call.get("tool_name") or ""
     given = call.get("tool_input")
     given = given if isinstance(given, dict) else {"command": str(given or "")}
@@ -90,10 +107,15 @@ def answer(call, rules, calls):
                 return {"permissionDecision": "deny", "permissionDecisionReason": rule["deny"]}
         return None
     lines = [r["say"] for r in rules if r["when"] == "every" and calls % r["every"] == 0]
-    files = edited(tool, given) if tool in EDITS else []
-    for rule in rules:
-        if rule["when"] == "after edit":
-            lines += after_edit(rule, files, call.get("cwd") or os.getcwd())
+    checks = [rule for rule in rules if rule["when"] == "after edit"]
+    if checks:
+        cwd = call.get("cwd") or os.getcwd()
+        files = written(agent, cwd) if tool == "Bash" else []
+        files = edited(tool, given) if tool in EDITS else files
+        for rule in checks:
+            lines += after_edit(rule, files, cwd)
+        # last, so what the checks themselves rewrote is not checked again
+        (KIT / f"{agent}.seen").touch()
     return {"additionalContext": "\n".join(lines)} if lines else None
 
 
@@ -102,7 +124,7 @@ def hook():
     agent = os.environ.get("SMORTBOARD_AGENT", "")
     rules = json.loads((KIT / f"{agent}.json").read_text())
     after = call.get("hook_event_name") == "PostToolUse"
-    said = answer(call, rules, count(agent) if after else 0)
+    said = answer(call, rules, count(agent) if after else 0, agent)
     if said:
         out = {"hookEventName": call["hook_event_name"], **said}
         print(json.dumps({"hookSpecificOutput": out}))

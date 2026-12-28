@@ -1,6 +1,7 @@
 """brings the kit into one session's vm, and keeps it there as the files change"""
 
 import base64
+import hashlib
 import io
 import json
 import re
@@ -135,7 +136,9 @@ class KitVm:
     def _send_skills(self, kit: Kit, project: str) -> None:
         folders = [(s["name"], skills.folder(project, s["name"])) for s in kit.skills]
         folders = [(name, path) for name, path in folders if path]
-        mark = [kit_mark(name, path) for name, path in folders]
+        script = Path(kit_hook.__file__).read_text(encoding="utf-8")
+        mark = [script, *(kit_mark(name, path) for name, path in folders)]
+        mark = hashlib.sha256(json.dumps(mark).encode()).hexdigest()
         if self.state.get("skills") == mark:
             return
         files, skipped = [], []
@@ -143,7 +146,6 @@ class KitVm:
             found, left = pack(path, name)
             files += found
             skipped += left
-        script = Path(kit_hook.__file__).read_text(encoding="utf-8")
         self._put(f"{self._home}/.smortboard/kit/hook.py", script)
         self._sh(_UNPACK, input=_tar(files), check=True)
         if skipped:
