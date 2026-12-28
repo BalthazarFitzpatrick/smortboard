@@ -1,6 +1,6 @@
 # smortboard
 
-**you write a card. two agents argue about how to build it, one builds it, the other reviews it.**
+**you write a card. a small team of agents plans it, one of them builds it, the others review it.**
 they come from any lab you have an account with, work together in one container, and ask you only
 when they cannot agree. `main` is off limits to all of them.
 
@@ -11,17 +11,17 @@ when they cannot agree. `main` is off limits to all of them.
 - **one screen per project.** `,` slides the board in from the left, `.` slides a session in from
   the right. `shift` + up or down goes to the next project, `p` shows all of them.
 - **a card is a unit of work**, not a small task. open it with `enter`, say go.
-- **they argue first.** builder and reviewer each write an approach without seeing the other's, then
-  attack each other's. an objection counts only when it names a file or a line. what they agree on is
-  written down before a line of code is.
+- **one builds, the others keep it honest.** alone, as a pair or as a trio, with two dials: how much
+  they plan before, and how hard they review after. save your own mix as a team.
+- **an objection needs evidence**, a file, a line or a failing test. they go on until none is open.
 - **the tests decide.** smortboard runs your test command itself on a fresh checkout. an agent saying
   the tests pass is not a pass.
-- **a fresh pair of eyes at the end.** the final review sees the card and the diff, not the talk
+- **a clean memory at the end.** the review sees the card, what done means and the diff, not the talk
   before it.
 - **then a pull request.** it waits for your yes, or merges by itself if you set the project to free.
 - **sessions without a card** are just talk: hire who you want, ask them things.
 
-you manage the crew with keys or commands: `/hire`, `/fire`, `/model`, `/effort`, `/skill`,
+you manage them with keys or commands: `/team`, `/hire`, `/fire`, `/model`, `/effort`, `/skill`,
 `/message`. every lab runs through its own tool. the conversation belongs to smortboard, so agents
 from different labs share it, and it outlives any of them.
 

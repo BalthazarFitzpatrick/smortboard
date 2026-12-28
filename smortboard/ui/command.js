@@ -5,12 +5,14 @@ const COMMANDS = {
   fire: ['send an agent home, what it said stays', ['agent']],
   model: ['switch the model of an agent', ['agent', 'model']],
   effort: ['turn the effort up or down', ['agent', 'effort']],
-  mode: ['plan, edit or review', ['agent', 'mode']],
+  job: ['who builds, and who plans, reviews or does both', ['agent', 'job']],
   skill: ['run a skill', ['agent', 'skill']],
   message: ['say something to one agent only', ['agent']],
   stop: ['stop an agent, or all of them', ['who']],
-  team: ['work together or split the work', ['team']],
-  design: ['argue the design first, or build straight away', ['design']],
+  team: ['bring in a team instead of these agents', ['team']],
+  save: ['save these agents as a team, for every project', ['name']],
+  plan: ['how much they plan before they build', ['planning']],
+  review: ['how hard they review', ['reviewing']],
   end: ['end the session, its container goes', []],
 };
 const slug = text => text.replaceAll(' ', '-');
@@ -30,11 +32,12 @@ function options(kind, words, s, agent) {
     const m = words[0] === 'hire' ? lab(words[1]).models.find(x => slug(x.label) === words[2]) : agent && model(agent.lab, agent.model);
     return (m?.efforts || []).map(x => [x, now(x, words[0] === 'hire' ? m.effort : agent?.effort)]);
   }
-  if (kind === 'mode') return MODES.map(x => [x, now(x, agent?.mode)]);
+  if (kind === 'job') return Object.keys(JOBS).map(x => [x, now(x, agent?.job) || (x === 'both' ? JOBS.both : '')]);
   if (kind === 'skill') return (skillsOf[project().id] || []).map(x => [x.name, x.about]);
-  if (kind === 'team') return [['together', 'everyone thinks about the same thing'], ['split', 'one part each']];
-  if (kind === 'design') return [['argue', 'two approaches, then they attack each other\'s'], ['straight', 'the builder starts right away']];
-  const agents = s.agents.map(a => [a.name, `${a.lab} ${a.label}, ${a.mode}`]);
+  if (kind === 'team') return board.teams.map(t => [t.name, teamLine(t)]);
+  if (kind === 'name') return [[slug(words[1] || 'my-team').toLowerCase(), 'type a name']];
+  if (LEVELS[kind]) return Object.entries(LEVELS[kind]).map(([x, about]) => [x, now(x, s[kind]) || about]);
+  const agents = s.agents.map(a => [a.name, `${a.lab} ${a.label}, ${JOBS[a.job]}`]);
   return kind === 'who' ? [['everyone', ''], ...agents] : agents;
 }
 

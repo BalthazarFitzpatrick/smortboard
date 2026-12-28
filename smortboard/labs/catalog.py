@@ -11,7 +11,8 @@ from typing import Any
 _LAB = re.compile(r"[a-z][a-z0-9_-]{0,49}\Z")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}\Z")
 _TIERS = {"light", "standard", "deep"}
-ROLES = ("lead", "builder", "reviewer", "tester", "researcher")
+# what a model can be preferred for: the one that builds, or those who plan and review with it
+ROLES = ("builder", "partner")
 EFFORT_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 LEGACY_EFFORT_LEVELS = ("low", "medium", "high")
 

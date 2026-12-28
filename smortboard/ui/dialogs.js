@@ -3,13 +3,18 @@
 const lab = name => board.labs.find(l => l.name === name) || {models: []};
 const readyLabs = () => board.labs.filter(l => l.ready).map(l => l.name);
 const model = (labName, id) => lab(labName).models.find(m => m.id === id) || {efforts: []};
-const MODES = ['plan', 'edit', 'review'];
+const JOBS = {builds: 'builds', both: 'plans and reviews', plans: 'plans', reviews: 'reviews'};
+const LEVELS = {
+  planning: {low: 'the builder starts at once', medium: 'the builder plans, the others object', high: 'everyone proposes blind, then they argue'},
+  reviewing: {low: 'one agent, real bugs only', medium: 'everyone who reviews', high: 'everyone, and they try to break it'},
+};
+const AS_IS = 'as it is';
+const teamLine = t => `${t.agents.map(a => a.label).join(', ')}. planning ${t.planning}, review ${t.reviewing}`;
 const SAID = {
   merge: {ask: 'a finished card waits for your yes before it is merged.', free: 'finished cards merge by themselves, never into main. the frame pulses.'},
   limit: {wait: 'the session pauses until the window resets.', 'ask me': 'the session asks before it uses another account.', switch: 'it moves to your next account of the same lab by itself.'},
-  cap: {none: 'no cap.'}, many: {},
+  many: {}, ...LEVELS,
 };
-const SAID_CAP = 'the card stops there and asks. only labs that report a cost count, codex does not.';
 
 // [name, label, choices, how a choice reads]
 function rows() {
@@ -17,12 +22,17 @@ function rows() {
   const models = ['model', 'model', lab(v.lab).models.map(m => m.id), id => model(v.lab, id).label];
   if (pop.kind === 'settings') return [
     ['merge', `${project().name}: merging`, ['ask', 'free'], x => x],
+    ['team', 'team for a new card', board.teams.map(t => t.name), x => x],
     ['limit', 'when a limit is hit', board.choices.limit, x => x],
-    ['cap', 'spend cap per card', board.choices.cap, x => x],
     ['many', 'sessions at once', board.choices.many, x => x]];
-  const mode = ['mode', 'mode', MODES, x => x];
-  const some = pop.kind === 'adjust' ? [models, efforts(), mode]
-    : [['lab', 'lab', readyLabs(), x => x], models, efforts(), mode, ['role', 'role', board.roles, x => x]];
+  if (pop.kind === 'team') return [
+    ['team', 'team', [AS_IS, ...board.teams.map(t => t.name)], x => x],
+    ...(session().phase === 'new' && session().card_id ? [['planning', 'planning', Object.keys(LEVELS.planning), x => x]] : []),
+    ...(session().card_id ? [['reviewing', 'review', Object.keys(LEVELS.reviewing), x => x]] : [])];
+  // someone always builds, so the builder's job only changes when another agent takes it over
+  const jobs = pop.kind === 'hire' ? ['both', 'plans', 'reviews'] : pop.agent.job === 'builds' ? [] : Object.keys(JOBS);
+  const job = ['job', 'job', jobs, x => JOBS[x]];
+  const some = pop.kind === 'adjust' ? [models, efforts(), job] : [['lab', 'lab', readyLabs(), x => x], models, efforts(), job];
   return some.filter(row => row[2].length);
 }
 
@@ -46,10 +56,15 @@ const frame = (title, body, acts, wide) => `<div class="pop ${wide ? 'wide' : ''
 const yes = text => `<button class="toggle prime" data-pop="yes">enter: ${text}</button>`;
 const no = '<button class="toggle" data-pop="no">esc: close</button>';
 
+function teamSaid(name) {
+  const found = board.teams.find(t => t.name === name), agents = found?.agents || session().agents;
+  return agents.map(a => `${sign(a.lab)} ${esc(a.label)}${a.effort ? ', ' + a.effort : ''}, ${JOBS[a.job]}`).join('<br>');
+}
+
 function choices() {
   return rows().map(([name, label, options, reads], r) => {
-    const value = pop.values[name], said = SAID[name]?.[value] || (name === 'cap' ? SAID_CAP : '');
-    return `<div class="opt ${r === pop.row ? 'on' : ''}"><span>${esc(label)}</span><div>${options.map(x => `<button class="toggle ${x === value ? 'on' : ''}" data-row="${r}" data-value="${esc(x)}">${esc(reads(x))}</button>`).join('')}${pop.kind === 'settings' && said ? `<p>${said}</p>` : ''}</div></div>`;
+    const value = pop.values[name], said = name === 'team' ? teamSaid(value) : SAID[name]?.[value];
+    return `<div class="opt ${r === pop.row ? 'on' : ''}"><span>${esc(label)}</span><div>${options.map(x => `<button class="toggle ${x === value ? 'on' : ''}" data-row="${r}" data-value="${esc(x)}">${esc(reads(x))}</button>`).join('')}${/settings|team/.test(pop.kind) && said ? `<p>${said}</p>` : ''}</div></div>`;
   }).join('');
 }
 
@@ -57,6 +72,8 @@ const DRAW = {
   settings: () => frame('settings', `<hr>${choices()}<hr><div class="dim">accounts</div><div class="accountlist">${board.accounts.map(a => `${sign(a.lab)}<span>${esc(a.name)}${a.active ? ' <span class="dim">in use</span>' : ''}</span><div>${a.windows.map(w => meter(w) + `<span class="dim">resets ${clock(w.resets_at)}</span>`).join('') || '<span class="dim">limits show after its first turn</span>'}</div>`).join('')}</div><p class="dim">add one with <span class="cream">smortboard accounts add</span></p>${(pop.checks || []).filter(c => !c.ok).map(c => `<div style="color:var(--vanilla)">${esc(c.fix)}</div>`).join('')}`, no + '<span class="dim">↑ ↓ row, ← → choice, applies at once</span>', true),
   hire: () => frame(`hire an agent into ${esc(session().name)}`, `<div class="dim">it joins the same container and reads the transcript first</div><hr>${choices()}`, yes('hire') + no),
   adjust: () => frame(`adjust ${esc(pop.agent.name)}`, `<div class="dim">starts with its next turn. for another lab, hire a new agent.</div><hr>${choices()}`, yes('apply') + no),
+  team: () => frame(`the team of ${esc(session().name)}`, `<div class="dim">change one agent with e, then save them as a team of your own</div><hr>${choices()}`, yes('apply') + '<button class="toggle" data-do="KeyS">s: save as a team</button>' + (ownTeam() ? '<button class="toggle" data-do="Delete">del: forget it</button>' : '') + no, true),
+  name: () => frame('save these agents as a team', `<label>its name, for every project<input class="field" name="name" maxlength="24" autofocus placeholder="small letters, digits and dashes"></label>`, yes('save') + no),
   talk: () => frame(`who talks to whom <span class="dim">in ${esc(session().name)}</span>`, `<hr>${talkMap(session())}`, no, true),
   confirm: () => frame(esc(pop.title), `<hr><div class="pre">${pop.body}</div>`, yes(pop.word) + no),
   card: () => cardPop(cardById(project(), pop.id)),
@@ -77,7 +94,7 @@ function cardPop(card) {
 function redrawPop() {
   if (!pop) return;
   // a form someone writes in is drawn once, or a change elsewhere would eat the text
-  const form = pop.kind === 'write' || pop.kind === 'look';
+  const form = /^(write|look|name)$/.test(pop.kind);
   if (form && veil._html) return;
   const list = $('.folders', veil)?.scrollTop;
   put(veil, DRAW[pop.kind]());
@@ -93,9 +110,17 @@ function openHire(values = {}) {
   const name = values.lab || readyLabs().at(-1);
   if (!name) return flash('there is no lab account yet: smortboard accounts add');
   const first = lab(name).models[0];
-  openPop({kind: 'hire', row: 0, values: {lab: name, model: first.id, effort: first.effort, mode: 'edit', role: 'builder', ...values}});
+  openPop({kind: 'hire', row: 0, values: {lab: name, model: first.id, effort: first.effort, job: 'both', ...values}});
 }
-const openAdjust = agent => openPop({kind: 'adjust', row: 0, agent, values: {lab: agent.lab, model: agent.model, effort: agent.effort, mode: agent.mode}});
+const openAdjust = agent => openPop({kind: 'adjust', row: 0, agent, values: {lab: agent.lab, model: agent.model, effort: agent.effort, job: agent.job}});
+const openTeam = s => openPop({kind: 'team', row: 0, values: {team: AS_IS, planning: s.planning, reviewing: s.reviewing}});
+const ownTeam = () => pop.values.team !== AS_IS && board.teams.find(t => t.name === pop.values.team)?.own;
+// s and del in the team dialog
+function teamKey(code) {
+  if (code === 'KeyS') return openPop({kind: 'name'});
+  const name = pop.values.team;
+  if (ownTeam()) ask(`forget the team ${name}`, 'sessions that use it keep their agents.', 'forget it', () => act('DELETE', `/teams/${name}`));
+}
 const openCardPop = card => card && openPop({kind: 'card', id: card.id});
 const openWrite = card => openPop({kind: 'write', id: card?.id, title: card?.title || '', body: card?.body || ''});
 const ask = (title, body, word, run) => openPop({kind: 'confirm', title, body: esc(body), word, run});
@@ -122,6 +147,10 @@ function pick(r, value) {
     if (name === 'merge') act('PATCH', `/projects/${project().id}`, {merge: value});
     else act('POST', '/settings', {key: name, value});
   }
+  if (pop.kind === 'team' && name === 'team') {
+    const {planning, reviewing} = board.teams.find(t => t.name === value) || session();
+    Object.assign(v, {planning, reviewing});
+  }
   if (name === 'lab') v.model = lab(value).models[0].id;
   if (name === 'lab' || name === 'model') {
     const m = model(v.lab, v.model);
@@ -136,12 +165,20 @@ async function confirmPop() {
   if (p.kind === 'hire') {
     closePop();
     // an effort is a word of its own, so a model without levels sends an empty one
-    command('hire', v.lab, v.model, v.effort || '', v.mode, v.role);
+    command('hire', v.lab, v.model, v.effort || '', v.job);
   } else if (p.kind === 'adjust') {
     closePop();
     if (v.model !== p.agent.model) await command('model', p.agent.name, v.model);
     if (v.effort && v.effort !== p.agent.effort) await command('effort', p.agent.name, v.effort);
-    if (v.mode !== p.agent.mode) await command('mode', p.agent.name, v.mode);
+    if (v.job !== p.agent.job) await command('job', p.agent.name, v.job);
+  } else if (p.kind === 'team') {
+    const s = session(), card = s.card_id, fresh = s.phase === 'new';
+    closePop();
+    if (v.team !== AS_IS && !await command('team', v.team)) return;
+    if (card && fresh && v.planning !== session().planning) await command('plan', v.planning);
+    if (card && v.reviewing !== session().reviewing) await command('review', v.reviewing);
+  } else if (p.kind === 'name') {
+    if (await command('save', field('name'))) closePop();
   } else if (p.kind === 'confirm') {
     closePop();
     p.run();
@@ -179,6 +216,7 @@ function popKey(evt) {
   }
   if (inField || evt.ctrlKey || evt.metaKey || evt.altKey) return;
   if (pop.kind === 'talk' && code === 'KeyV') return closePop();
+  if (pop.kind === 'team' && /^(KeyS|Delete|Backspace)$/.test(code)) { eat(); return teamKey(code); }
   if (pop.kind === 'card' && /^(KeyA|KeyE|KeyX|Delete|Backspace)$/.test(code)) { eat(); return cardKey(code, cardById(project(), pop.id)); }
   if (pop.kind === 'project') {
     const list = [...veil.querySelectorAll('.folders button')], i = list.indexOf(document.activeElement);

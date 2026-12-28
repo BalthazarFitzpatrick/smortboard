@@ -52,7 +52,7 @@ def test_everything_is_there_after_a_restart_and_in_a_backup(tmp_path):
 def test_a_gone_agent_keeps_its_name(store):
     project = store.add_project("p", "/p", "main")
     session = store.add_session(project["id"], "s", "b")
-    values = {"lab": "openai", "profile": "a", "model": "m", "mode": "edit"}
+    values = {"lab": "openai", "profile": "a", "model": "m", "builds": 1}
     first = store.add_agent(session["id"], "builder", **values)
     store.set_agent(first["id"], gone=1)
     assert store.add_agent(session["id"], "builder", **values)["name"] == "builder-2"
@@ -69,11 +69,11 @@ def test_an_objection_is_closed_once(store):
 
 
 def test_settings_take_only_their_own_choices(store):
-    assert store.settings() == {"limit": "ask me", "cap": "none", "many": "4"}
-    store.set_setting("cap", "$5")
-    assert store.settings()["cap"] == "$5"
+    assert store.settings() == {"limit": "ask me", "many": "4", "team": "pair"}
+    store.set_setting("many", "8")
+    assert store.settings()["many"] == "8"
     with pytest.raises(ValueError):
-        store.set_setting("cap", "$7")
+        store.set_setting("many", "7")
 
 
 def test_removing_a_project_takes_its_cards_along(store):

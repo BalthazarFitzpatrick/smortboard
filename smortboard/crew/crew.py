@@ -8,7 +8,8 @@ from collections.abc import Callable
 from typing import Any
 
 from smortboard import profiles, skills
-from smortboard.crew.card import CardRun
+from smortboard.crew import teams
+from smortboard.crew.card import CardRun, only_go
 from smortboard.crew.room import Hold, Room
 from smortboard.crew.talk import talk
 from smortboard.crew.turns import TurnRunner
@@ -19,9 +20,6 @@ from smortboard.labs import catalog
 from smortboard.labs.registry import LABS, NAMES
 from smortboard.store.api import NotFound, Store
 
-MODES = ("plan", "edit", "review")
-# after an accept that broke off these mean "try again"; anything else asks for a change
-_GO = ("go", "say go", "go on", "yes", "ok", "retry", "try again", "continue")
 _WORDS = re.compile(r"[^a-z0-9]+")
 
 
@@ -91,7 +89,7 @@ class Crew:
     # ---- sessions
 
     def open_card(self, card_id: str) -> dict[str, Any]:
-        """a card's session; an empty one with its crew when the card never had one"""
+        """a card's session; an empty one with the usual team when the card never had one"""
         with self._lock:
             found = self.store.session_of(card_id)
             if found:
@@ -101,9 +99,7 @@ class Crew:
             made = self.store.add_session(
                 card["project_id"], name, f"card/{name}-{card_id}", card_id
             )
-            build, review = self._labs_for_card()
-            self._add(made["id"], build, "builder", "edit")
-            self._add(made["id"], review, "reviewer", "review")
+            self._bring(made["id"], teams.default(self.store))
             self.store.add_message(
                 made["id"], "sys", "smortboard",
                 "nothing runs yet. say go, or what to watch out for, and the card starts.",
@@ -117,28 +113,30 @@ class Crew:
             made = self.store.add_session(project_id, f"session-{number}", "")
             branch = f"talk/session-{number}-{made['id']}"
             self.store.set_session(made["id"], branch=branch)
-            self._add(made["id"], self._labs()[0], "lead", "edit")
+            self._bring(made["id"], teams.listed(self.store)["solo"])
             self.store.add_message(
                 made["id"], "sys", "smortboard", "nothing runs yet. say what this is about."
             )
             return self.store.session(made["id"])
 
-    def _labs(self) -> list[str]:
-        """labs with an account, claude first; with none at all the crew is still shown"""
-        ready = set(profiles.configured_labs())
-        return [lab for lab in LABS.values() if lab in ready] or ["anthropic"]
+    def _bring(self, session_id: str, team: dict[str, Any]) -> None:
+        """this team instead of whoever is there; those who said something stay in the transcript"""
+        spoke = {message["author"] for message in self.store.messages(session_id)}
+        for agent in self.store.agents(session_id):
+            if agent["name"] in spoke or agent["tokens"]:
+                self.store.set_agent(agent["id"], gone=1)
+            else:
+                self.store.drop_agent(agent["id"])
+        for row in teams.usable(team):
+            self._add(session_id, row)
+        levels = {"planning": team["planning"], "reviewing": team["reviewing"]}
+        self.store.set_session(session_id, **levels)
 
-    def _labs_for_card(self) -> tuple[str, str]:
-        """codex builds and claude reviews; one lab does both when it is the only one"""
-        ready = self._labs()
-        return ready[-1], ready[0]
-
-    def _add(self, session_id: str, lab: str, role: str, mode: str, **pick: Any) -> dict[str, Any]:
-        model = pick.get("model") or catalog.pick_model(lab, role)
-        profile = profiles.pick_available(lab) or "default"
+    def _add(self, session_id: str, row: dict[str, Any]) -> dict[str, Any]:
+        profile = profiles.pick_available(row["lab"]) or "default"
         return self.store.add_agent(
-            session_id, role, lab=lab, profile=profile, model=model["id"],
-            effort=pick.get("effort") or model["default_effort"], mode=mode,
+            session_id, teams.called(row["job"]), lab=row["lab"], profile=profile,
+            model=row["model"], effort=row["effort"], **teams.JOBS[row["job"]],
         )  # fmt: skip
 
     def end(self, session_id: str) -> None:
@@ -187,8 +185,9 @@ class Crew:
         """the fixed list. nothing else is passed on, and never to a lab's own command line"""
         known = {
             "hire": self._hire, "fire": self._fire, "model": self._model, "effort": self._effort,
-            "mode": self._mode, "skill": self._skill, "stop": self._stop, "team": self._team,
-            "design": self._design, "end": lambda sid: self.end(sid),
+            "job": self._job, "skill": self._skill, "stop": self._stop, "team": self._team,
+            "save": self._save, "plan": self._plan, "review": self._review,
+            "end": lambda sid: self.end(sid),
         }  # fmt: skip
         if name not in known:
             raise Refused(f"there is no command {name}. these are all: {', '.join(known)}")
@@ -210,9 +209,8 @@ class Crew:
         raise Refused(f"there is no {name} in this session")
 
     def _hire(
-        self, session_id: str, lab: str, model: str, effort: str = "", mode: str = "edit",
-        role: str = "builder",
-    ) -> None:  # fmt: skip
+        self, session_id: str, lab: str, model: str, effort: str = "", job: str = "both"
+    ) -> None:
         if lab not in LABS:
             raise Refused(f"there is no lab {lab}. there is {', '.join(LABS)}")
         if LABS[lab] not in profiles.configured_labs():
@@ -220,11 +218,14 @@ class Crew:
         found = catalog.find_model(LABS[lab], model)
         if found is None:
             raise Refused(f"{lab} has no model {model}")
-        if mode not in MODES or role not in catalog.ROLES:
-            raise Refused(f"mode is {', '.join(MODES)} and role is {', '.join(catalog.ROLES)}")
+        if job not in teams.JOBS or job == "builds":
+            raise Refused("a new agent plans, reviews or does both. /job hands the building over")
+        if len(self.store.agents(session_id)) >= teams.MOST:
+            raise Refused(f"{teams.MOST} agents are enough. send one home first.")
         self._fits(LABS[lab], found, effort)
-        made = self._add(session_id, LABS[lab], role, mode, model=found, effort=effort)
-        self._tell(session_id, f"{made['name']} joined: {lab} {found['label']}, {mode}")
+        row = {"lab": LABS[lab], "model": found["id"], "job": job}
+        made = self._add(session_id, {**row, "effort": effort or found["default_effort"]})
+        self._tell(session_id, f"{made['name']} joined: {lab} {found['label']}")
 
     @staticmethod
     def _fits(lab: str, model: dict[str, Any], effort: str) -> None:
@@ -236,6 +237,8 @@ class Crew:
         agent = self._agent(session_id, name)
         if len(self.store.agents(session_id)) < 2:
             raise Refused("the last agent stays. end the session instead.")
+        if agent["builds"]:
+            raise Refused(f"{name} builds. hand that over first: /job <agent> builds")
         self.store.set_agent(agent["id"], gone=1)
         if self._runner is not None:
             self._runner.stop(self.store.session(session_id)["vm"], agent["id"])
@@ -258,11 +261,23 @@ class Crew:
         self.store.set_agent(agent["id"], effort=effort)
         self._tell(session_id, f"{name} is on {effort} effort from its next turn")
 
-    def _mode(self, session_id: str, name: str, mode: str) -> None:
-        if mode not in MODES:
-            raise Refused(f"mode is one of {', '.join(MODES)}")
-        self.store.set_agent(self._agent(session_id, name)["id"], mode=mode)
-        self._tell(session_id, f"{name} is in {mode} mode from its next turn")
+    def _job(self, session_id: str, name: str, job: str) -> None:
+        agent = self._agent(session_id, name)
+        if job not in teams.JOBS:
+            raise Refused(f"a job is one of {', '.join(teams.JOBS)}")
+        if teams.job_of(agent) == job:
+            return
+        if agent["builds"]:
+            raise Refused("someone has to build. give that job to another agent instead")
+        if job == "builds":
+            # one builder at any time: the old one goes on beside the new one
+            for other in self.store.agents(session_id):
+                if other["builds"]:
+                    self.store.set_agent(other["id"], **teams.JOBS["both"])
+                    self._tell(session_id, f"{other['name']} plans and reviews from its next turn")
+        self.store.set_agent(agent["id"], **teams.JOBS[job])
+        does = "plans and reviews" if job == "both" else job
+        self._tell(session_id, f"{name} {does} from its next turn")
 
     def _skill(self, session_id: str, name: str, skill: str) -> None:
         self._agent(session_id, name)
@@ -284,23 +299,38 @@ class Crew:
         if name:
             self._tell(session_id, f"{name} stopped. say something to it and it carries on.")
 
-    def _team(self, session_id: str, how: str) -> None:
-        if how not in ("together", "split"):
-            raise Refused("team is together or split")
-        self.store.set_session(session_id, split=int(how == "split"))
-        self._tell(
-            session_id, "from now on: " + ("one part each" if how == "split" else "together")
-        )
+    def _team(self, session_id: str, name: str) -> None:
+        found = teams.listed(self.store).get(name)
+        if found is None:
+            raise Refused(
+                f"there is no team {name}. there is {', '.join(teams.listed(self.store))}"
+            )
+        with self._lock:
+            if session_id in self._threads:
+                raise Refused("it is working. stop it first.")
+            self._bring(session_id, found)
+        self._tell(session_id, f"the team is now {name}")
 
-    def _design(self, session_id: str, how: str) -> None:
+    def _save(self, session_id: str, name: str) -> None:
+        teams.save(self.store, name, teams.of_session(self.store, self.store.session(session_id)))
+        self._tell(session_id, f"saved this team as {name}")
+
+    def _plan(self, session_id: str, level: str) -> None:
         session = self.store.session(session_id)
-        if how not in ("argue", "straight"):
-            raise Refused("design is argue or straight")
         if not session["card_id"] or session["phase"] != "new":
-            raise Refused("that is only a choice before a card starts")
-        self.store.set_session(session_id, argue=int(how == "argue"))
-        text = "they argue the design first" if how == "argue" else "the builder starts right away"
-        self._tell(session_id, text)
+            raise Refused("how much they plan is a choice before a card starts")
+        self._dial(session_id, "planning", level)
+
+    def _review(self, session_id: str, level: str) -> None:
+        if not self.store.session(session_id)["card_id"]:
+            raise Refused("only the work on a card is reviewed")
+        self._dial(session_id, "reviewing", level)
+
+    def _dial(self, session_id: str, which: str, level: str) -> None:
+        if level not in teams.LEVELS:
+            raise Refused(f"{which} is one of {', '.join(teams.LEVELS)}")
+        self.store.set_session(session_id, **{which: level})
+        self._tell(session_id, f"{which} is {level}")
 
     # ---- cards
 
@@ -357,7 +387,7 @@ class Crew:
                     self._run(session_id)
             except Hold as hold:
                 self._hold(session_id, hold)
-                if hold.reason in ("SPEND_CAP", "LIMIT"):
+                if hold.reason == "LIMIT":
                     # what was said before the question is no answer to it
                     with self._lock:
                         self._threads[session_id] = False
@@ -395,8 +425,8 @@ class Crew:
         if jobs:
             return
         if session["card_id"] and session["phase"] != "closed":
-            said = [m["text"].lower().strip(" .!") for m in room.orders(take=False)]
-            if landing and said and all(text in _GO for text in said):
+            said = room.orders(take=False)
+            if landing and said and only_go(said):
                 room.orders()
                 CardRun(room).land()
             else:
@@ -426,18 +456,14 @@ class Crew:
         if reason in ("DISAGREEMENT", "MERGE_CONFLICT", "TESTS_FAILED", "REVIEW_REJECTED"):
             return
         if session["phase"] in ("checking", "closed") or not session["card_id"]:
-            if reason in ("SPEND_CAP", "LIMIT"):
+            if reason == "LIMIT":
                 self._go_on(room, reason, room.orders(take=False))
             return
         self._go_on(room, reason, room.orders())
 
     def _go_on(self, room: Room, reason: str, orders: list[dict[str, Any]]) -> None:
         said = " ".join(m["text"].lower() for m in orders)
-        if reason == "SPEND_CAP":
-            if said.split()[:1] in (["no"], ["stop"], ["wait"]):
-                raise Hold(reason, "it stays paused. say go when it may spend more.")
-            room.lift_cap()
-        elif reason == "LIMIT":
+        if reason == "LIMIT":
             if "switch" in said:
                 self._switch_limited(room)
             elif "wait" in said:

@@ -195,14 +195,13 @@ class Room:
         space = self.space()
         pauses = list(RETRY_PAUSES)
         while True:
-            self._check_cap()
             agent = self.store.agent(agent["id"])
             if agent["stopped"]:
                 # stopped while no turn of it ran: during a test, a queue, another agent's turn
                 raise self._explain(agent, TurnFailed(agent, STOPPED, ""))
             env = self._env(agent["lab"], agent["profile"])
-            # only an agent in edit mode gets the main copy; a blind review never does
-            main = agent["mode"] == "edit" and not blind
+            # only the builder gets the main copy, and not even it when it reviews its own work
+            main = agent["builds"] and not blind
             workdir = space.workdir if main else space.copy(agent["name"])
             try:
                 return self.runner.run(
@@ -226,22 +225,6 @@ class Room:
         with ThreadPoolExecutor(len(agents)) as pool:
             waiting = [pool.submit(work, agent) for agent in agents]
         return [done.result() for done in waiting]
-
-    def _check_cap(self) -> None:
-        setting = self.store.settings()["cap"]
-        if setting == "none" or not self.session["card_id"]:
-            return
-        spent = sum(a["cost_usd"] for a in self.store.agents(self.id, everyone=True))
-        cap = float(setting.strip("$")) + self.data.get("extra_cap", 0.0)
-        if spent >= cap:
-            text = f"this card has used ${spent:.2f}, its cap is ${cap:.0f}. go on with another {setting}?"
-            raise Hold("SPEND_CAP", text)
-
-    def lift_cap(self) -> None:
-        setting = self.store.settings()["cap"]
-        if setting != "none":
-            more = self.data.get("extra_cap", 0.0) + float(setting.strip("$"))
-            self.save(extra_cap=more)
 
     def _at_limit(self, agent: dict[str, Any], failed: TurnFailed) -> None:
         """switches the account and returns, or raises the hold the setting asks for"""

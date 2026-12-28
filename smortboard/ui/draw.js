@@ -115,7 +115,7 @@ function drawTop(p, el) {
 
 const REASONS = {
   TESTS_FAILED: 'tests fail', REVIEW_REJECTED: 'review objects', DISAGREEMENT: 'they disagree', MERGE_CONFLICT: 'conflict',
-  LIMIT: 'at a limit', LIMIT_WAIT: 'waits for a limit', SPEND_CAP: 'at its cap', STOPPED: 'stopped', RESTARTED: 'restarted',
+  LIMIT: 'at a limit', LIMIT_WAIT: 'waits for a limit', STOPPED: 'stopped', RESTARTED: 'restarted',
   YOURS_TO_MERGE: 'yours to merge', BAD_LOGIN: 'login refused', NOTHING_BUILT: 'nothing built',
 };
 const doneSteps = s => s.steps.filter(step => step.state === 2).length;
@@ -163,8 +163,7 @@ function drawHead(p, el, s) {
   const card = cardById(p, s.card_id), n = s.steps.length, done = doneSteps(s), about = [];
   if (n) about.push(`<span title="steps finished, out of the steps the crew planned">${Math.round(done / n * 100)}% done <span class="dim">${done} of ${n} steps</span></span>`);
   about.push(`<span>${s.messages} <span class="dim">messages</span></span>`);
-  if (card && s.phase === 'new') about.push(`<span class="dim">${s.argue ? 'design first' : 'build straight away'}</span>`);
-  else if (!card && s.agents.length > 1) about.push(`<span class="dim">${s.split ? 'work is split' : 'all together'}</span>`);
+  if (card) about.push(`<span class="dim">planning ${s.planning}, review ${s.reviewing}</span>`);
   put($('.head', el), `<button class="plain about focus-glow focus-glow-soft" ${card ? 'data-do="CardDetails" data-k="cardof" data-r="head" data-t="its card"' : 'tabindex="-1"'}><span class="line"><span class="cream">${esc(s.name)}</span><span style="color:var(${STATE_COLOR[s.state]})">${s.ended ? 'ended' : STATE_WORD[s.state]}</span>${about.join('')}</span><div class="dim its">${card ? esc(card.title) : 'no card, just talking'}</div></button><button class="toggle" data-do="KeyV" data-k="talk" data-r="head" data-t="who talks">who talks</button>`);
 }
 
@@ -173,11 +172,11 @@ function drawCrew(p, el, s) {
   put($('.crew', el), [null, ...s.agents].map(a => {
     const name = a ? a.name : '', full = Math.round(a?.context_pct || 0);
     const total = a ? a.tokens : s.agents.reduce((sum, x) => sum + x.tokens, 0);
-    return `<button class="plain member focus-glow focus-glow-soft ${a ? '' : 'all'} ${name === picked ? 'on' : ''} ${full > 80 ? 'high' : ''}" data-agent="${esc(name)}" data-k="tab:${esc(name)}" data-r="a${esc(name)}" data-t="${esc(name || 'everyone')}" ${a ? `title="${esc(a.lab)} ${esc(a.label)}, ${a.effort || 'no'} effort, ${a.mode}, ${a.state}${a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : ''}"` : ''}>${a ? sign(a.lab) + tag(name) + (a.state === 'idle' ? '' : `<span class="dot full" style="--c:var(${STATE_COLOR[a.state] || '--rejected'})"></span>`) : '<span>everyone</span>'}<span class="used" title="tokens used in this session">${kilo(total)}</span>${a ? `<span class="context" title="how full its context is">${full}%</span><span class="fill"><i style="width:${Math.min(100, full)}%"></i></span>` : ''}</button>`;
+    return `<button class="plain member focus-glow focus-glow-soft ${a ? '' : 'all'} ${name === picked ? 'on' : ''} ${full > 80 ? 'high' : ''}" data-agent="${esc(name)}" data-k="tab:${esc(name)}" data-r="a${esc(name)}" data-t="${esc(name || 'everyone')}" ${a ? `title="${esc(a.lab)} ${esc(a.label)}, ${a.effort || 'no'} effort, ${JOBS[a.job]}, ${a.state}${a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : ''}"` : ''}>${a ? sign(a.lab) + tag(name) + (a.state === 'idle' ? '' : `<span class="dot full" style="--c:var(${STATE_COLOR[a.state] || '--rejected'})"></span>`) : '<span>everyone</span>'}<span class="used" title="tokens used in this session">${kilo(total)}</span>${a ? `<span class="context" title="how full its context is">${full}%</span><span class="fill"><i style="width:${Math.min(100, full)}%"></i></span>` : ''}</button>`;
   }).join(''));
 }
 
-const KINDS = {approach: 'its approach', design: 'the design note', review: 'the final review', note: 'a note'};
+const KINDS = {approach: 'its approach', design: 'the plan', review: 'its review', note: 'a note'};
 function lineOf(m) {
   if (m.kind === 'you') return `<p class="you">❯ ${m.target === 'everyone' ? '' : `<span class="dim">to ${esc(m.target)}:</span> `}${linked(m.text)}</p>`;
   if (m.kind === 'tool') return `<p class="tool">· ${esc(m.author)} ${esc(m.text)}</p>`;
@@ -274,9 +273,8 @@ function footKeys(p) {
     return arrowKeys() + (card ? key('enter', 'its session') + key('space', 'details') : '') + (card?.status === 'checking' ? key('a', 'accept') : '') + key('n', 'new card') + key('.', look().session ? 'close session' : 'session next to it') + key('p', 'all projects') + key('esc', 'close');
   }
   const press = /^(cardof|talk|new)$/.test(look().focus);
-  const team = !s ? '' : s.card_id ? s.phase === 'new' ? key('t', s.argue ? 'build straight away' : 'design first') : '' : key('t', 'split');
   const accept = s && cardById(p, s.card_id)?.status === 'checking' ? key('a', 'accept') : '';
-  return arrowKeys() + (s ? key('enter', press ? 'press' : 'type') : '') + key('esc', 'close') + (s ? accept + key('h', 'hire') + key('f', 'fire') + key('e', 'adjust') + key('+ -', 'effort') + key('s', 'skill') + team + key('v', 'who talks') : '');
+  return arrowKeys() + (s ? key('enter', press ? 'press' : 'type') : '') + key('esc', 'close') + (s ? accept + key('h', 'hire') + key('f', 'fire') + key('e', 'adjust') + key('+ -', 'effort') + key('s', 'skill') + key('t', 'team') + key('v', 'who talks') : '');
 }
 function arrowKeys() {
   const signs = [['←', 'ArrowLeft'], ['↑', 'ArrowUp'], ['↓', 'ArrowDown'], ['→', 'ArrowRight']];

@@ -1,25 +1,43 @@
 # how it works
 
+## who works on it
+
+exactly one agent builds, and only its changes count. up to three others plan with it, review it, or
+both, each in its own copy.
+
+| team | who | planning | review |
+|---|---|---|---|
+| solo | a builder | low | low |
+| pair, the usual one | a builder and one partner | medium | medium |
+| trio | a builder and two partners | high | high |
+
+`t` picks a team. change an agent or a dial, then `s` in the same dialog saves it as your own, for
+every project. settings hold the team a new card gets.
+
+| | planning | review |
+|---|---|---|
+| low | the builder starts at once | one agent, real bugs only |
+| medium | the builder writes a plan that says when it is done, the others object, two rounds at most | everyone who reviews. the builder fixes it or argues back |
+| high | everyone proposes without seeing the others, then the same | the same, and each writes tests that try to break it |
+
 ## what a card goes through
 
 | step | what happens |
 |---|---|
-| to do | written, nothing runs. opening it gives it a builder and a reviewer. say go |
-| argue | both write an approach without seeing the other's, then object to each other's. two rounds at most |
-| design note | what they agreed on, and the steps. an objection still open goes to you |
+| to do | written, nothing runs. opening it gives it its team. say go |
+| plan | see above. an objection still open goes to you if it is hard to undo |
 | build | the builder works through the steps and commits |
 | test | smortboard runs the test command on a fresh checkout of what was committed |
-| review | the reviewer, with a fresh head: the card, the design note and the diff, not the talk |
-| fix | tests or review said no: back to the builder, twice at most, then it asks you |
+| review | with a clean memory: the card, what done means and the diff, not the plan or the talk |
+| fix | back to the builder until nobody has an open objection. it asks you after five rounds, or when a round changed nothing |
 | checking | a pull request is open. `a` accepts, and merges the exact commit that was tested and reviewed |
 
 **an objection needs evidence**: a file, a line, a command. one without does not hold anything up.
+**tests have the last word**: an objection that came with a failing test closes when that test passes.
 
 **when it needs you** the card goes to attention and the question stands out in the session. your
-answer goes on from the same place, also after a restart. if they cannot agree and you are away, they
-go on only when the choice is easy to undo, and the pull request says so at its top.
-
-`t` before the start switches a card to build straight away, without the argument.
+answer goes on from the same place, also after a restart, and settles what was open. if they cannot
+agree on the plan and you are away, they go on only when the choice is easy to undo, and the pull request says so at its top.
 
 ## keys
 
@@ -34,7 +52,7 @@ go on only when the choice is easy to undo, and the pull request says so at its 
 | `1`-`9` | a session |
 | `o` | settings and accounts |
 | on a card | `enter` its session, `space` details, `e` change, `a` accept, `x` reject, `del` remove |
-| in a session | `enter` type, `h` hire, `f` fire, `e` adjust, `+` `-` effort, `s` skill, `v` who talks, `t` design first or not |
+| in a session | `enter` type, `h` hire, `f` fire, `e` adjust, `+` `-` effort, `s` skill, `t` team, `v` who talks |
 
 ## commands
 
@@ -44,18 +62,18 @@ type `/` for the list. with an agent picked in the roster, commands and messages
 |---|---|
 | `/message <agent> <text>`, `@<agent> <text>` | say something to one agent |
 | `/hire`, `/fire` | bring one in, send one home. what it said stays |
-| `/model`, `/effort`, `/mode` | takes effect with its next turn. modes: plan, edit, review |
+| `/model`, `/effort` | takes effect with its next turn |
+| `/job` | who builds, and who plans, reviews or does both |
 | `/skill` | run a skill from the repo or from your own `~/.claude/skills` |
 | `/stop` | stop one agent, or all |
-| `/team` | without a card: work together, or split the work |
-| `/design` | with a card, before it starts: argue first, or build straight away |
+| `/team`, `/save` | bring in a team, save these agents as one |
+| `/plan`, `/review` | low, medium or high |
 | `/end` | end the session. the container goes, transcript and branch stay |
 
 ## settings
 
-four, all in `o`: does a finished card wait for you (per project), what happens at a usage limit, a
-spend cap per card, how many sessions work at once. the cap counts what a lab reports. claude reports
-a cost, codex does not, so a codex agent never reaches it.
+four, all in `o`: does a finished card wait for you (per project), the team for a new card, what happens
+at a usage limit, how many sessions work at once.
 
 ## security
 

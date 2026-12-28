@@ -18,18 +18,20 @@ from smortboard.store.schema import APPLICATION_ID, MIGRATIONS
 SETTINGS = {
     # what a session does when an account runs into its limit
     "limit": ("ask me", ("wait", "ask me", "switch")),
-    "cap": ("none", ("none", "$5", "$10", "$25")),
     "many": ("4", ("2", "4", "8")),
+    # the team a new card gets; None: any name, whoever sets it checks that there is one
+    "team": ("pair", None),
 }
-_JSON = {"steps", "data", "totals"}
+_JSON = {"steps", "data", "totals", "test"}
 _WRITABLE = {
     "projects": {"name", "base", "test_command", "merge", "position"},
     "cards": {"title", "body", "status", "reason", "branch", "sha", "pr_url", "position"},
     "sessions": {
-        "name", "branch", "workdir", "state", "split", "argue", "phase", "steps", "data", "ended",
+        "name", "branch", "workdir", "state", "planning", "reviewing", "phase", "steps", "data",
+        "ended",
     },
     "agents": {
-        "profile", "model", "effort", "mode", "stopped", "gone", "busy", "thread", "totals",
+        "profile", "model", "effort", "builds", "plans", "reviews", "stopped", "gone", "busy", "thread", "totals",
         "seen", "tokens", "cost_usd", "context_pct",
     },
 }  # fmt: skip
@@ -234,15 +236,15 @@ class Store:
     def agent(self, agent_id: str) -> dict[str, Any]:
         return self._get("agents", agent_id)
 
-    def add_agent(self, session_id: str, role: str, **values: Any) -> dict[str, Any]:
-        """a second builder is builder-2; a name is never reused, the transcript keeps the old one"""
+    def add_agent(self, session_id: str, called: str, **values: Any) -> dict[str, Any]:
+        """a second partner is partner-2; a name is never reused, the transcript keeps the old one"""
         taken = {agent["name"] for agent in self.agents(session_id, everyone=True)}
-        name, number = role, 2
+        name, number = called, 2
         while name in taken:
-            name, number = f"{role}-{number}", number + 1
+            name, number = f"{called}-{number}", number + 1
         agent_id = new_id()
         self._insert("agents", {
-            "id": agent_id, "session_id": session_id, "name": name, "role": role,
+            "id": agent_id, "session_id": session_id, "name": name,
             "position": self._next("agents", "position", "session_id", session_id), **values,
         })  # fmt: skip
         self.on_change(session_id)
@@ -252,6 +254,13 @@ class Store:
         row = self._update("agents", agent_id, values)
         self.on_change(row["session_id"])
         return row
+
+    def drop_agent(self, agent_id: str) -> None:
+        """for one that never said anything; everyone else only goes, so the transcript reads on"""
+        row = self.agent(agent_id)
+        with self._lock:
+            self._db.execute("DELETE FROM agents WHERE id = ?", (agent_id,))
+        self.on_change(row["session_id"])
 
     def spend(self, agent_id: str, tokens: int, cost_usd: float) -> None:
         """added in sql, since a hire and a turn can write the same row at once"""
@@ -299,13 +308,19 @@ class Store:
         )
 
     def add_objection(
-        self, session_id: str, author: str, claim: str, evidence: str, round_: int
+        self,
+        session_id: str,
+        author: str,
+        claim: str,
+        evidence: str,
+        round_: int,
+        test: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             number = self._next("objections", "number", "session_id", session_id)
             row_id = self._insert("objections", {
                 "session_id": session_id, "number": number, "author": author, "claim": claim,
-                "evidence": evidence, "round": round_,
+                "evidence": evidence, "round": round_, "test": test or {},
             })  # fmt: skip
         self.on_change(session_id)
         return self._get("objections", row_id)
@@ -319,6 +334,10 @@ class Store:
             )
         self.on_change(self._get("objections", row_id)["session_id"])
 
+    def hand_objection(self, row_id: int, author: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE objections SET author = ? WHERE id = ?", (author, row_id))
+
     def clear_objections(self, session_id: str) -> None:
         with self._lock:
             self._db.execute("DELETE FROM objections WHERE session_id = ?", (session_id,))
@@ -331,10 +350,27 @@ class Store:
         return {key: saved.get(key, default) for key, (default, _) in SETTINGS.items()}
 
     def set_setting(self, key: str, value: str) -> None:
-        if key not in SETTINGS or value not in SETTINGS[key][1]:
+        choices = SETTINGS[key][1] if key in SETTINGS else ()
+        if choices is not None and value not in choices:
             raise ValueError(f"no setting {key} = {value}")
         with self._lock:
             self._db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, value))
+        self.on_change(None)
+
+    def teams(self) -> dict[str, dict[str, Any]]:
+        rows = self._all("SELECT * FROM teams ORDER BY name")
+        return {row["name"]: json.loads(row["value"]) for row in rows}
+
+    def save_team(self, name: str, value: dict[str, Any]) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT OR REPLACE INTO teams VALUES (?, ?)", (name, json.dumps(value))
+            )
+        self.on_change(None)
+
+    def drop_team(self, name: str) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM teams WHERE name = ?", (name,))
         self.on_change(None)
 
     def windows(self) -> dict[tuple[str, str], list[dict[str, Any]]]:

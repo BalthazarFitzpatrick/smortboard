@@ -117,7 +117,9 @@ def test_mistakes_get_an_answer(api, project):
     assert api("POST", command, {"words": []}) == (400, {"error": "name is missing"})
     assert api("GET", "/api/sessions/00000000/messages")[0] == 404
     assert api("GET", "/api/nothing")[0] == 404
-    assert api("POST", "/api/settings", {"key": "cap", "value": "$1"})[0] == 400
+    assert api("POST", "/api/settings", {"key": "many", "value": "1"})[0] == 400
+    assert api("POST", "/api/settings", {"key": "team", "value": "nobody"})[0] == 400
+    assert api("DELETE", "/api/teams/pair")[0] == 400
     assert api("PATCH", f"/api/projects/{project['id']}", {"merge": "always"})[0] == 400
 
 

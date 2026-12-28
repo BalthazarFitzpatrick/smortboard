@@ -10,7 +10,7 @@ from smortboard.crew import crew as crew_module
 from smortboard.crew.crew import Crew
 from smortboard.crew.turns import TurnFailed
 from tests.fakes import deliver, git
-from tests.test_crew_card import Agents, GitHub, approach, commit, stubborn
+from tests.test_crew_card import Agents, GitHub, commit, risky, stubborn
 from tests.test_crew_talk import reply
 
 pytestmark = pytest.mark.posix_only
@@ -96,7 +96,7 @@ def test_stop_holds_even_with_a_message_waiting(desk):
 
 
 def test_stop_between_two_turns_holds(desk):
-    board = desk(Agents(sign=lambda *_: board.crew.command(board.sid, "stop", [])))
+    board = desk(Agents(judge=lambda *_: board.crew.command(board.sid, "stop", [])))
     board.say("go")
     assert not board.tasks("build") and board.card["reason"] == "STOPPED"
 
@@ -106,7 +106,7 @@ def test_a_build_that_broke_off_after_its_commit_counts(desk):
         if n == 1:
             commit(workdir, "report.py", "done\n")
             raise TurnFailed(agent, "CRASH", "x")
-        return {"summary": "it is all committed", "left_the_note": ""}
+        return {"summary": "it is all committed", "left_the_plan": ""}
 
     board = desk(Agents(build=build))
     board.say("go")
@@ -118,12 +118,12 @@ def test_a_rewritten_branch_goes_back_to_the_builder(desk):
     def build(agent, task, workdir, n):
         if n == 2:
             git(workdir, "commit", "-q", "--amend", "-m", "amended")
-            return {"summary": "amended", "left_the_note": ""}
+            return {"summary": "amended", "left_the_plan": ""}
         if "was rewritten" in task:
             ref = f"refs/heads/{board.session['branch']}"
             git(workdir, "fetch", "-q", "origin", ref)
             git(workdir, "merge", "-q", "-s", "ours", "-m", "back", "FETCH_HEAD")
-            return {"summary": "brought back", "left_the_note": ""}
+            return {"summary": "brought back", "left_the_plan": ""}
 
     board = desk(Agents(build=build))
     board.say("go")
@@ -150,7 +150,7 @@ def test_a_file_that_is_not_utf8_does_not_stop_a_card(desk):
         with open(f"{workdir}/a.csv", "wb") as handle:
             handle.write("caf\xe9;1\n".encode("latin-1"))
         commit(workdir, "b.py", "x\n")
-        return {"summary": "built", "left_the_note": ""}
+        return {"summary": "built", "left_the_plan": ""}
 
     board = desk(Agents(build=build))
     board.say("go")
@@ -158,7 +158,7 @@ def test_a_file_that_is_not_utf8_does_not_stop_a_card(desk):
 
 
 def test_an_answer_to_one_agent_settles_a_disagreement(desk):
-    board = desk(Agents(verdict=stubborn, approach=lambda *_: approach(touches=["stored data"])))
+    board = desk(Agents(judge=stubborn, revise=risky))
     board.say("go")
     assert board.card["reason"] == "DISAGREEMENT"
     board.say("use the helper", "builder")

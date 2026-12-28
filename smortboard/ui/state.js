@@ -6,7 +6,7 @@ const laneColor = lane => `var(${LANE_COLOR[lane] || '--' + lane})`;
 const STATE_COLOR = {working: '--doing', queued: '--checking', waiting: '--attention-state', done: '--accepted', idle: '--todo'};
 const STATE_WORD = {working: 'working', queued: 'queued', waiting: 'needs you', done: 'done', idle: 'idle'};
 
-let board = {projects: [], accounts: [], labs: [], settings: {}, choices: {}, roles: []};
+let board = {projects: [], accounts: [], labs: [], settings: {}, choices: {}, teams: []};
 // session id -> its messages, in order
 const talks = {};
 // what is open and focused in each project, by project id

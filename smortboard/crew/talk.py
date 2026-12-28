@@ -46,8 +46,7 @@ def talk(room: Room) -> str:
 
 
 def _turn(room: Room, agent: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
-    split = room.session["split"] and len(names) > 1
-    how = "" if len(names) < 2 else briefs.SPLIT if split else briefs.TOGETHER
+    how = briefs.TOGETHER if len(names) > 1 else ""
     schema = forms.talk_form([name for name in names if name != agent["name"]])
     reply = room.turn(agent, briefs.TALK.format(how=how), schema)
     for message in reply["messages"]:
