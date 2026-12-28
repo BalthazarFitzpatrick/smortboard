@@ -744,3 +744,15 @@ def test_only_the_first_review_writes_new_tests_until_the_user_wants_more(desk):
     assert "what changed since" in second
     board.say("sort it by day as well")
     assert "try to break it" in board.tasks("review")[-1][1]
+
+
+def test_the_same_finding_counts_again_after_a_change(desk):
+    def review(agent, task, workdir, n):
+        return reviewed(("report.py", "leaks a key")) if n in (1, 3) else None
+
+    board = desk(Agents(review=review))
+    board.say("go")
+    board.say("sort it by day as well")
+    assert board.card["status"] == "checking"
+    claims = [o["claim"] for o in board.store.objections(board.sid)]
+    assert claims.count("leaks a key") == 2
