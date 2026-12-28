@@ -3,14 +3,14 @@
 import shutil
 from typing import Any
 
-from smortboard import profiles
+from smortboard import kit, profiles
 from smortboard.engine import template
 from smortboard.engine.vm import SbxDriver, VmError, sbx_available
 from smortboard.labs.registry import NAMES
 
 
 def run_checks() -> list[dict[str, Any]]:
-    return [*_containers(), _accounts(), _github()]
+    return [*_containers(), _accounts(), _github(), *_kit()]
 
 
 def _row(name: str, ok: bool, fix: str = "", needed: bool = True) -> dict[str, Any]:
@@ -42,3 +42,9 @@ def _accounts() -> dict[str, Any]:
 def _github() -> dict[str, Any]:
     fix = "install `gh` and run `gh auth login`. without it a finished card stays a local branch"
     return _row("gh is installed", shutil.which("gh") is not None, fix, needed=False)
+
+
+def _kit() -> list[dict[str, Any]]:
+    # only shown when something is wrong: most people have no such file
+    found = kit.own_problems()
+    return [_row("your kit is readable", False, "; ".join(found), needed=False)] if found else []

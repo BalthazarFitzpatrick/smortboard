@@ -17,7 +17,7 @@ from typing import IO, Any
 
 from smortboard.crew import briefs, forms, memory
 from smortboard.engine.vm import VmDriver
-from smortboard.labs.base import CRASH, Result, Turn
+from smortboard.labs.base import CRASH, Result, Turn, TurnKit
 from smortboard.labs.registry import NAMES, get_adapter
 from smortboard.store.api import Store
 
@@ -71,6 +71,8 @@ class TurnRunner:
         self.driver = driver
         self._live: dict[str, subprocess.Popen] = {}
         self._stopped: set[str] = set()
+        # the tools each agent used in its turn
+        self._tools: dict[str, set[str]] = {}
         self._lock = threading.Lock()
 
     def run(
@@ -84,8 +86,14 @@ class TurnRunner:
         check: Check | None = None,
         on_step: Callable[[int], None] = lambda number: None,
         blind: bool = False,
+        kit: TurnKit | None = None,
+        start: str = "",
+        check_end: Callable[[set[str]], list[str]] = lambda tools: [],
     ) -> dict[str, Any]:
-        """the filled in form, or TurnFailed. blind runs a fresh agent that sees no record"""
+        """the filled in form, or TurnFailed. blind runs a fresh agent that sees no record. start
+        goes in front of the task; check_end says what is missing, given the tools it used"""
+        task = f"{start}\n\n{task}" if start else task
+        self._tools[agent["id"]] = set()
         crew = self.store.agents(session["id"])
         agent = self.store.agent(agent["id"])
         # what is left to say later stands in the form, after everything the step itself needs
@@ -102,6 +110,7 @@ class TurnRunner:
             schema=form,
             thread=None if blind or full else agent["thread"],
             before={} if blind or full else agent["totals"],
+            kit=kit,
         )
         self.store.set_agent(agent["id"], busy=1)
 
@@ -124,6 +133,18 @@ class TurnRunner:
                 wrong = self._wrong(agent, result, schema, check)
                 if wrong:
                     raise TurnFailed(agent, WRONG_FORM, wrong)
+            missing = check_end(self._tools[agent["id"]])
+            if missing:
+                turn = replace(turn, thread=result.thread, before=result.totals)
+                said = "before this turn ends:\n" + "\n".join(missing)
+                said += "\n\ndo that, then send the whole reply again."
+                second = self._attempt(session, agent, turn, said, workdir, env, on_step)
+                # the first reply was good, so trouble in this extra round does not lose it
+                if not second.reason and not self._wrong(agent, second, schema, check):
+                    result = second
+                for line in check_end(self._tools[agent["id"]]):
+                    text = f"{agent['name']} was told once and went on without: {line}"
+                    self.store.add_message(session["id"], "sys", "smortboard", text)
             if not blind:
                 self.store.set_agent(
                     agent["id"],
@@ -252,6 +273,7 @@ class TurnRunner:
                 if event.kind == "text":
                     held = event.text
                 elif event.kind == "tool":
+                    self._tools.setdefault(agent["id"], set()).add(event.data.get("tool") or "")
                     done = _STEP.findall(event.text)
                     # a call that only reports a step moves the count; it is not worth a line
                     if not done or not event.text.startswith("ran echo"):

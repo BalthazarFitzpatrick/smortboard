@@ -25,6 +25,7 @@ smortboard/
   labs/      one adapter per lab: its command line in, neutral events out. catalog.json lists models
   engine/    sbx vms, credentials, git between vm and host, the container image
   crew/      forms the agents answer in, briefs, one turn, one room, a card's phases, free talk
+  kit.py     mcp servers, skills and hooks for every agent, out of kit.toml
   server/    http api, change stream, access key, assets (own files first, then ui_base)
   ui/        the page: state.js, draw.js, dialogs.js, command.js, keys.js. no build step
 ```

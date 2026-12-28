@@ -1,10 +1,12 @@
 """the page in a real headless browser, on a real server with scripted agents"""
 
+import json
 import os
 import time
 
 import pytest
 
+from smortboard import kit
 from tests.test_api import KEY, Client
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -242,6 +244,32 @@ def test_a_team_is_picked_changed_and_saved(page, api):
     page.see(".commands", "real bugs only")
     page.press("Enter")
     page.see(".log .sys", "reviewing is low")
+
+
+def test_the_kit_lists_everything_and_switches_it(page, api, tmp_path):
+    seed(api, page)
+    kit.user_file().write_text(
+        '[mcp.files]\ncommand = "npx some-server"\n[mcp.gone]\noff = true\n[tools]\n'
+        '[[hook]]\nwhen = "before tool"\nmatch = "Bash: git push*"\ndeny = "not you"\n'
+    )
+    for number in range(20):
+        folder = api.repo / f".claude/skills/skill-{number}"
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text("---\ndescription: what it is for\n---\n")
+    page.press("o")
+    page.see(".pop", "servers, skills and hooks")
+    page.press("k")
+    page.see(".pop", "there is no [tools]")
+    page.see(".opt.on", "codegraph serve")
+    page.shot("kit")
+    page.press("ArrowDown", "ArrowRight")
+    page.see(".opt.on .toggle.on", "off")
+    off = json.loads(api.store.settings()["kit_off"])
+    assert off == ["mcp:files"]
+    page.press("ArrowUp", "ArrowUp")
+    page.see(".opt.on", "skill-9")
+    assert page.tab.locator(".opt.on").is_visible()
+    page.shot("kit-end")
 
 
 def test_a_change_elsewhere_keeps_the_line_and_the_dialog(page, api):

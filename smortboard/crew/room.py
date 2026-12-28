@@ -4,6 +4,7 @@ a room never waits on a person. when it needs one it writes the question, saves 
 returns; the next message wakes it up at the same place. that also makes a restart harmless
 """
 
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -12,10 +13,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from smortboard import kit as kits
 from smortboard import profiles
 from smortboard.crew.turns import STOPPED, WRONG_FORM, Check, TurnFailed, TurnRunner
 from smortboard.engine import credentials, git_bridge, template
 from smortboard.engine.git_bridge import BridgeRefused
+from smortboard.engine.kit_vm import KitVm
 from smortboard.engine.vm import VmDriver, VmError, VmSpec
 from smortboard.engine.workspace import Workspace, WorkspaceError
 from smortboard.labs.base import AUTH, CRASH, LIMIT, UNREACHABLE
@@ -23,6 +26,9 @@ from smortboard.labs.registry import NAMES
 from smortboard.store.api import Store
 
 RETRY_PAUSES = (5, 30)
+# a command of the kit at the start or the end of a turn
+HOOK_SECONDS = 300
+_STAGES = {"plan": "plan", "build": "build", "fix": "build"}
 # when a lab does not say when its limit resets
 UNKNOWN_RESET_SECONDS = 1800
 
@@ -65,6 +71,7 @@ class Room:
         self._data_lock = threading.Lock()
         self._vm_lock = threading.Lock()
         self._space: Workspace | None = None
+        self._kit: KitVm | None = None
 
     # ---- state
 
@@ -140,7 +147,7 @@ class Room:
             put = git_bridge.settle_saved(project["path"], session["branch"], base)
             if put:
                 self.note(f"its last commits are on branch {put}")
-            self._space = None
+            self._space = self._kit = None
         self.store.set_session(self.id, ended=1, state="done", workdir=None)
 
     def _open_vm(self) -> Workspace:
@@ -160,6 +167,8 @@ class Room:
             for agent in self.store.agents(self.id):
                 # the threads lived in the old vm
                 self.store.set_agent(agent["id"], thread=None, totals={})
+            self.save(kit={})
+            self._kit = None
         where = self.driver.exec(vm, ["sh", "-c", 'echo "$WORKSPACE_DIR"'], check=True)
         workdir = where.stdout.strip() or str(Path(project["path"]).resolve())
         self.store.set_session(self.id, workdir=workdir)
@@ -217,22 +226,21 @@ class Room:
         space = self.space()
         pauses = list(RETRY_PAUSES)
         while True:
-            self.check_leaving()
-            agent = self.store.agent(agent["id"])
-            if agent["gone"]:
-                raise Left(agent["name"])
-            if agent["stopped"]:
-                # stopped while no turn of it ran: during a test, a queue, another agent's turn
-                raise self._explain(agent, TurnFailed(agent, STOPPED, ""))
+            agent = self._still_here(agent)
             env = self._env(agent["lab"], agent["profile"])
             # only the builder gets the main copy, and not even it when it reviews its own work
             main = agent["builds"] and not blind
             workdir = space.workdir if main else space.copy(agent["name"])
+            stage = "review" if blind else _STAGES.get(self.session["phase"], "")
+            extras = self._extras(agent, stage, workdir, env)
+            # that can take minutes, and a stop finds no turn to end meanwhile
+            agent = self._still_here(agent)
             try:
                 try:
                     return self.runner.run(
-                        self.session, agent, task, schema, workdir, env, check, on_step, blind
-                    )
+                        self.session, agent, task, schema, workdir, env, check, on_step, blind,
+                        **extras,
+                    )  # fmt: skip
                 finally:
                     if main:
                         self._save_work(space)
@@ -245,6 +253,54 @@ class Room:
                     self._at_limit(agent, failed)
                 else:
                     raise self._explain(agent, failed) from failed
+
+    def _still_here(self, agent: dict[str, Any]) -> dict[str, Any]:
+        self.check_leaving()
+        agent = self.store.agent(agent["id"])
+        if agent["gone"]:
+            raise Left(agent["name"])
+        if agent["stopped"]:
+            # stopped while no turn of it ran: during a test, a queue, another agent's turn
+            raise self._explain(agent, TurnFailed(agent, STOPPED, ""))
+        return agent
+
+    def _extras(
+        self, agent: dict[str, Any], stage: str, workdir: str, env: dict[str, str]
+    ) -> dict[str, Any]:
+        """the kit for this turn, read again each time, so a change needs no new session"""
+        path, vm = self.project["path"], self.session["vm"]
+        kit = kits.load(path, self.store).on()
+        with self._vm_lock:
+            if self._kit is None:
+                state, save = self.data.get("kit", {}), lambda values: self.save(kit=values)
+                self._kit = KitVm(self.driver, vm, self.session["workdir"], state, save, self.note)
+        ready = self._kit.ready(kit, path, agent["id"], stage, workdir, env.get("CODEX_HOME", ""))
+
+        have = {server["name"] for server in ready.servers}
+
+        def run(command: str) -> str | None:
+            # the line break ends a comment at the end of the command
+            argv = ["sh", "-c", f"({command}\n) 2>&1"]
+            try:
+                done = self.driver.exec(vm, argv, workdir=workdir, timeout=HOOK_SECONDS)
+            except subprocess.TimeoutExpired:
+                return f"`{command}` took longer than {HOOK_SECONDS} seconds"
+            return f"`{command}` failed:\n{done.stdout[-3000:]}" if done.returncode else None
+
+        def check_end(tools: set[str]) -> list[str]:
+            lines = []
+            for hook in kit.hooks_at("turn end", stage):
+                if hook.action == "run":
+                    lines.append(run(hook.text))
+                elif kits.can_use(hook.text, have) and not kits.used(hook.text, tools):
+                    lines.append(f"use the tool {hook.text}, which this project asks for")
+            return [line for line in lines if line]
+
+        first = [
+            run(hook.text) if hook.action == "run" else hook.text
+            for hook in kit.hooks_at("turn start", stage)
+        ]
+        return {"kit": ready, "start": "\n".join(filter(None, first)), "check_end": check_end}
 
     def _save_work(self, space: Workspace) -> None:
         """what the builder committed, copied into the user's repo. trouble here never stops a turn"""

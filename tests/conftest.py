@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from smortboard import profiles
+from smortboard import profiles, skills
 from smortboard.crew.crew import Crew
 from smortboard.store import Store
 from tests.fakes import FolderDriver, Script, deliver, make_repo
@@ -14,6 +14,10 @@ from tests.fakes import FolderDriver, Script, deliver, make_repo
 def _isolated_profiles_state(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("APPDATA", str(tmp_path))
+    # nor the skills of that person, nor an index of every little test repo
+    monkeypatch.setattr(skills, "HOME", tmp_path / "home")
+    (tmp_path / "smortboard").mkdir()
+    (tmp_path / "smortboard" / "kit.toml").write_text("[mcp.codegraph]\noff = true\n")
     monkeypatch.setenv("SMORTBOARD_PROFILES_STATE_PATH", str(tmp_path / "profiles.json"))
     monkeypatch.setenv("SMORTBOARD_CARD_TOKEN_PATH", str(tmp_path / "card_token"))
 
