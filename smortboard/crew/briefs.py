@@ -218,7 +218,8 @@ edits the same plan. as it stands now:
 
 change it once something is settled. leave `text` empty and `cards` a list without rows to change nothing.
 - text: the whole text as it should be now, at most two pages: the goal, how one sees it is reached,
-  what is decided and why, what is left out, what is still open. no list of the cards.
+  what is decided and why, what is left out, what is still open. no list of the cards,
+  and no handover, which has its own place.
 - cards: only those you add, change or drop, each one complete. a small team that never saw this talk
   builds a card and ships it as one pull request that can be tested alone. prefer few cards with a
   whole result each over many small ones.
