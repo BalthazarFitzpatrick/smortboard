@@ -10,6 +10,8 @@ when they cannot agree. `main` is off limits to all of them.
 
 - **one screen per project.** `,` slides the board in from the left, `.` slides a session in from
   the right. `shift` + up or down goes to the next project, `p` shows all of them.
+- **it starts with a plan.** `l` talks it through with a partner who reads the code. approve it, and it
+  becomes cards. one that needs another starts by itself once that one is merged. plan again any time.
 - **a card is a unit of work**, not a small task. open it with `enter`, say go.
 - **one builds, the others keep it honest.** alone, as a pair or as a trio, with two dials: how much
   they plan before, and how hard they review after. save your own mix as a team.
@@ -18,6 +20,8 @@ when they cannot agree. `main` is off limits to all of them.
   the tests pass is not a pass.
 - **a clean memory at the end.** the review sees the card, what done means and the diff, not the talk
   before it.
+- **the same tools for everyone.** one file with mcp servers, skills and small hooks reaches every
+  agent of every lab. codegraph is on from the start.
 - **then a pull request.** it waits for your yes, or merges by itself if you set the project to free.
 - **sessions without a card** are just talk: hire who you want, ask them things.
 
@@ -38,8 +42,8 @@ uv run smortboard accounts add claude <name>
 uv run smortboard
 ```
 
-`uv run smortboard check` names whatever is still missing. in the page: `n` adds a project, `,` then
-`n` writes a card, `enter` opens it.
+`uv run smortboard check` names whatever is still missing. in the page: `n` adds a project, `l`
+opens its plan, `,` then `n` writes a card by hand.
 
 ## more
 

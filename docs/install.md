@@ -31,6 +31,8 @@
    uv run smortboard accounts add codex <name> --from ~/.codex/auth.json
    ```
 
+   a key for an mcp server on the web: `uv run smortboard secrets add <name>`.
+
    `accounts use` picks the one new agents get, `accounts renew` replaces a login that ran out.
 
 5. **check and start.** `uv run smortboard check`, then `uv run smortboard`. it opens the page with a
@@ -43,8 +45,7 @@
 - **the branch** work starts from and goes back to. use `development`, not `main`: smortboard never
   merges into `main`, `master` or `trunk`, there a finished card waits for you to merge it.
 - **the test command.** it runs in the container on a fresh checkout, so it has to install what it
-  needs: `uv run pytest -q` does. the image has python, uv and git but **no node**, so a node project's
-  tests do not run there yet. without a command, only the reviewer checks.
+  needs: `uv run pytest -q` does. the image has python, uv, git and node, but no rust, go or java. without a command, only the reviewer checks.
 
 ## from the first version
 
@@ -60,6 +61,7 @@ over by themselves. closed cards, costs and transcripts do not come along.
 | | macos | linux | windows |
 |---|---|---|---|
 | the board | `~/Library/Application Support/smortboard/board.db` | `~/.local/share/smortboard/board.db` | `%LOCALAPPDATA%\smortboard\smortboard\board.db` |
+| the kit | `~/.config/smortboard/kit.toml` | `~/.config/smortboard/kit.toml` | `%APPDATA%\smortboard\kit.toml` |
 | accounts and the key | `~/.config/smortboard` | `~/.config/smortboard` | `%APPDATA%\smortboard` |
 
 `uv run smortboard export <file>` writes a copy of the board. a flag wins over its variable:

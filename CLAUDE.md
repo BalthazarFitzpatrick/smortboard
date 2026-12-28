@@ -39,6 +39,9 @@ back to verify. **a room never waits on a person**: it raises `Hold(reason, text
 and returns; the next message wakes it at the same place. a phase may run again from its start, so
 whatever must not repeat is saved the moment it is done.
 
+`crew/plan.py` keeps the project's plan: every change is a new version, made on top of the one its author
+saw. the plan rules a card until it starts, then its session does.
+
 `crew/memory.py` decides what an agent reads when its thread is gone. the record itself is never cut.
 
 rules the code keeps: smortboard runs the tests itself, on a fresh checkout. a merge is pinned to the
