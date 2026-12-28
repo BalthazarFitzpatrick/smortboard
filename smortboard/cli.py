@@ -83,13 +83,9 @@ def _accounts(args: argparse.Namespace) -> None:
         raise SystemExit(f"which one? smortboard accounts {args.what} <claude|codex> <name>")
     lab = LABS[args.lab]
     if args.what == "add":
-        # codex runs on its chatgpt login file, claude on the token of `claude setup-token`
-        kind = "auth_json" if args.lab == "codex" else "oauth"
-        profiles.add_profile(args.name, _login(args), lab, kind)
-        if profiles.active_profile(lab) is None:
-            profiles.set_active(args.name, lab)
+        profiles.add_login(args.name, _login(args), lab)
     elif args.what == "renew":
-        profiles.renew_profile(args.name, _login(args), lab)
+        profiles.renew_profile(args.name, profiles.clean_login(_login(args), lab), lab)
     elif args.what == "use":
         profiles.set_active(args.name, lab)
     else:

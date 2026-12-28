@@ -356,7 +356,7 @@ class Crew:
         if lab not in LABS:
             raise Refused(f"there is no lab {lab}. there is {', '.join(LABS)}")
         if LABS[lab] not in profiles.configured_labs():
-            raise Refused(f"there is no {lab} account yet: `smortboard accounts add {lab} <name>`")
+            raise Refused(f"there is no {lab} account yet. add one in the settings.")
         found = catalog.find_model(LABS[lab], model)
         if found is None:
             raise Refused(f"{lab} has no model {model}")
@@ -642,6 +642,23 @@ class Crew:
             resets = room.data.get("wake_at") or 0
             if resets > time.time():
                 raise Hold("LIMIT_WAIT", "waiting for the limit to reset", resets)
+
+    def leave_account(self, lab: str, profile: str) -> None:
+        """refuses when somebody would be cut off. its login is read on every call, so not in the
+        middle of a turn either; everyone else gets another account with their next one"""
+        rows = [
+            (session, agent)
+            for session in self.store.sessions()
+            if not session["ended"]
+            for agent in self.store.agents(session["id"])
+            if (agent["lab"], agent["profile"]) == (lab, profile)
+        ]
+        known = profiles.list_profiles(lab=lab)
+        last = not any(row["present"] for row in known if row["name"] != profile)
+        names = sorted({s["name"] for s, agent in rows if last or self._busy(s["id"])})
+        if names:
+            why = "it is the last account of its lab" if last else "a session is working on it"
+            raise Refused(f"{why}: {', '.join(names)}")
 
     def _switch_limited(self, room: Room) -> None:
         for agent in room.agents():

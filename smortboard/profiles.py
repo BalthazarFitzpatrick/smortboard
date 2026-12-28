@@ -195,7 +195,8 @@ def add_profile(
     with _STATE_LOCK:
         document = _load_state()
         state = _lab_state(document, lab)
-        if name in state["profiles"]:
+        # each is a file, and on macos and windows these ignore case
+        if name.lower() in (known.lower() for known in state["profiles"]):
             raise ProfileError(f"profile '{name}' already exists")
         path = profile_path(name, lab)
         if token is not None:
@@ -204,6 +205,23 @@ def add_profile(
         state["kinds"][name] = kind
         _save_state(document)
         return path
+
+
+def add_login(name: str, login: str, lab: str) -> None:
+    """an account the way a person adds one. codex runs on its chatgpt login file, claude on the
+    token of `claude setup-token`; the first one of a lab is in use at once"""
+    add_profile(name, clean_login(login, lab), lab, "auth_json" if lab == "openai" else "oauth")
+    if active_profile(lab) is None:
+        set_active(name, lab)
+
+
+def clean_login(login: str, lab: str) -> str:
+    login = login.strip()
+    if not login:
+        raise ProfileError("the login is empty")
+    if lab != "openai" and any(char.isspace() for char in login):
+        raise ProfileError("that is not a token: it has spaces or line breaks in it")
+    return login
 
 
 def remove_profile(
@@ -251,8 +269,9 @@ def set_active(name: str, lab: str = DEFAULT_LAB) -> None:
 
 
 def _mark_limited(state: dict[str, Any], name: str, resets_at: float | None) -> None:
+    # one that was removed meanwhile does not come back
     if name not in state["profiles"]:
-        state["profiles"].append(name)
+        return
     state["limits"][name] = {"limited_until": resets_at}
 
 

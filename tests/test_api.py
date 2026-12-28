@@ -7,6 +7,7 @@ import urllib.request
 
 import pytest
 
+from smortboard import profiles
 from smortboard.crew.crew import Crew
 from smortboard.server import access
 from smortboard.server.app import build_server
@@ -128,3 +129,45 @@ def test_a_project_leaves_the_board_and_not_the_disk(api, project):
     assert api("DELETE", f"/api/projects/{project['id']}")[0] == 200
     assert api("GET", "/api/state")[1]["projects"] == []
     assert (api.repo / "a.py").exists()
+
+
+def test_an_account_is_added_used_renewed_and_removed(api, project):
+    login = {"lab": "claude", "name": "home", "token": "secret-token-value"}
+    status, answer = api("POST", "/api/accounts", login)
+    assert (status, answer) == (200, {"ok": True})
+    assert profiles.read_profile_token("anthropic", "home") == "secret-token-value"
+    _, session = api("POST", f"/api/projects/{project['id']}/sessions")
+    assert api("POST", "/api/accounts/use", login)[0] == 200
+    _, state = api("GET", "/api/state")
+    assert [a["name"] for a in state["accounts"] if a["active"]] == ["home"]
+    assert "secret-token" not in json.dumps(state)
+    assert api("POST", "/api/accounts/renew", {**login, "token": "newer-token"})[0] == 200
+    assert profiles.read_profile_token("anthropic", "home") == "newer-token"
+    [agent] = api.store.agents(session["id"])
+    api.store.set_agent(agent["id"], profile="home")
+    # whoever ran on it goes on with another one, and the last one in use stays
+    api.store.set_session(session["id"], ended=1)
+    assert api("DELETE", "/api/accounts/claude/home")[0] == 200
+    assert profiles.active_profile() == "default"
+    profiles.mark_limited("home", 4e9)
+    assert [row["name"] for row in profiles.list_profiles()] == ["default"]
+    api.crew.say(session["id"], "hi")
+    api.crew.join()
+    assert api.store.agent(agent["id"])["profile"] == "default"
+    status, answer = api("DELETE", "/api/accounts/claude/default")
+    assert status == 409 and session["name"] in answer["error"]
+
+
+def test_a_wrong_login_is_refused_without_repeating_it(api):
+    for body in (
+        {"lab": "claude", "name": "home", "token": "not a token"},
+        {"lab": "codex", "name": "work", "token": '{"secret-part": 1}'},
+        {"lab": "claude", "name": "../x", "token": "secret-part"},
+        {"lab": "claude", "name": "Default", "token": "secret-part"},
+        {"lab": "other", "name": "home", "token": "secret-part"},
+        {"lab": "claude", "name": "home", "token": " "},
+    ):
+        status, answer = api("POST", "/api/accounts", body)
+        assert status in (400, 409)
+        assert "secret-part" not in answer["error"]
+    assert [row["name"] for row in profiles.list_all_profiles()] == ["default"]

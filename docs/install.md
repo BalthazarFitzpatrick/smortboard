@@ -21,26 +21,31 @@
 3. **the container image.** `uv run smortboard template build` puts claude code, codex, node and codegraph into one
    image. there is no login in it. run it again to get newer versions of both.
 
-4. **accounts.** as many per lab as you like:
+4. **accounts.** as many per lab as you like. on the page: `/` and "add an account". it asks for a
+   name and the login:
+
+   | lab | run this in a terminal | paste |
+   |---|---|---|
+   | claude | `claude setup-token` | the token it prints |
+   | codex | `codex login` | everything in `~/.codex/auth.json` |
+
+   `/settings` lists them. `space` on one uses it for new agents, renews or removes it. the same without
+   the page:
 
    ```bash
-   claude setup-token                                   # prints a token
    uv run smortboard accounts add claude <name>         # paste it, it stays hidden
-
-   codex login                                          # writes ~/.codex/auth.json
    uv run smortboard accounts add codex <name> --from ~/.codex/auth.json
    ```
 
-   a key for an mcp server on the web: `uv run smortboard secrets add <name>`.
-
-   `accounts use` picks the one new agents get, `accounts renew` replaces a login that ran out.
+   `accounts use`, `accounts renew` and `accounts remove` do the rest. a key for an mcp server on the
+   web: `uv run smortboard secrets add <name>`.
 
 5. **check and start.** `uv run smortboard check`, then `uv run smortboard`. it opens the page with a
    key in the link. a tab opened by hand has no key, so use the printed link.
 
 ## a project
 
-`n` in the overview (`p`) or on the empty page. pick a git repo, then check three things:
+`/` and "add a project", or `enter` on the empty page. pick a git repo, then check three things:
 
 - **the branch** work starts from and goes back to. use `development`, not `main`: smortboard never
   merges into `main`, `master` or `trunk`, there a finished card waits for you to merge it.

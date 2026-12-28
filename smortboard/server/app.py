@@ -9,12 +9,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from smortboard import kit, repos, skills
+from smortboard import kit, profiles, repos, skills
 from smortboard.checks import run_checks
 from smortboard.crew import plan as plans
 from smortboard.crew import teams
 from smortboard.crew.crew import Crew, Refused
 from smortboard.engine.git_bridge import BridgeRefused
+from smortboard.labs.registry import LABS
 from smortboard.server import access
 from smortboard.server.assets import AssetNotFound, content_type_for, resolve_asset
 from smortboard.server.live import Live
@@ -70,6 +71,10 @@ class Api:
             ("POST", f"/api/sessions/{_ID}/say", self.say),
             ("POST", f"/api/sessions/{_ID}/command", self.command),
             ("POST", "/api/settings", self.set_setting),
+            ("POST", "/api/accounts", self.add_account),
+            ("POST", "/api/accounts/renew", self.renew_account),
+            ("POST", "/api/accounts/use", self.use_account),
+            ("DELETE", r"/api/accounts/([a-z]+)/([A-Za-z0-9_-]+)", self.remove_account),
             ("DELETE", r"/api/teams/([a-z0-9-]+)", lambda b, q, name: teams.forget(store, name)),
         ]
         self.routes = [(verb, re.compile(path), run) for verb, path, run in routes]
@@ -169,6 +174,32 @@ class Api:
         else:
             self.store.set_setting(body["key"], body["value"])
 
+    # a login goes from the request into its file and nowhere else: no answer and no log holds it
+
+    def add_account(self, body, query):
+        profiles.add_login(_text(body, "name"), _text(body, "token"), _lab(body["lab"]))
+        self.store.on_change(None)
+
+    def renew_account(self, body, query):
+        lab = _lab(body["lab"])
+        login = profiles.clean_login(_text(body, "token"), lab)
+        profiles.renew_profile(_text(body, "name"), login, lab)
+        self.store.on_change(None)
+
+    def use_account(self, body, query):
+        profiles.set_active(_text(body, "name"), _lab(body["lab"]))
+        self.store.on_change(None)
+
+    def remove_account(self, body, query, lab, name):
+        """agents that ran on it go on with another account of the lab, or it stays"""
+        lab = _lab(lab)
+        self.crew.leave_account(lab, name)
+        profiles.remove_profile(name, lab=lab, referenced_cards=[])
+        other = profiles.pick_available(lab)
+        if other and profiles.active_profile(lab) is None:
+            profiles.set_active(other, lab)
+        self.store.on_change(None)
+
     def command(self, body, query, session_id):
         words = body.get("words") or []
         if not all(isinstance(word, str) for word in words):
@@ -179,6 +210,18 @@ class Api:
 def _only(body: dict[str, Any], *keys: str) -> dict[str, Any]:
     return {key: body[key] or None if key == "test_command" else body[key]
             for key in keys if key in body}  # fmt: skip
+
+
+def _lab(name: Any) -> str:
+    if name not in LABS:
+        raise ValueError(f"a lab is one of {', '.join(LABS)}")
+    return LABS[name]
+
+
+def _text(body: dict[str, Any], key: str) -> str:
+    if not isinstance(body[key], str) or not body[key].strip():
+        raise ValueError(f"{key} is missing")
+    return body[key].strip()
 
 
 def _title(body: dict[str, Any]) -> str:
@@ -270,7 +313,7 @@ def build_server(
                 status, answer = 404, {"error": str(exc)}
             except BadBody as exc:
                 status, answer = exc.status, {"error": str(exc)}
-            except (Refused, BridgeRefused) as exc:
+            except (Refused, BridgeRefused, profiles.ProfileError) as exc:
                 status, answer = 409, {"error": str(exc)}
             except KeyError as exc:
                 status, answer = 400, {"error": f"{exc.args[0]} is missing"}

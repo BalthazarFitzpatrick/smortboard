@@ -27,7 +27,8 @@ smortboard/
   crew/      forms the agents answer in, briefs, one turn, one room, a card's phases, free talk
   kit.py     mcp servers, skills and hooks for every agent, out of kit.toml
   server/    http api, change stream, access key, assets (own files first, then ui_base)
-  ui/        the page: state.js, draw.js, dialogs.js, command.js, keys.js. no build step
+  ui/        the page: state.js, draw.js, dialogs.js, keys.js, no build step. actions.js holds what can be
+             done with each thing, read by the space menu and by the line in command.js
 ```
 
 **the hard constraint: `ui/` holds wiring, not widgets.** a visual primitive that does not exist yet
@@ -87,7 +88,8 @@ large; a project-local cache starts empty and makes every worktree sync re-downl
 python (uv, ruff, pytest): `uv run ruff check . --fix && uv run ruff format .` before every commit.
 
 frontend: plain css and script globals, `ui_base` first. no build step, no npm, no framework, no
-inline script or style element (the page's policy refuses them). keys resolve on `event.code`.
+inline script or style element (the page's policy refuses them). keys resolve on `event.code`, only `/` and `@` on
+what they type.
 
 `tests/test_page.py` drives the page in headless chromium: `uv run playwright install chromium` once.
 `PAGE_SHOTS=<folder>` keeps its screenshots.
