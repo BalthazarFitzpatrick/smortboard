@@ -1,123 +1,80 @@
-"""the neutral contract between a lab's command line and the board"""
+"""the neutral contract between smortboard and a lab's own command line tool
 
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
+one adapter per lab. an adapter only builds argv and reads output: smortboard owns the
+conversation, so a lab's thread is a way to save tokens and never the source
+"""
+
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-
-@dataclass(frozen=True)
-class Capabilities:
-    live_steering: bool = False
-    native_budget: bool = False
-    reports_cost_usd: bool = False
-    pre_tool_hooks: bool = False
-    tool_allowlist: bool = False
-    structured_output: bool = False
-    rate_limit_windows: bool = False
+# why a turn did not end well
+LIMIT, CRASH, UNREACHABLE, AUTH = "USAGE_LIMIT", "CRASH", "API_UNREACHABLE", "BAD_LOGIN"
 
 
 @dataclass(frozen=True)
-class ToolPolicy:
-    read: bool = True
-    edit: bool = True
-    search: bool = True
-    bash_allow: tuple[str, ...] = ("git *",)
-    read_only: bool = False
+class Turn:
+    """one run of one agent; the prompt goes in on stdin, since argv caps out at 128 kb"""
 
-
-@dataclass(frozen=True)
-class RunRequest:
-    prompt: str
-    settings_path: str | Path | None = None
-    model: str = "claude-sonnet-5-5"
-    allowed_tools: tuple[str, ...] | None = None
-    budget_usd: float | None = 5.0
-    system_prompt: str = ""
-    stream_input: bool = False
-    role: str = "worker"
-    json_schema: dict[str, Any] | None = None
-    schema_path: str | Path | None = None
-    tool_policy: ToolPolicy | None = None
-    read_only: bool = False
-    # low/medium/high from the role's settings; None passes no flag, the cli's own default
+    system: str
+    model: str
     effort: str | None = None
-    # the git metadata dirs a codex worker may write: /workspace/.git in a container, the repo's
-    # real git dir on the host (a worktree keeps its index and lock files there)
-    git_writable: tuple[str, ...] = ("/workspace/.git",)
+    schema: dict[str, Any] | None = None
+    # the same schema as a file inside the vm, for a tool that wants a path
+    schema_path: str | None = None
+    # the lab's own thread to continue, or None to start from smortboard's record
+    thread: str | None = None
+    # what that thread had used before this turn; both tools report some totals per thread
+    before: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
-class LabEvent:
+class Event:
+    # text, tool, limits or result
     kind: str
-    lab: str = "anthropic"
-    model: str | None = None
-    profile: str = "default"
-    role: str = "worker"
-    usage: dict[str, Any] | None = None
-    rate_limit: dict[str, Any] | None = None
-    result: dict[str, Any] | None = None
-    text: str | None = None
-    tool: dict[str, Any] | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        return {key: value for key, value in asdict(self).items() if value is not None}
+    text: str = ""
+    data: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass(frozen=True)
-class GuardFiles:
-    settings_path: Path | None
-    files: tuple[Path, ...] = ()
+@dataclass
+class Result:
+    reason: str | None = None
+    text: str = ""
+    reply: dict[str, Any] | None = None
+    thread: str | None = None
+    tokens: int = 0
+    # None when the lab does not say what a turn cost
+    cost_usd: float | None = None
+    context_pct: float | None = None
+    resets_at: float | None = None
+    totals: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
-class BashPolicy:
-    # where the guard files are written on the host - a board-owned dir, never the worktree
-    out_dir: str | Path
-    # the repo root the hooks check paths against, as the runner sees it
-    root: str
-    python: str = "python3"
-    guard_dir: str | None = None
-    remembered_globs: list[str] = field(default_factory=list)
-    # mode, protected_globs and held_globs from leases.lease_policy; empty means strict
-    lease_policy: dict[str, Any] = field(default_factory=dict)
-    bash_allow: tuple[str, ...] = ("git *",)
-    read: bool = True
-    search: bool = True
-    read_only: bool = False
+class Window:
+    """one limit window of one account, whatever length that plan has"""
+
+    name: str
+    used: float | None
+    resets_at: float | None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"name": self.name, "used": self.used, "resets_at": self.resets_at}
 
 
 class LabAdapter(Protocol):
     lab: str
-    cli: str
-    capabilities: Capabilities
 
-    def build_command(self, req: RunRequest) -> list[str]: ...
-    def auth_shell(self, profile: Any = None) -> str: ...
-    def container_env(self) -> list[str]: ...
-    def normalize(self, raw: dict[str, Any]) -> list[LabEvent]: ...
-    def classify(self, final: LabEvent) -> str | None: ...
-    def steering_line(self, text: str) -> str | None: ...
-    def guard_files(self, lease: list[str], bash: BashPolicy) -> GuardFiles: ...
-    def guard_mounts(self, settings_path: str | Path | None) -> list[str]: ...
-    def preflight(self, profile: Any) -> list[dict[str, Any]]: ...
-    def setup_hint(self) -> str: ...
+    def command(self, turn: Turn) -> list[str]: ...
+    def read(self, raw: dict[str, Any]) -> list[Event]: ...
+    def result(self, exit_code: int, stderr: str) -> Result: ...
+    def probe(self) -> list[str] | None: ...
+    def read_probe(self, text: str, result: Result) -> list[Window]: ...
 
 
-def estimate_usage(usage: dict[str, Any], lab: str, model: str | None) -> dict[str, Any]:
-    """price token counts only when an operator supplied all three rates"""
-    from smortboard.labs.catalog import load_catalog
-
-    if usage.get("cost_usd") is not None:
-        return usage
-    rows = load_catalog().get(lab, {}).get("models", [])
-    prices = next((row.get("price_per_mtok") for row in rows if row["id"] == model), None)
-    if not prices or not all(key in prices for key in ("input", "cached_input", "output")):
-        return {**usage, "cost_usd": None, "cost_estimated": False}
-    cached = int(usage.get("cached_tokens") or 0)
-    uncached = max(0, int(usage.get("input_tokens") or 0) - cached)
-    cost = (
-        uncached * prices["input"]
-        + cached * prices["cached_input"]
-        + int(usage.get("output_tokens") or 0) * prices["output"]
-    ) / 1_000_000
-    return {**usage, "cost_usd": cost, "cost_estimated": True}
+def window_name(minutes: float) -> str:
+    """300 is 5h, 10080 is 7d; an unknown length still gets a name"""
+    if minutes >= 1440 and minutes % 1440 == 0:
+        return f"{int(minutes // 1440)}d"
+    if minutes >= 60 and minutes % 60 == 0:
+        return f"{int(minutes // 60)}h"
+    return f"{int(minutes)}m"

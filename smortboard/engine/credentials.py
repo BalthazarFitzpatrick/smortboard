@@ -1,9 +1,8 @@
 """credentials into a vm: smortboard's profile files stay the source, sbx only delivers (s10)
 
-each lab gets one custom secret per vm. the vm holds a placeholder; the proxy swaps in the real
+each account gets one custom secret per vm. the vm holds a placeholder; the proxy swaps in the real
 value on that lab's hosts, resolved on the host by cred_helper from the profile file.
-claude (setup token) is proven live; a chatgpt login is built the same way but not yet proven,
-because no live codex login was at hand in s10
+both are proven live: claude with a setup token, codex with a chatgpt login
 """
 
 import base64
@@ -11,8 +10,7 @@ import json
 import secrets
 import sys
 import time
-from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +20,6 @@ from smortboard.engine.vm import SecretSpec
 
 # far enough out that codex never refreshes on its own: the host does that instead
 PLACEHOLDER_LIFE = 10 * 365 * 86400
-CODEX_AUTH_PATH = "/home/agent/.codex/auth.json"
 
 
 class CredentialUnsupported(ValueError):
@@ -36,6 +33,8 @@ class Delivery:
     lab: str
     profile: str
     secret: SecretSpec
+    # goes with every command that runs on this account, so one vm can hold several (s15)
+    env: dict[str, str] = field(default_factory=dict)
     # run inside the vm after create, with setup_input on stdin
     setup: tuple[str, ...] = ()
     setup_input: str | None = None
@@ -71,9 +70,9 @@ def _claude(name: str, path: Path) -> Delivery:
         placeholder=f"sbx-cs-{secrets.token_hex(16)}",
         hosts=("api.anthropic.com",),
         command=helper_command("oauth", path),
-        env="CLAUDE_CODE_OAUTH_TOKEN",
     )
-    return Delivery(lab="anthropic", profile=name, secret=secret)
+    env = {"CLAUDE_CODE_OAUTH_TOKEN": secret.placeholder}
+    return Delivery(lab="anthropic", profile=name, secret=secret, env=env)
 
 
 def _chatgpt(name: str, path: Path, now: float) -> Delivery:
@@ -104,10 +103,8 @@ def _chatgpt(name: str, path: Path, now: float) -> Delivery:
         hosts=("chatgpt.com",),
         command=helper_command("auth_json", path),
     )
-    folder = str(Path(CODEX_AUTH_PATH).parent)
-    setup = ("sh", "-c", f"mkdir -p {folder} && umask 077 && cat > {CODEX_AUTH_PATH}")
-    return Delivery("openai", name, secret, setup=setup, setup_input=json.dumps(auth))
-
-
-def secrets_for(deliveries: Sequence[Delivery]) -> list[SecretSpec]:
-    return [delivery.secret for delivery in deliveries]
+    # not ~/.codex: the tool itself is installed there
+    home = f"/home/agent/.codex-{name}"
+    setup = ("sh", "-c", f"mkdir -p {home} && umask 077 && cat > {home}/auth.json")
+    env = {"CODEX_HOME": home}
+    return Delivery("openai", name, secret, env, setup=setup, setup_input=json.dumps(auth))

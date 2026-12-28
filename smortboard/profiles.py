@@ -4,12 +4,10 @@ import json
 import os
 import threading
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from smortboard.exec.backends import card_token_path, config_base
-from smortboard.labs.catalog import resolve_ref
+from smortboard.paths import card_token_path, config_base
 
 DEFAULT_PROFILE = "default"
 DEFAULT_LAB = "anthropic"
@@ -170,7 +168,7 @@ def active_profile(lab: str = DEFAULT_LAB) -> str | None:
 
 def _no_active_error(lab: str) -> ProfileError:
     if _lab_state(_load_state(), lab)["profiles"]:
-        return ProfileError(f"no {lab} credential profile is active - activate one in shift+p")
+        return ProfileError(f"no {lab} credential profile is active - run smortboard accounts use")
     return ProfileError(f"no credential profile configured for {lab}")
 
 
@@ -183,26 +181,6 @@ def active_profile_path(lab: str = DEFAULT_LAB) -> Path:
 
 def has_multiple_profiles(lab: str = DEFAULT_LAB) -> bool:
     return len(_lab_state(_load_state(), lab)["profiles"]) > 1
-
-
-def token_path_for_run(
-    explicit_override: str | Path | None, lab: str = DEFAULT_LAB
-) -> str | Path | None:
-    if explicit_override is not None:
-        return explicit_override
-    active = active_profile(lab)
-    if active is None:
-        raise _no_active_error(lab)
-    return None if lab == DEFAULT_LAB and active == DEFAULT_PROFILE else profile_path(active, lab)
-
-
-def token_path_for_profile(
-    name: str, explicit_override: str | Path | None = None
-) -> str | Path | None:
-    """resolve the captured anthropic identity, even if another run has since rotated it"""
-    if explicit_override is not None:
-        return explicit_override
-    return None if name == DEFAULT_PROFILE else profile_path(name, DEFAULT_LAB)
 
 
 def write_token_file(path: str | Path, token: str) -> None:
@@ -370,44 +348,9 @@ def handle_usage_limit(
         }
 
 
-def usable_fallback(
-    entries: list[dict[str, Any]],
-    from_lab: str,
-    skip: Callable[[str, str], bool] | None = None,
-) -> tuple[str, str, str, str | None] | None:
-    """the first fallback whose lab has a readable, unlimited credential:
-    (lab, model, profile, effort). entries are get_settings' {ref, effort}; effort None is the
-    role's own.
-
-    every observed limit is an account-wide five_hour/seven_day window, so a ref in the limited lab
-    itself is never a fallback. `skip(lab, profile)` drops a candidate the caller already knows is
-    out - a paused lab, a profile this turn already tried."""
-    for entry in entries or []:
-        target = resolve_ref(entry.get("ref"))
-        if target is None or target[0] == from_lab:
-            continue
-        lab, model = target
-        profile = next_available(lab=lab)
-        if profile is None or (skip is not None and skip(lab, profile)):
-            continue
-        try:
-            read_profile_token(lab, profile)
-        except ProfileError:
-            continue
-        return lab, model, profile, entry.get("effort")
-    return None
-
-
 def read_profile_token(lab: str, name: str) -> str:
     """read credential files only at execution time"""
-    from smortboard.exec.backends import CardTokenMissing, read_card_token
-
     path = profile_path(name, lab)
-    if lab == DEFAULT_LAB and name == DEFAULT_PROFILE:
-        try:
-            return read_card_token()
-        except CardTokenMissing as exc:
-            raise ProfileError(str(exc)) from exc
     try:
         if not _mode_ok(path):
             raise ProfileError(f"{path} is not mode 600 - refusing to read it. chmod 600 {path}")
