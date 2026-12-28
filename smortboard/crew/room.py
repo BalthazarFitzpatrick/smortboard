@@ -35,6 +35,10 @@ class Hold(Exception):
         self.reason, self.text, self.wake_at = reason, text, wake_at
 
 
+class Left(Exception):
+    """the agent was sent home; whatever it was needed for starts again with those who are here"""
+
+
 def clock(at: float | None) -> str:
     if not at:
         return "an unknown time"
@@ -200,6 +204,8 @@ class Room:
         pauses = list(RETRY_PAUSES)
         while True:
             agent = self.store.agent(agent["id"])
+            if agent["gone"]:
+                raise Left(agent["name"])
             if agent["stopped"]:
                 # stopped while no turn of it ran: during a test, a queue, another agent's turn
                 raise self._explain(agent, TurnFailed(agent, STOPPED, ""))
@@ -216,6 +222,8 @@ class Room:
                     if main:
                         self._save_work(space)
             except TurnFailed as failed:
+                if self.store.agent(agent["id"])["gone"]:
+                    raise Left(agent["name"]) from failed
                 if failed.reason == UNREACHABLE and pauses:
                     self.sleep(pauses.pop(0))
                 elif failed.reason == LIMIT:

@@ -116,8 +116,14 @@ const openAdjust = agent => openPop({kind: 'adjust', row: 0, agent, values: {lab
 const openTeam = s => openPop({kind: 'team', row: 0, values: {team: AS_IS, planning: s.planning, reviewing: s.reviewing}});
 const ownTeam = () => pop.values.team !== AS_IS && board.teams.find(t => t.name === pop.values.team)?.own;
 // s and del in the team dialog
-function teamKey(code) {
-  if (code === 'KeyS') return openPop({kind: 'name'});
+async function teamKey(code) {
+  if (code === 'KeyS') {
+    // what is saved is the session's team, so the choices made here have to be in it first
+    const {team, planning, reviewing} = pop.values, s = session();
+    const same = team === AS_IS && planning === s.planning && reviewing === s.reviewing;
+    if (same || await applyTeam(pop.values)) openPop({kind: 'name'});
+    return;
+  }
   const name = pop.values.team;
   if (ownTeam()) ask(`forget the team ${name}`, 'sessions that use it keep their agents.', 'forget it', () => act('DELETE', `/teams/${name}`));
 }
@@ -159,6 +165,13 @@ function pick(r, value) {
   redrawPop();
 }
 
+async function applyTeam(v) {
+  const s = session(), card = s.card_id, fresh = s.phase === 'new';
+  if (v.team !== AS_IS && !await command('team', v.team)) return false;
+  if (card && fresh && v.planning !== session().planning && !await command('plan', v.planning)) return false;
+  if (card && v.reviewing !== session().reviewing && !await command('review', v.reviewing)) return false;
+  return true;
+}
 const field = name => $(`[name=${name}]`, veil).value.trim();
 async function confirmPop() {
   const p = pop, v = p.values;
@@ -172,11 +185,8 @@ async function confirmPop() {
     if (v.effort && v.effort !== p.agent.effort) await command('effort', p.agent.name, v.effort);
     if (v.job !== p.agent.job) await command('job', p.agent.name, v.job);
   } else if (p.kind === 'team') {
-    const s = session(), card = s.card_id, fresh = s.phase === 'new';
     closePop();
-    if (v.team !== AS_IS && !await command('team', v.team)) return;
-    if (card && fresh && v.planning !== session().planning) await command('plan', v.planning);
-    if (card && v.reviewing !== session().reviewing) await command('review', v.reviewing);
+    await applyTeam(v);
   } else if (p.kind === 'name') {
     if (await command('save', field('name'))) closePop();
   } else if (p.kind === 'confirm') {
