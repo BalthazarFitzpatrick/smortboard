@@ -166,23 +166,6 @@ def active_profile(lab: str = DEFAULT_LAB) -> str | None:
     return _lab_state(_load_state(), lab)["active"]
 
 
-def _no_active_error(lab: str) -> ProfileError:
-    if _lab_state(_load_state(), lab)["profiles"]:
-        return ProfileError(f"no {lab} credential profile is active - run smortboard accounts use")
-    return ProfileError(f"no credential profile configured for {lab}")
-
-
-def active_profile_path(lab: str = DEFAULT_LAB) -> Path:
-    name = active_profile(lab)
-    if name is None:
-        raise _no_active_error(lab)
-    return profile_path(name, lab)
-
-
-def has_multiple_profiles(lab: str = DEFAULT_LAB) -> bool:
-    return len(_lab_state(_load_state(), lab)["profiles"]) > 1
-
-
 def write_token_file(path: str | Path, token: str) -> None:
     """create private files without changing the process-wide umask of concurrent runs"""
     path = Path(path)
@@ -304,48 +287,21 @@ def next_available(now: float | None = None, lab: str = DEFAULT_LAB) -> str | No
     return _next_available(_lab_state(_load_state(), lab), time.time() if now is None else now)
 
 
-def _earliest_reset(state: dict[str, Any], now: float) -> float | None:
-    resets = [
-        info.get("limited_until")
-        for info in state["limits"].values()
-        if info.get("limited_until") and info["limited_until"] > now
-    ]
-    return min(resets) if resets else None
+def pick_available(lab: str = DEFAULT_LAB) -> str | None:
+    """the active profile, or the next one while the active one is at its limit"""
+    active = active_profile(lab)
+    if active and not is_limited(active, lab=lab):
+        return active
+    return next_available(lab=lab) or active
 
 
-def earliest_reset(now: float | None = None, lab: str = DEFAULT_LAB) -> float | None:
-    return _earliest_reset(_lab_state(_load_state(), lab), time.time() if now is None else now)
-
-
-def handle_usage_limit(
-    resets_at: float | None,
-    now: float | None = None,
-    lab: str = DEFAULT_LAB,
-    name: str | None = None,
-) -> dict[str, Any]:
-    """mark the run's credential and rotate within its lab under one state lock"""
-    now = time.time() if now is None else now
-    with _STATE_LOCK:
-        document = _load_state()
-        state = _lab_state(document, lab)
-        limited = name or state["active"]
-        if limited is None:
-            return {"rotated": False, "next_profile": None, "earliest_reset": None}
-        if len(state["profiles"]) <= 1:
-            if state["profiles"] and state_path().exists():
-                _mark_limited(state, limited, resets_at)
-                _save_state(document)
-            return {"rotated": False, "next_profile": None, "earliest_reset": None}
-        _mark_limited(state, limited, resets_at)
-        next_profile = _next_available(state, now)
-        if next_profile is not None:
-            state["active"] = next_profile
-        _save_state(document)
-        return {
-            "rotated": True,
-            "next_profile": next_profile,
-            "earliest_reset": _earliest_reset(state, now),
-        }
+def renew_profile(name: str, token: str, lab: str = DEFAULT_LAB) -> None:
+    """a new credential for an existing profile; its name, kind and place stay"""
+    if name not in _lab_state(_load_state(), lab)["profiles"]:
+        raise ProfileError(f"no such profile '{name}'")
+    if profile_kind(name, lab) == "auth_json":
+        token = _auth_json(token)
+    write_token_file(profile_path(name, lab), token)
 
 
 def read_profile_token(lab: str, name: str) -> str:
@@ -377,10 +333,3 @@ def _auth_json(token: str) -> str:
     if not isinstance(access, str) or not access.strip():
         raise ProfileError("chatgpt login must be a json object containing tokens.access_token")
     return json.dumps(data, separators=(",", ":"))
-
-
-def read_active_token(lab: str = DEFAULT_LAB) -> str:
-    active = active_profile(lab)
-    if active is None:
-        raise ProfileError(f"no credential profile configured for {lab}")
-    return read_profile_token(lab, active)

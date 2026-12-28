@@ -22,9 +22,13 @@ from smortboard.store.api import Store
 
 STOPPED, WRONG_FORM = "STOPPED", "WRONG_FORM"
 _STEP = re.compile(r"\bstep (\d+) done\b")
-# $$ stays the same through exec, so the file names the tool's own process
+# a turn that outlived a crash of the board must not work beside its successor. $$ stays the same
+# through exec, so the file names the tool's own process
 _LAUNCH = (
-    'mkdir -p "$HOME/.smortboard"; echo $$ > "$HOME/.smortboard/$SMORTBOARD_AGENT.pid"; exec "$@"'
+    'f="$HOME/.smortboard/$SMORTBOARD_AGENT.pid"; mkdir -p "$HOME/.smortboard"; '
+    'old=$(cat "$f" 2>/dev/null); [ -n "$old" ] && '
+    'grep -qaE "claude|codex" "/proc/$old/cmdline" 2>/dev/null && kill -TERM "$old"; '
+    'echo $$ > "$f"; exec "$@"'
 )
 _KILL = (
     'p=$(cat "$HOME/.smortboard/$1.pid" 2>/dev/null) && pkill -TERM -P "$p"; kill -TERM "$p"; true'
@@ -249,3 +253,9 @@ class TurnRunner:
             self._stopped.add(agent_id)
         self._kill(vm, agent_id, proc)
         return True
+
+    def stop_all(self) -> None:
+        with self._lock:
+            live = list(self._live)
+        for agent_id in live:
+            self.stop(self.store.session(self.store.agent(agent_id)["session_id"])["vm"], agent_id)

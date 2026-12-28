@@ -103,6 +103,16 @@ class Room:
                 self._space = self._open_vm()
             return self._space
 
+    def close(self) -> None:
+        """the container goes, the transcript stays; the next message would make a new one"""
+        session = self.session
+        with self._vm_lock:
+            self._space = None
+            # no workdir means it never had a container, so sbx is not even needed
+            if session["workdir"] and session["vm"] in {vm.name for vm in self.driver.list()}:
+                self.driver.remove(session["vm"])
+        self.store.set_session(self.id, ended=1, state="done", workdir=None)
+
     def _open_vm(self) -> Workspace:
         session, project = self.session, self.project
         base = git_bridge.base_ref(project["path"], project["base"])

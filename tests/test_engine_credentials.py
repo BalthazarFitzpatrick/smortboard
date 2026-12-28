@@ -52,7 +52,7 @@ def test_claude_delivery_carries_a_placeholder_and_the_helper_resolves_the_token
     assert "fake-setup-token-value" not in repr(delivery)
     secret = delivery.secret
     assert secret.placeholder.startswith("sbx-cs-") and secret.hosts == ("api.anthropic.com",)
-    assert secret.env == "CLAUDE_CODE_OAUTH_TOKEN"
+    assert delivery.env == {"CLAUDE_CODE_OAUTH_TOKEN": secret.placeholder}
     assert secret.command[1:4] == ("-I", "-m", "smortboard.engine.cred_helper")
     assert Path(secret.command[-1]).is_absolute()
     assert cred_helper.main(list(secret.command[-2:])) == 0

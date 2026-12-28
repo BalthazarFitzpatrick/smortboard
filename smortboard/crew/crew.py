@@ -4,7 +4,6 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from smortboard import profiles, skills
@@ -131,25 +130,23 @@ class Crew:
 
     def _add(self, session_id: str, lab: str, role: str, mode: str, **pick: Any) -> dict[str, Any]:
         model = pick.get("model") or catalog.pick_model(lab, role)
-        profile = profiles.next_available(lab=lab) or profiles.active_profile(lab) or "default"
+        profile = profiles.pick_available(lab) or "default"
         return self.store.add_agent(
             session_id, role, lab=lab, profile=profile, model=model["id"],
             effort=pick.get("effort") or model["default_effort"], mode=mode,
         )  # fmt: skip
 
     def end(self, session_id: str) -> None:
-        """the container goes, the transcript stays"""
         session = self.store.session(session_id)
         if self._busy(session_id):
             raise Refused("it is working. stop it first.")
-        if session["vm"] in {vm.name for vm in self.driver.list()}:
-            self.driver.remove(session["vm"])
-        with self._lock:
-            self._rooms.pop(session_id, None)
+        if session["workdir"]:
+            try:
+                self.room(session_id).close()
+            except (VmError, OSError) as exc:
+                raise Refused(_plain(exc)) from exc
         self.store.set_session(session_id, ended=1, state="done")
-        self.store.add_message(
-            session_id, "sys", "smortboard", "ended. its container is gone, this stays."
-        )
+        self._tell(session_id, "ended. its container is gone, this stays.")
 
     # ---- what the user says
 
@@ -341,6 +338,10 @@ class Crew:
                     self._run(session_id)
             except Hold as hold:
                 self._hold(session_id, hold)
+                if hold.reason in ("SPEND_CAP", "LIMIT"):
+                    # what was said before the question is no answer to it
+                    with self._lock:
+                        self._threads[session_id] = False
             except NotFound:
                 pass  # its project was removed meanwhile
             except Exception as exc:  # a thread that dies silently would leave it "working" forever
@@ -401,6 +402,8 @@ class Crew:
     def _go_on(self, room: Room, reason: str, orders: list[dict[str, Any]]) -> None:
         said = " ".join(m["text"].lower() for m in orders)
         if reason == "SPEND_CAP":
+            if said.split()[:1] in (["no"], ["stop"], ["wait"]):
+                raise Hold(reason, "it stays paused. say go when it may spend more.")
             room.lift_cap()
         elif reason == "LIMIT":
             if "switch" in said:
@@ -451,6 +454,13 @@ class Crew:
         if timer:
             timer.cancel()
 
+    def close(self) -> None:
+        """the board goes down: no agent works on where nobody listens"""
+        for session_id in list(self._timers):
+            self._cancel_timer(session_id)
+        if self._runner is not None:
+            self._runner.stop_all()
+
     def join(self, timeout: float = 30.0) -> None:
         """waits until no session is at work; the tests use it"""
         end = time.monotonic() + timeout
@@ -488,7 +498,3 @@ def _plain(exc: Exception) -> str:
     if isinstance(exc, VmError):
         return f"the container did not work: {str(exc)[-300:]}"
     return f"{type(exc).__name__}: {str(exc)[-300:]}"
-
-
-def folder_name(path: str | Path) -> str:
-    return Path(path).name.lower()

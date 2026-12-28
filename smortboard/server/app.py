@@ -1,0 +1,292 @@
+"""the http server: the gate in front of every request, the json api, the live stream, the assets"""
+
+import json
+import re
+from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from smortboard import repos, skills
+from smortboard.checks import run_checks
+from smortboard.crew.crew import Crew, Refused
+from smortboard.engine.git_bridge import BridgeRefused
+from smortboard.server import access
+from smortboard.server.assets import AssetNotFound, content_type_for, resolve_asset
+from smortboard.server.live import Live
+from smortboard.server.view import board
+from smortboard.store.api import NotFound, Store
+
+MAX_BODY = 1_000_000
+# a client that sends half a request must not hold its thread for ever
+REQUEST_SECONDS = 30
+# meters set their width in a style attribute; style elements and scripts stay 'self'
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; "
+    "img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+    "form-action 'none'"
+)
+_PAGE = "/ui/index.html"
+_ID = "([0-9a-f]{8})"
+
+
+class BadBody(ValueError):
+    def __init__(self, status: int, text: str) -> None:
+        super().__init__(text)
+        self.status = status
+
+
+class Api:
+    """every route: what it needs from the body, and what it answers"""
+
+    def __init__(self, store: Store, crew: Crew) -> None:
+        self.store, self.crew = store, crew
+        routes: list[tuple[str, str, Callable[..., Any]]] = [
+            ("GET", "/api/state", lambda body, query: board(store)),
+            ("GET", "/api/checks", lambda body, query: run_checks()),
+            ("GET", "/api/folders", lambda body, query: repos.list_folders(query.get("under"))),
+            ("GET", "/api/look", lambda body, query: repos.look_at(query["path"])),
+            ("POST", "/api/projects", self.add_project),
+            ("PATCH", f"/api/projects/{_ID}", self.edit_project),
+            ("DELETE", f"/api/projects/{_ID}", self.remove_project),
+            ("GET", f"/api/projects/{_ID}/skills", self.list_skills),
+            ("POST", f"/api/projects/{_ID}/cards", self.add_card),
+            ("POST", f"/api/projects/{_ID}/sessions", lambda b, q, i: crew.new_session(i)),
+            ("PATCH", f"/api/cards/{_ID}", self.edit_card),
+            ("DELETE", f"/api/cards/{_ID}", self.remove_card),
+            ("POST", f"/api/cards/{_ID}/open", lambda b, q, i: crew.open_card(i)),
+            ("POST", f"/api/cards/{_ID}/accept", lambda b, q, i: crew.accept(i)),
+            ("POST", f"/api/cards/{_ID}/reject", lambda b, q, i: crew.reject(i)),
+            ("GET", f"/api/sessions/{_ID}/messages", self.messages),
+            ("POST", f"/api/sessions/{_ID}/say", self.say),
+            ("POST", f"/api/sessions/{_ID}/command", self.command),
+            ("POST", "/api/settings", lambda b, q: store.set_setting(b["key"], b["value"])),
+        ]
+        self.routes = [(verb, re.compile(path), run) for verb, path, run in routes]
+
+    def answer(self, verb: str, path: str, body: dict[str, Any], query: dict[str, str]):
+        for method, pattern, run in self.routes:
+            match = pattern.fullmatch(path) if method == verb else None
+            if match:
+                return 200, run(body, query, *match.groups())
+        return 404, {"error": f"no route for {verb} {path}"}
+
+    def add_project(self, body, query):
+        found = repos.look_at(body["path"])
+        test = body.get("test_command", found["test_command"])
+        name, base = body.get("name") or found["name"], body.get("base") or found["base"]
+        return self.store.add_project(name, found["path"], base, test)
+
+    def edit_project(self, body, query, project_id):
+        if "merge" in body and body["merge"] not in ("ask", "free"):
+            raise ValueError("merging is ask or free")
+        return self.store.set_project(project_id, **_only(body, "name", "test_command", "merge"))
+
+    def remove_project(self, body, query, project_id):
+        """takes it off the board; the repo and its branches are not touched"""
+        rows = self.store.sessions(project_id)
+        if any(row["state"] in ("working", "queued") for row in rows):
+            raise Refused("a session of this project is working. stop it first.")
+        for row in rows:
+            self.crew.end(row["id"])
+        self.store.remove_project(project_id)
+
+    def list_skills(self, body, query, project_id):
+        return skills.listed(self.store.project(project_id)["path"])
+
+    def add_card(self, body, query, project_id):
+        return self.store.add_card(project_id, _title(body), str(body.get("body") or "").strip())
+
+    def _not_started(self, card_id: str) -> None:
+        if self.store.card(card_id)["status"] != "to do":
+            raise Refused("this card is under way. tell its session what should change.")
+
+    def edit_card(self, body, query, card_id):
+        self._not_started(card_id)
+        text = str(body.get("body") or "").strip()
+        return self.store.set_card(card_id, title=_title(body), body=text)
+
+    def remove_card(self, body, query, card_id):
+        self._not_started(card_id)
+        self.store.remove_card(card_id)
+
+    def messages(self, body, query, session_id):
+        self.store.session(session_id)
+        return self.store.messages(session_id, int(query.get("after", 0)))
+
+    def say(self, body, query, session_id):
+        return self.crew.say(session_id, body["text"], body.get("to") or "everyone")
+
+    def command(self, body, query, session_id):
+        words = body.get("words") or []
+        if not all(isinstance(word, str) for word in words):
+            raise ValueError("words are text")
+        self.crew.command(session_id, str(body["name"]), words)
+
+
+def _only(body: dict[str, Any], *keys: str) -> dict[str, Any]:
+    return {key: body[key] or None if key == "test_command" else body[key]
+            for key in keys if key in body}  # fmt: skip
+
+
+def _title(body: dict[str, Any]) -> str:
+    title = " ".join(str(body.get("title") or "").split())
+    if not title:
+        raise ValueError("a card needs a title")
+    return title[:200]
+
+
+class BoardServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, address, handler, live: Live) -> None:
+        super().__init__(address, handler)
+        self.live = live
+
+    def server_close(self) -> None:
+        self.live.close()
+        super().server_close()
+
+
+def build_server(
+    store: Store, crew: Crew, port: int, api_key: str, host: str = "127.0.0.1"
+) -> BoardServer:
+    live, api, hosts = Live(), Api(store, crew), access.allowed_hostnames(host)
+    store.on_change = live.changed
+
+    class Handler(BaseHTTPRequestHandler):
+        timeout = REQUEST_SECONDS
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            self._serve("GET")
+
+        def do_POST(self) -> None:
+            self._serve("POST")
+
+        def do_PATCH(self) -> None:
+            self._serve("PATCH")
+
+        def do_DELETE(self) -> None:
+            self._serve("DELETE")
+
+        def _serve(self, verb: str) -> None:
+            url = urlsplit(self.path)
+            query = {key: values[0] for key, values in parse_qs(url.query).items()}
+            refusal = self._refusal(verb, url.path)
+            if refusal:
+                self._json(*refusal)
+            elif url.path == "/health":
+                self._json(200, {"ok": True})
+            elif url.path == "/api/stream":
+                self._stream()
+            elif url.path.startswith("/api/"):
+                self._api(verb, url.path, query)
+            elif verb != "GET":
+                self._json(404, {"error": "no such page"})
+            elif url.path == "/":
+                self._redirect()
+            else:
+                self._asset(url.path, query)
+
+        def _refusal(self, verb: str, path: str) -> tuple[int, dict] | None:
+            headers = self.headers
+            if not access.host_ok(headers.get("Host"), hosts):
+                return 403, {"error": "unexpected host header"}
+            origin, fetch_site = headers.get("Origin"), headers.get("Sec-Fetch-Site")
+            if not access.origin_ok(verb, origin, fetch_site, headers.get("Host")):
+                return 403, {"error": "cross-origin request refused"}
+            if not path.startswith("/api/"):
+                return None
+            cookie = access.cookie_value(headers.get("Cookie"), self._cookie())
+            if access.key_ok(headers.get(access.KEY_HEADER) or cookie, api_key):
+                return None
+            return 401, {"error": "no key. open the link smortboard printed on start."}
+
+        def _cookie(self) -> str:
+            return access.cookie_name(self.server.server_address[1])
+
+        def _api(self, verb: str, path: str, query: dict[str, str]) -> None:
+            try:
+                status, answer = api.answer(verb, path, self._body(), query)
+            except NotFound as exc:
+                status, answer = 404, {"error": str(exc)}
+            except BadBody as exc:
+                status, answer = exc.status, {"error": str(exc)}
+            except (Refused, BridgeRefused) as exc:
+                status, answer = 409, {"error": str(exc)}
+            except KeyError as exc:
+                status, answer = 400, {"error": f"{exc.args[0]} is missing"}
+            except (ValueError, TypeError) as exc:
+                status, answer = 400, {"error": str(exc)}
+            except Exception as exc:  # an uncaught error would end the connection with no answer
+                status, answer = 500, {"error": f"{type(exc).__name__}: {exc}"}
+            self._json(status, answer if answer is not None else {"ok": True})
+
+        def _body(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                return {}
+            if length > MAX_BODY:
+                raise BadBody(413, "that is too long")
+            # a form on another site can only send text or form bodies, never this type
+            if self.headers.get_content_type() != "application/json":
+                raise BadBody(415, "expected application/json")
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict):
+                raise BadBody(400, "expected an object")
+            return body
+
+        def _head(self, status: int, kind: str, length: int | None = None) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            if length is not None:
+                self.send_header("Content-Length", str(length))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", CSP)
+            self.end_headers()
+
+        def _json(self, status: int, payload: object) -> None:
+            data = json.dumps(payload).encode()
+            self._head(status, "application/json", len(data))
+            self.wfile.write(data)
+
+        def _stream(self) -> None:
+            self._head(200, "text/event-stream")
+            self.close_connection = True
+            try:
+                for event in live.events():
+                    self.wfile.write(event)
+                    self.wfile.flush()
+            except OSError:
+                pass  # the page was closed
+
+        def _redirect(self, cookie: str | None = None) -> None:
+            self.send_response(303)
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
+            self.send_header("Location", _PAGE)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def _asset(self, path: str, query: dict[str, str]) -> None:
+            if path == _PAGE and access.key_ok(query.get(access.KEY_QUERY), api_key):
+                # the key leaves the address bar and the history
+                self._redirect(f"{self._cookie()}={api_key}; Path=/; HttpOnly; SameSite=Strict")
+                return
+            name = path.removeprefix("/ui/")
+            try:
+                data = resolve_asset(name) if path.startswith("/ui/") else None
+            except AssetNotFound:
+                data = None
+            if data is None:
+                self._json(404, {"error": "no such page"})
+                return
+            self._head(200, content_type_for(name), len(data))
+            self.wfile.write(data)
+
+    return BoardServer((host, port), Handler, live)

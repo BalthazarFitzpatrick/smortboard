@@ -26,7 +26,7 @@ _WRITABLE = {
     "projects": {"name", "base", "test_command", "merge", "position"},
     "cards": {"title", "body", "status", "reason", "branch", "sha", "pr_url", "position"},
     "sessions": {
-        "name", "workdir", "state", "split", "argue", "phase", "steps", "data", "ended",
+        "name", "branch", "workdir", "state", "split", "argue", "phase", "steps", "data", "ended",
     },
     "agents": {
         "profile", "model", "effort", "mode", "stopped", "gone", "busy", "thread", "totals",
@@ -267,6 +267,13 @@ class Store:
         return self._all(
             "SELECT * FROM messages WHERE session_id = ? AND id > ? ORDER BY id", session_id, after
         )
+
+    def talk(self, session_id: str) -> tuple[int, dict[str, Any] | None]:
+        """how many messages people and agents wrote, and the last one; the page asks this often"""
+        said = "FROM messages WHERE session_id = ? AND kind NOT IN ('tool', 'sys')"
+        count = self._all(f"SELECT count(*) AS n {said}", session_id)[0]["n"]
+        last = self._all(f"SELECT * {said} ORDER BY id DESC LIMIT 1", session_id)
+        return count, last[0] if last else None
 
     def add_message(
         self,

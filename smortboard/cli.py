@@ -1,258 +1,175 @@
-"""console entry point: `smortboard` (installed) or `uvx smortboard` (no install)
-
-precedence for every setting is flag > env > default, in that order — flags win because
-they are the most explicit thing a person can do at the terminal
-"""
+"""the `smortboard` command: serve the board, and the few things that are done outside of it"""
 
 import argparse
 import contextlib
+import getpass
 import importlib.metadata
 import os
 import webbrowser
 from pathlib import Path
 
-from platformdirs import user_data_dir
-
-from smortboard.demo import make_demo_db
-from smortboard.engine.manager import SessionManager
-from smortboard.seed_beta import BOARD_NAME, DAILY_BUDGET_USD, SeedRefused, next_steps, seed_beta
+from smortboard import profiles
+from smortboard.checks import run_checks
+from smortboard.crew.crew import Crew
+from smortboard.engine import template
+from smortboard.engine.vm import SbxDriver, VmError
+from smortboard.import_v1 import import_v1
+from smortboard.labs.registry import LABS
+from smortboard.paths import db_path, v1_db_path
 from smortboard.server.access import KEY_QUERY, load_or_create_api_key
-from smortboard.server.app import build_server, start_background
-from smortboard.store import Store
+from smortboard.server.app import build_server
+from smortboard.store.api import Store, WrongDatabase
 
-_APP_NAME = "smortboard"
-_DEFAULT_PORT = 8000
-# the demo's own default, so `smortboard --demo` never collides with the board already serving on
-# 8000 - an explicit --port or SMORTBOARD_PORT still wins
-_DEMO_PORT = 8001
-# loopback only: the api key guards against browsers, not against other machines on the network
-_DEFAULT_HOST = "127.0.0.1"
-
-
-def _version() -> str:
-    # installed package metadata is derived from pyproject.toml's [project].version
-    return importlib.metadata.version(_APP_NAME)
-
-
-def _default_db_path() -> Path:
-    # user data dir, not cwd — `uvx smortboard` run from anywhere should not scatter .db files
-    data_dir = Path(user_data_dir(_APP_NAME))
-    data_dir.mkdir(parents=True, exist_ok=True)
-    # 0700: the board db holds the card token's blast radius (repo paths, prompts, event logs) -
-    # chmod rather than rely on the mkdir mode, since exist_ok skips mode on an existing dir
-    os.chmod(data_dir, 0o700)
-    return data_dir / "smortboard.db"
-
-
-def _resolve_db(cli_value: str | None) -> Path:
-    if cli_value is not None:
-        return Path(cli_value)
-    env_value = os.environ.get("SMORTBOARD_DB")
-    if env_value is not None:
-        return Path(env_value)
-    return _default_db_path()
-
-
-def _resolve_host(cli_value: str | None) -> str:
-    if cli_value is not None:
-        return cli_value
-    return os.environ.get("SMORTBOARD_HOST") or _DEFAULT_HOST
-
-
-def _resolve_port(cli_value: int | None, demo: bool = False) -> int:
-    if cli_value is not None:
-        return cli_value
-    env_value = os.environ.get("SMORTBOARD_PORT")
-    if env_value is not None:
-        return int(env_value)
-    # a demo beside the operator's own board, not on top of it: the real one owns the default port,
-    # so --demo steps one aside rather than failing to bind or, worse, looking like the real board
-    return _DEMO_PORT if demo else _DEFAULT_PORT
+PORT = 8000
+# loopback only: the key guards against web pages, not against other machines
+HOST = "127.0.0.1"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="smortboard",
-        description="a browser-based board for handing work to coding agents",
-        epilog="precedence: --flag wins over SMORTBOARD_* env var, which wins over the default",
+        description="define work on a board, and let a crew of coding agents build it",
+        epilog="a flag wins over its SMORTBOARD_* variable, which wins over the default",
     )
     parser.add_argument(
-        "--port",
-        type=int,
-        default=None,
-        help="port to serve on (env: SMORTBOARD_PORT, default: 8000)",
+        "--version", action="version", version=importlib.metadata.version("smortboard")
     )
-    parser.add_argument(
-        "--host",
-        type=str,
-        default=None,
-        help="interface to bind (env: SMORTBOARD_HOST, default: 127.0.0.1 - this machine only)",
-    )
-    parser.add_argument(
-        "--db",
-        type=str,
-        default=None,
-        help="sqlite db path (env: SMORTBOARD_DB, default: a user data dir)",
-    )
-    parser.add_argument(
-        "--no-browser", action="store_true", help="do not open a browser tab on start"
-    )
-    parser.add_argument(
-        "--demo",
-        action="store_true",
-        help=f"serve a throwaway board of invented projects on port {_DEMO_PORT} "
-        "(ignores --db and SMORTBOARD_DB)",
-    )
-    parser.add_argument(
-        "--version",
-        action="version",
-        version=_version(),
-        help="print the installed version and exit",
-    )
+    parser.add_argument("--db", help="database file (SMORTBOARD_DB; default: the user data folder)")
+    parser.add_argument("--port", type=int, help=f"SMORTBOARD_PORT, default {PORT}")
+    parser.add_argument("--host", help=f"SMORTBOARD_HOST, default {HOST}, this machine only")
+    parser.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
+    verbs = parser.add_subparsers(dest="verb")
 
-    # export/import work on the database directly, no server involved - the whole point is that
-    # they still run when the board itself will not start. --db/--demo mirror the flags above
-    # exactly, so the same precedence rules apply to which database a bundle round-trips through
-    _db_flags = argparse.ArgumentParser(add_help=False)
-    _db_flags.add_argument(
-        "--db",
-        type=str,
-        default=None,
-        help="sqlite db path (env: SMORTBOARD_DB, default: a user data dir)",
+    accounts = verbs.add_parser("accounts", help="lab accounts: list, add, use, renew, remove")
+    accounts.add_argument(
+        "what", nargs="?", default="list", choices=["list", "add", "use", "renew", "remove"]
     )
-    _db_flags.add_argument(
-        "--demo",
-        action="store_true",
-        help="refused - a demo db is a fresh throwaway created on every run, nothing to export "
-        "or import into",
-    )
-    subparsers = parser.add_subparsers(dest="command")
-    export_parser = subparsers.add_parser(
-        "export", parents=[_db_flags], help="write the board to a portable bundle file"
-    )
-    export_parser.add_argument("path", type=str, help="file to write the bundle to")
-    import_parser = subparsers.add_parser(
-        "import", parents=[_db_flags], help="restore a bundle file into an empty board"
-    )
-    import_parser.add_argument("path", type=str, help="bundle file to read")
-    seed_parser = subparsers.add_parser(
-        "seed-beta",
-        parents=[_db_flags],
-        help="make a small game repo and a board with its cards, to beta-test smortboard",
-    )
-    seed_parser.add_argument("dir", type=str, help="an empty or new folder for the game's repo")
-    seed_parser.add_argument(
-        "--name", type=str, default=BOARD_NAME, help=f"board name (default: {BOARD_NAME})"
-    )
+    accounts.add_argument("lab", nargs="?", choices=list(LABS))
+    accounts.add_argument("name", nargs="?")
+    accounts.add_argument("--from", dest="source", help="read the login from this file")
 
+    image = verbs.add_parser("template", help="the container image sessions start from")
+    image.add_argument("what", choices=["build"])
+    verbs.add_parser("check", help="what is missing before a session can run")
+    export = verbs.add_parser("export", help="write a copy of the whole board to a file")
+    export.add_argument("path")
+    old = verbs.add_parser("import-v1", help="copy projects and open cards from the first version")
+    old.add_argument("path", nargs="?", help="its database file, default: where it always was")
     return parser.parse_args(argv)
 
 
-def _run_export(args: argparse.Namespace) -> None:
-    if args.demo:
+def _accounts(args: argparse.Namespace) -> None:
+    if args.what == "list":
+        rows = profiles.list_all_profiles()
+        for row in rows:
+            lab = next(name for name, lab in LABS.items() if lab == row["lab"])
+            marks = [
+                word
+                for word, on in (("in use", row["active"]), ("no file", not row["present"]))
+                if on
+            ]
+            print(f"{lab:8} {row['name']:24} {', '.join(marks)}")
+        if not rows:
+            print("no accounts yet. `smortboard accounts add claude <name>`")
+        return
+    if not args.lab or not args.name:
+        raise SystemExit(f"which one? smortboard accounts {args.what} <claude|codex> <name>")
+    lab = LABS[args.lab]
+    if args.what == "add":
+        # codex runs on its chatgpt login file, claude on the token of `claude setup-token`
+        kind = "auth_json" if args.lab == "codex" else "oauth"
+        profiles.add_profile(args.name, _login(args), lab, kind)
+        if profiles.active_profile(lab) is None:
+            profiles.set_active(args.name, lab)
+    elif args.what == "renew":
+        profiles.renew_profile(args.name, _login(args), lab)
+    elif args.what == "use":
+        profiles.set_active(args.name, lab)
+    else:
+        profiles.remove_profile(args.name, lab=lab, referenced_cards=[])
+    print(f"{args.what}: {args.lab} {args.name}")
+
+
+def _login(args: argparse.Namespace) -> str:
+    if args.source:
+        return Path(args.source).expanduser().read_text(encoding="utf-8")
+    if args.lab == "codex":
         raise SystemExit(
-            "--demo has no board to export - it is a fresh throwaway database created and "
-            "discarded on every run"
+            "codex needs its login file: run `codex login`, then add `--from ~/.codex/auth.json`"
         )
-    db_path = _resolve_db(args.db)
-    if not db_path.exists():
-        raise SystemExit(f"no database at {db_path} - nothing to export")
-    with Store(db_path) as store:
-        store.export(args.path)
-    print(f"exported {db_path} to {args.path}")
+    # never echoed, and never an argument, which would end up in the shell's history
+    token = getpass.getpass("paste the token `claude setup-token` printed (it stays hidden): ")
+    if not token.strip():
+        raise SystemExit("nothing pasted")
+    return token
 
 
-def _run_import(args: argparse.Namespace) -> None:
-    if args.demo:
-        raise SystemExit(
-            "--demo has no board to import into - it is a fresh throwaway database discarded "
-            "when the process exits"
-        )
-    db_path = _resolve_db(args.db)
-    with Store(db_path) as store:
-        # import_bundle restores into dependency order assuming empty tables (see
-        # store/export.py) - a populated target would surface as a raw sqlite IntegrityError,
-        # so it is refused here with a message that says what to do instead
-        if store.list_boards():
-            raise SystemExit(
-                f"{db_path} already has a board - import only restores into an empty database; "
-                "point --db at a fresh path, or use the backup section of the settings panel (o) "
-                "while the board is running, which adds the bundle's boards beside the ones there"
-            )
-        store.import_bundle(args.path)
-    print(f"imported {args.path} into {db_path}")
+def _check() -> None:
+    rows = run_checks()
+    for row in rows:
+        mark = "ok     " if row["ok"] else "missing" if row["needed"] else "note   "
+        print(f"{mark} {row['name']}" + (f"\n        {row['fix']}" if row["fix"] else ""))
+    if any(row["needed"] and not row["ok"] for row in rows):
+        raise SystemExit(1)
 
 
-def _run_seed_beta(args: argparse.Namespace) -> None:
-    if args.demo:
-        raise SystemExit(
-            "--demo has nowhere to keep a beta board - it is a fresh throwaway database discarded "
-            "when the process exits"
-        )
-    db_path = _resolve_db(args.db)
-    with Store(db_path) as store:
+def _export(path: str, db: Path) -> None:
+    if not db.exists():
+        raise SystemExit(f"there is no board at {db}")
+    if Path(path).exists():
+        raise SystemExit(f"{path} is already there")
+    with Store(db) as store:
+        store.backup(path)
+    print(f"wrote {path}. to use it: smortboard --db {path}")
+
+
+def _import(path: str | None, db: Path) -> None:
+    with Store(db) as store:
+        for line in import_v1(store, Path(path) if path else v1_db_path()):
+            print(line)
+    print("the old database was only read and is still there")
+
+
+def _serve(args: argparse.Namespace, db: Path) -> None:
+    key = load_or_create_api_key()
+    port = args.port if args.port is not None else int(os.environ.get("SMORTBOARD_PORT") or PORT)
+    host = args.host or os.environ.get("SMORTBOARD_HOST") or HOST
+    with Store(db) as store:
+        crew = Crew(store)
         try:
-            result = seed_beta(store, args.dir, board_name=args.name)
-        except SeedRefused as exc:
-            raise SystemExit(f"nothing seeded: {exc}") from exc
-    print(
-        f"seeded board {result.board['name']} with {len(result.cards)} cards into {db_path}\n"
-        f"repo {result.repo['path']}: {', '.join(result.setup.steps)}\n"
-        f"daily budget ${DAILY_BUDGET_USD:.0f}, strict leases, every card on sonnet\n\n"
-        f"{next_steps(result)}\n\n"
-        "a board already running shows the new board after a page reload"
-    )
+            server = build_server(store, crew, port, key, host)
+        except OSError as exc:
+            raise SystemExit(f"cannot open port {port}: {exc.strerror}. try --port") from exc
+        # the key rides the first page load only; the page swaps it for a cookie
+        url = f"http://127.0.0.1:{server.server_address[1]}/ui/index.html?{KEY_QUERY}={key}"
+        print(f"smortboard is on {url}\nboard: {db}", flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
+        with contextlib.suppress(KeyboardInterrupt):
+            server.serve_forever()
+        server.server_close()
+        crew.close()
+        with contextlib.suppress(TimeoutError):
+            crew.join(10)
 
 
 def main(argv: list[str] | None = None) -> None:
-    """cli entry point: parse args, open the store, and serve the board until interrupted."""
     args = parse_args(argv)
-    if args.command == "export":
-        _run_export(args)
-        return
-    if args.command == "import":
-        _run_import(args)
-        return
-    if args.command == "seed-beta":
-        _run_seed_beta(args)
-        return
-    # --demo deliberately bypasses _resolve_db entirely: a demo must never be able to reach the
-    # operator's own board, not through --db, not through SMORTBOARD_DB, not through the data dir
-    db_path = make_demo_db() if args.demo else _resolve_db(args.db)
-    port = _resolve_port(args.port, demo=args.demo)
-
-    with Store(db_path) as store:
-        api_key = load_or_create_api_key()
-        server = build_server(
-            store,
-            port,
-            host=_resolve_host(args.host),
-            api_key=api_key,
-            account_usage=not args.demo,
-            # session mode runs vms through sbx on this machine; a demo never starts one
-            sessions=None if args.demo else SessionManager(db_path),
-        )
-        actual_port = server.server_address[1]
-        # the key rides the first page load only; the board swaps it for a cookie and drops it
-        url = f"http://127.0.0.1:{actual_port}/ui/index.html?{KEY_QUERY}={api_key}"
-        label = "demo db, invented content" if args.demo else f"db={db_path}"
-        print(f"smortboard serving on {url} ({label})")
-        if server.recovered:
-            print(
-                f"{len(server.recovered)} card(s) were left mid-run by the last board - "
-                "blocked as CRASH, waiting in the inbox"
-            )
-        # a demo is a still life - nothing it seeds may start a real run
-        requeued = [] if args.demo else start_background(server)
-        if requeued:
-            print(f"{len(requeued)} card(s) were owed a retry by the last board - requeued")
-        if not args.no_browser:
-            webbrowser.open(url)
-        try:
-            with contextlib.suppress(KeyboardInterrupt):
-                server.serve_forever()
-        finally:
-            server.server_close()
+    try:
+        if args.verb == "accounts":
+            _accounts(args)
+        elif args.verb == "template":
+            template.build(SbxDriver())
+        elif args.verb == "check":
+            _check()
+        elif args.verb == "export":
+            _export(args.path, db_path(args.db))
+        elif args.verb == "import-v1":
+            _import(args.path, db_path(args.db))
+        else:
+            _serve(args, db_path(args.db))
+    except (profiles.ProfileError, WrongDatabase, VmError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from smortboard.crew import briefs, forms
 from smortboard.crew.room import Hold, Room
 from smortboard.engine import git_bridge
 from smortboard.engine.git_bridge import OFF_LIMITS, BridgeRefused
+from smortboard.engine.vm import VmError
 from smortboard.engine.workspace import BASE_REF, WorkspaceError
 
 ROUNDS = 2
@@ -535,13 +536,16 @@ class CardRun:
         except BridgeRefused as exc:
             raise Hold("NOT_MERGED", f"{exc}. accept the card again to retry.") from exc
         self.store.set_card(card["id"], status="accepted", reason=None)
-        self.store.set_session(self.room.id, phase="closed", state="done")
-        done = (
-            f"merged into {project['base']}"
-            if url
-            else f"accepted. branch {card['branch']} is yours to merge"
-        )
-        self.room.note(done)
+        self.store.set_session(self.room.id, phase="closed")
+        if url:
+            self.room.note(f"merged into {project['base']}")
+        else:
+            self.room.note(f"accepted. branch {card['branch']} is yours to merge")
+        try:
+            self.room.close()
+        except (VmError, OSError) as exc:
+            self.room.note(f"its container could not be removed: {exc}")
+            self.store.set_session(self.room.id, state="done")
 
     def _current(self) -> bool:
         """true when the branch holds the newest base and passed on top of it. otherwise the card

@@ -1,10 +1,4 @@
-"""a repo's test command, and whether it has any tests yet, read from its committed tree.
-
-Tests are required: the gate refuses a card on a repo with no test command (review/gates.py), and
-the same command scopes the worker's own shell. This finds the command for a repo that already has
-a runner, and says when a repo has no tests at all, so the board can ask for them up front instead
-of failing a card minutes into its run.
-"""
+"""a repo's test command, read from its committed tree, and the folders a person can pick one from"""
 
 from __future__ import annotations
 
@@ -12,11 +6,11 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 
-# the gate runs offline in the repo image, where the dependencies are already installed - a plain
-# `uv run` would try to sync first and fail without a network
-PYTHON_COMMAND = "uv run --no-sync pytest -q"
-NPM_COMMAND = "npm test"
+# a fresh checkout has nothing installed, so each command installs first; caches make it quick
+PYTHON_COMMAND = "uv run pytest -q"
+NPM_COMMAND = "npm ci && npm test"
 NODE_COMMAND = "node --test"
 # what `npm init` writes: a test script that only fails, so it counts as none
 _NPM_PLACEHOLDER = re.compile(r"no test specified")
@@ -28,18 +22,10 @@ _TEST_PATH = re.compile(
     r"|\.(test|spec)\.[cm]?[jt]sx?$"
 )
 
-# a command mission control proposes is model output built from untrusted repo text, and it ends
-# up as `sh -c` in the gate and in the worker's shell allowlist - so a runner first, no shell syntax
-_RUNNERS = frozenset(
-    {"uv", "pytest", "python", "python3", "npm", "pnpm", "yarn", "node", "go", "cargo", "make"}
-)
-_SHELL_SYNTAX = re.compile(r"[;&|<>`$(){}\[\]\\'\"*?!#~\n]")
-
 
 @dataclass(frozen=True)
 class RepoTests:
-    """what add-repo, preflight and mission control need: a command to run, and whether any test
-    exists for it to find"""
+    """a command to run, and whether any test exists for it to find"""
 
     command: str | None
     has_tests: bool
@@ -85,8 +71,8 @@ def _package_test_script(path: str, ref: str) -> str | None:
 
 
 def detect_tests(path: str, ref: str, files: list[str] | None = None) -> RepoTests:
-    """the test command for the repo's stack, and whether it has tests yet. python wins over node,
-    as in repo_image.detect_stack; an unknown stack gets no command"""
+    """the test command for the repo's stack, and whether it has tests yet. python wins over node;
+    an unknown stack gets no command"""
     files = tracked_files(path, ref) if files is None else files
     root = {name for name in files if "/" not in name}
     if root & {"uv.lock", "pyproject.toml"}:
@@ -98,12 +84,64 @@ def detect_tests(path: str, ref: str, files: list[str] | None = None) -> RepoTes
     return RepoTests(command=command, has_tests=has_tests(files))
 
 
-def safe_test_command(command: str) -> bool:
-    """a known test runner first and no shell syntax at all, 200 characters at most"""
-    words = command.split()
-    return (
-        bool(words)
-        and len(command) <= 200
-        and words[0] in _RUNNERS
-        and not _SHELL_SYNTAX.search(command)
-    )
+def list_folders(under: str | None = None) -> dict:
+    """the folders directly under `under` (default: home), each marked when it is a git repo"""
+    here = (Path(under).expanduser() if under else Path.home()).resolve()
+    if not here.is_dir():
+        raise ValueError(f"not a folder: {here}")
+    try:
+        children = sorted(here.iterdir(), key=lambda p: p.name.lower())
+    except OSError as exc:
+        raise ValueError(f"cannot open {here}: {exc}") from exc
+    folders = []
+    for child in children:
+        # hidden folders stay hidden, like a file browser; a repo inside one is still reachable
+        if child.name.startswith(".") or not child.is_dir():
+            continue
+        folders.append({"name": child.name, "path": str(child), "repo": (child / ".git").exists()})
+    parent = str(here.parent) if here.parent != here else None
+    return {
+        "here": str(here),
+        "parent": parent,
+        "repo": (here / ".git").exists(),
+        "folders": folders,
+    }
+
+
+def detect_default_branch(path: str) -> str:
+    """development when there is one, else origin's HEAD, else the branch that is checked out"""
+    for ref in ("refs/remotes/origin/development", "refs/heads/development"):
+        found = subprocess.run(["git", "-C", path, "show-ref", "-q", "--verify", ref], timeout=5)
+        if found.returncode == 0:
+            return "development"
+    for args in (
+        ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        ["branch", "--show-current"],
+    ):
+        try:
+            result = subprocess.run(
+                ["git", "-C", path, *args], capture_output=True, text=True, timeout=5
+            )
+        except OSError as exc:
+            raise ValueError(f"could not run git: {exc}") from exc
+        name = result.stdout.strip()
+        if result.returncode == 0 and name:
+            return name.removeprefix("origin/")
+    raise ValueError(f"no default branch found in {path}")
+
+
+def look_at(path: str) -> dict:
+    """what smortboard proposes for a picked repo; the person can change each of it"""
+    top = Path(path).expanduser().resolve()
+    if not (top / ".git").exists():
+        raise ValueError(f"{top} is not a git repo")
+    base = detect_default_branch(str(top))
+    remote = f"origin/{base}"
+    ref = remote if tracked_files(str(top), remote) else base
+    found = detect_tests(str(top), ref)
+    return {
+        "path": str(top),
+        "name": top.name.lower(),
+        "base": base,
+        "test_command": found.command if found.has_tests else None,
+    }

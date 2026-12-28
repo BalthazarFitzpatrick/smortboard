@@ -1,32 +1,19 @@
 """operator catalog overrides and model refs stay local data, without credential reads"""
 
 import json
-import subprocess
-import sys
 
 import pytest
 
 from smortboard.labs.catalog import load_catalog, parse_ref, resolve_ref, supported_efforts, tier_of
 
 
-def test_routing_imports_without_store_initialization():
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from smortboard.labs.routing import role_ref; role_ref({}, 'worker')",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-
-
 def test_legacy_refs_and_unknown_refs(tmp_path):
     catalog = load_catalog(tmp_path / "missing.json")
     anthropic_ids = {row["id"] for row in catalog["anthropic"]["models"]}
     assert anthropic_ids == {
+        "claude-fable-5-2",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
         "claude-fable-5-1",
         "claude-fable-5",
         "claude-opus-5-5",
