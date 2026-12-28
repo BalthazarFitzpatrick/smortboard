@@ -39,6 +39,55 @@ every project. settings hold the team a new card gets.
 answer goes on from the same place and settles what was open. if they cannot
 agree on the plan and you are away, they go on only when the choice is easy to undo, and the pull request says so at its top.
 
+## what every agent gets: the kit
+
+mcp servers, skills and hooks, the same for every agent of every lab. one file for all projects,
+`~/.config/smortboard/kit.toml` (windows: `%APPDATA%\smortboard\kit.toml`), and one in a repo,
+`.smortboard/kit.toml`, on top. `o`, then `k` lists all of it with a switch for each.
+
+```toml
+[mcp.docs]
+url = "https://example.com/mcp"
+secret = "docs"                 # only its name. `smortboard secrets add docs` asks for the value
+
+[mcp.files]
+command = "npx -y some-server"  # runs inside the container
+
+[skills]
+off = ["some-skill"]
+
+[[hook]]
+when = "turn start"
+say = "keep changes small. use codegraph before grep."
+
+[[hook]]
+when = "every 25 tools"
+say = "read again what done means."
+
+[[hook]]
+when = "before tool"
+match = "Bash: git push*"
+deny = "smortboard pushes, not you"
+
+[[hook]]
+when = "after edit"
+match = "*.py"
+run = "uv run ruff check {file}"
+
+[[hook]]
+when = "turn end"
+in = "build"                    # plan, build or review. without it: all three
+need = "mcp__codegraph__*"      # sent back once when it was not used, then only noted
+```
+
+- **codegraph is built in and on.** each working copy has its own index, brought up to date before every
+  turn and never committed. `[mcp.codegraph]` with `off = true` turns it off.
+- **skills** come from the repo and from your own `~/.claude/skills`. files that look like credentials
+  are not copied. agents use them on their own, `/skill` runs one now.
+- **a repo's kit cannot name a secret**, so a cloned repo can never send yours anywhere.
+- a server that does not start is said in the transcript, and the session goes on without it.
+- not yet: servers that need a login in the browser.
+
 ## what survives
 
 - **a restart.** sessions go on by themselves where they were. one you stopped, or that waits for you,

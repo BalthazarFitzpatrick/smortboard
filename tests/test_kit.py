@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from smortboard import kit, profiles, skills
+from smortboard import checks, kit, profiles, skills
 from smortboard.engine import kit_hook
 from smortboard.engine.kit_vm import KitVm, pack
 from smortboard.engine.vm import VmSpec
@@ -295,3 +295,11 @@ def test_both_labs_get_the_same_servers():
     assert "/k/settings.json" in claude
     assert 'mcp_servers.files={command="npx",args=["-y"],env={"A"="1"}}' in codex
     assert "--dangerously-bypass-hook-trust" in codex
+
+
+def test_the_checks_say_what_is_wrong_in_your_own_kit():
+    assert checks._kit() == []
+    kit.user_file().parent.mkdir(parents=True, exist_ok=True)
+    kit.user_file().write_text('[mcp.x]\nurl = "ftp://x"\n')
+    [row] = checks._kit()
+    assert "mcp x is left out" in row["fix"] and not row["needed"]

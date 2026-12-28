@@ -141,6 +141,13 @@ def load(project: str, store: Store) -> Kit:
     return kit
 
 
+def own_problems() -> list[str]:
+    """what is wrong in the user's own file, without any project"""
+    kit = Kit()
+    _read(kit, {}, "yours", user_file(), Path())
+    return kit.problems
+
+
 def switch(store: Store, key: str, on: bool) -> None:
     """the page's switch, for every project. what a file turned off stays off"""
     off = set(json.loads(store.settings()["kit_off"])) - {key}
