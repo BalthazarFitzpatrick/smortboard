@@ -18,7 +18,7 @@
 
 2. **sbx.** install it, run `sbx login`, then `sbx ls`. an empty list means it works.
 
-3. **the container image.** `uv run smortboard template build` puts claude code, codex, node and codegraph into one
+3. **the container image.** `uv run smortboard template build` puts claude code, codex, node, rust with a c compiler, and codegraph into one
    image. there is no login in it. run it again to get newer versions of both.
 
 4. **accounts.** as many per lab as you like. on the page: `/` and "add an account". it asks for a
@@ -50,7 +50,7 @@
 - **the branch** work starts from and goes back to. use `development`, not `main`: smortboard never
   merges into `main`, `master` or `trunk`, there a finished card waits for you to merge it.
 - **the test command.** it runs in the container on a fresh checkout, so it has to install what it
-  needs: `uv run pytest -q` does. the image has python, uv, git and node, but no rust, go or java. without a command, only the reviewer checks.
+  needs: `uv run pytest -q` does. the image has python, uv, git, node and rust, but no go or java. without a command, only the reviewer checks.
 
 ## from the first version
 

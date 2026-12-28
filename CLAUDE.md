@@ -101,7 +101,7 @@ ui_base (repo `smortui`) is a pinned git dependency: a sha while co-developing, 
 - **the page tests read the installed `ui_base`**, like production. to try an uncommitted change:
   `uv pip install -e <smortui worktree>`, then `uv sync` to go back
 - **the database lives in the platform's data dir**, never the working directory
-- **the container image has node, python and codegraph**, but no rust, go or java
+- **the container image has node, python, rust and codegraph**, but no go or java
 - **live runs cost real quota.** use haiku and luna on a small repo, and remove the vms afterwards
 
 ## rules
