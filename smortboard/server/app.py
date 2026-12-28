@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -93,6 +94,8 @@ class Api:
         for row in rows:
             self.crew.end(row["id"])
         self.store.remove_project(project_id)
+        for row in rows:
+            shutil.rmtree(self.store.path.parent / "logs" / row["id"], ignore_errors=True)
 
     def list_skills(self, body, query, project_id):
         return skills.listed(self.store.project(project_id)["path"])

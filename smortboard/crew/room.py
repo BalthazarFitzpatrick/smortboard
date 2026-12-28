@@ -15,8 +15,9 @@ from typing import Any
 from smortboard import profiles
 from smortboard.crew.turns import STOPPED, WRONG_FORM, Check, TurnFailed, TurnRunner
 from smortboard.engine import credentials, git_bridge, template
-from smortboard.engine.vm import VmDriver, VmSpec
-from smortboard.engine.workspace import Workspace
+from smortboard.engine.git_bridge import BridgeRefused
+from smortboard.engine.vm import VmDriver, VmError, VmSpec
+from smortboard.engine.workspace import Workspace, WorkspaceError
 from smortboard.labs.base import AUTH, CRASH, LIMIT, UNREACHABLE
 from smortboard.labs.registry import NAMES
 from smortboard.store.api import Store
@@ -55,7 +56,9 @@ class Room:
         session_id: str,
         deliver: Callable[[str, str], credentials.Delivery] = credentials.deliver,
         sleep: Callable[[float], None] = time.sleep,
+        leaving: threading.Event | None = None,
     ) -> None:
+        self.leaving = leaving or threading.Event()
         self.store, self.driver, self.runner = store, driver, runner
         self.id = session_id
         self.deliver, self.sleep = deliver, sleep
@@ -107,6 +110,17 @@ class Room:
                 self._space = self._open_vm()
             return self._space
 
+    def forget_lost_vm(self) -> None:
+        """somebody may have removed the vm; the next turn then makes a new one"""
+        with self._vm_lock:
+            if self._space and self._space.vm not in {vm.name for vm in self.driver.list()}:
+                self._space = None
+
+    def check_leaving(self) -> None:
+        # the program goes down: whoever starts now would work where nobody listens
+        if self.leaving.is_set():
+            raise Hold("CLOSING", "")
+
     def close(self) -> None:
         """the container goes, the transcript stays; the next message would make a new one"""
         session, project = self.session, self.project
@@ -122,6 +136,10 @@ class Room:
                 if kept and kept != session["branch"]:
                     self.note(f"the branch was rewritten, its last state is on {kept}")
                 self.driver.remove(session["vm"])
+            base = git_bridge.local_base(project["path"], project["base"])
+            put = git_bridge.settle_saved(project["path"], session["branch"], base)
+            if put:
+                self.note(f"its last commits are on branch {put}")
             self._space = None
         self.store.set_session(self.id, ended=1, state="done", workdir=None)
 
@@ -199,6 +217,7 @@ class Room:
         space = self.space()
         pauses = list(RETRY_PAUSES)
         while True:
+            self.check_leaving()
             agent = self.store.agent(agent["id"])
             if agent["gone"]:
                 raise Left(agent["name"])
@@ -210,9 +229,13 @@ class Room:
             main = agent["builds"] and not blind
             workdir = space.workdir if main else space.copy(agent["name"])
             try:
-                return self.runner.run(
-                    self.session, agent, task, schema, workdir, env, check, on_step, blind
-                )
+                try:
+                    return self.runner.run(
+                        self.session, agent, task, schema, workdir, env, check, on_step, blind
+                    )
+                finally:
+                    if main:
+                        self._save_work(space)
             except TurnFailed as failed:
                 if self.store.agent(agent["id"])["gone"]:
                     raise Left(agent["name"]) from failed
@@ -222,6 +245,17 @@ class Room:
                     self._at_limit(agent, failed)
                 else:
                     raise self._explain(agent, failed) from failed
+
+    def _save_work(self, space: Workspace) -> None:
+        """what the builder committed, copied into the user's repo. trouble here never stops a turn"""
+        try:
+            sha = space.head()
+            if sha != self.data.get("saved") and space.commits():
+                session = self.session
+                git_bridge.save_work(self.project["path"], session["vm"], session["branch"])
+                self.save(saved=sha)
+        except (BridgeRefused, WorkspaceError, VmError, OSError) as exc:
+            self.note(f"the last commits are only in the container for now: {exc}")
 
     def together(
         self, agents: list[dict[str, Any]], work: Callable[[dict[str, Any]], Any]

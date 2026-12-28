@@ -12,9 +12,10 @@ import tempfile
 import threading
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Any
+from datetime import UTC, datetime
+from typing import IO, Any
 
-from smortboard.crew import briefs, forms
+from smortboard.crew import briefs, forms, memory
 from smortboard.engine.vm import VmDriver
 from smortboard.labs.base import CRASH, Result, Turn
 from smortboard.labs.registry import NAMES, get_adapter
@@ -53,7 +54,7 @@ def author_label(message: dict[str, Any]) -> str:
 
 def heard_by(message: dict[str, Any], name: str) -> bool:
     """what an agent gets to read: what was said to it or to everyone, never the tool lines"""
-    if message["kind"] in ("tool", "sys"):
+    if message["kind"] in ("tool", "sys", "handover"):
         return False
     return message["target"] in ("everyone", "you", name) or message["author"] == name
 
@@ -87,24 +88,33 @@ class TurnRunner:
         """the filled in form, or TurnFailed. blind runs a fresh agent that sees no record"""
         crew = self.store.agents(session["id"])
         agent = self.store.agent(agent["id"])
-        messages = [m for m in self.store.messages(session["id"]) if heard_by(m, agent["name"])]
+        # what is left to say later stands in the form, after everything the step itself needs
+        form = schema if blind else memory.with_handover(schema)
+        record = self.store.messages(session["id"])
+        messages = [m for m in record if heard_by(m, agent["name"])]
+        notes = [m for m in record if (m["kind"], m["author"]) == ("handover", agent["name"])]
+        full = (agent["context_pct"] or 0) >= memory.FULL_PCT
         last = messages[-1]["id"] if messages else 0
         turn = Turn(
             system=briefs.system(agent, crew, NAMES),
             model=agent["model"],
             effort=agent["effort"],
-            schema=schema,
-            thread=None if blind else agent["thread"],
-            before={} if blind else agent["totals"],
+            schema=form,
+            thread=None if blind or full else agent["thread"],
+            before={} if blind or full else agent["totals"],
         )
         self.store.set_agent(agent["id"], busy=1)
+
+        def recall() -> str:
+            return self._recall(session, agent, messages, notes, workdir, env)
+
         try:
-            prompt = task if blind else self._prompt(agent, messages, task, turn.thread)
+            prompt = task if blind else self._prompt(agent, messages, task, turn.thread, recall)
             result = self._attempt(session, agent, turn, prompt, workdir, env, on_step)
             if turn.thread and result.reason == CRASH and not result.tokens:
                 # the lab lost its thread (a new vm, a cleared folder): start over from the record
                 turn = replace(turn, thread=None, before={})
-                prompt = self._prompt(agent, messages, task, None)
+                prompt = self._prompt(agent, messages, task, None, recall)
                 result = self._attempt(session, agent, turn, prompt, workdir, env, on_step)
             wrong = self._wrong(agent, result, schema, check)
             if wrong:
@@ -122,22 +132,46 @@ class TurnRunner:
                     seen=last,
                     context_pct=result.context_pct,
                 )
+                said = memory.handover_text(result.reply.pop("handover", None))
+                if said:
+                    self.store.add_message(session["id"], "handover", agent["name"], said)
             return result.reply
         finally:
             self.store.set_agent(agent["id"], busy=0)
 
     def _prompt(
-        self, agent: dict[str, Any], messages: list[dict[str, Any]], task: str, thread: str | None
+        self,
+        agent: dict[str, Any],
+        messages: list[dict[str, Any]],
+        task: str,
+        thread: str | None,
+        recall: Callable[[], str],
     ) -> str:
         if thread:
             fresh = [
                 m for m in messages if m["id"] > agent["seen"] and m["author"] != agent["name"]
             ]
-            head = "new since your last turn:"
+            head, text = "new since your last turn:", memory.fit(fresh, record_text, memory.WHOLE)
         else:
-            fresh, head = messages, "the conversation so far:"
-        said = f"{head}\n\n{record_text(fresh)}\n\n---\n\n" if fresh else ""
+            head, text = "the conversation so far:", recall()
+        said = f"{head}\n\n{text}\n\n---\n\n" if text else ""
         return f"{said}your turn, {agent['name']}.\n\n{task}"
+
+    def _recall(self, session, agent, messages, notes, workdir, env) -> str:
+        def summarise(task: str) -> str | None:
+            turn = Turn(
+                system="you write summaries. you use no tools.",
+                model=memory.light_model(agent["lab"]),
+                schema=memory.SUMMARY_FORM,
+            )
+            done = self._attempt(session, agent, turn, task, workdir, env, lambda number: None)
+            fits = not done.reason and done.reply
+            return done.reply["summary"] if fits and "summary" in done.reply else None
+
+        def keep(summary: dict[str, Any]) -> None:
+            self.store.set_agent(agent["id"], summary=summary)
+
+        return memory.recall(agent, messages, notes, record_text, summarise, keep)
 
     def _wrong(
         self, agent: dict[str, Any], result: Result, schema: dict[str, Any], check: Check | None
@@ -177,7 +211,8 @@ class TurnRunner:
                     proc.stdin.write(prompt.encode())
                 with contextlib.suppress(BrokenPipeError):
                     proc.stdin.close()
-                self._listen(session, agent, adapter, proc, on_step)
+                with self._log(session, agent) as log:
+                    self._listen(session, agent, adapter, proc, on_step, log)
                 code = proc.wait()
             finally:
                 with self._lock:
@@ -192,9 +227,17 @@ class TurnRunner:
             raise TurnFailed(agent, STOPPED, "stopped")
         return result
 
-    def _listen(self, session, agent, adapter, proc, on_step) -> None:
+    def _log(self, session: dict[str, Any], agent: dict[str, Any]) -> IO[bytes]:
+        """everything the tool printed in this turn; the transcript shows only a line per step"""
+        folder = self.store.path.parent / "logs" / session["id"]
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+        return (folder / f"{stamp}-{agent['name']}.jsonl").open("wb")
+
+    def _listen(self, session, agent, adapter, proc, on_step, log) -> None:
         held: str | None = None
         for line in proc.stdout:
+            log.write(line)
             try:
                 raw = json.loads(line)
             except ValueError:

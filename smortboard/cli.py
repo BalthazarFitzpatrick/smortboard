@@ -160,6 +160,7 @@ def _serve(args: argparse.Namespace, db: Path) -> None:
             server = build_server(store, crew, port, key, host)
         except OSError as exc:
             raise SystemExit(f"cannot open port {port}: {exc.strerror}. try --port") from exc
+        crew.carry_on()
         # the key rides the first page load only; the page swaps it for a cookie
         url = f"http://127.0.0.1:{server.server_address[1]}/ui/index.html?{KEY_QUERY}={key}"
         print(f"smortboard is on {url}\nboard: {db}", flush=True)

@@ -433,17 +433,61 @@ def test_limit_asks_and_switch_is_an_answer(desk):
     assert len(board.tasks("object")) == 1
 
 
-def test_restart_asks_and_goes_on_where_it_was(desk):
+def restart(board):
+    board.crew = Crew(board.store, lambda: board.driver, deliver, board.agents, lambda s: None)
+    board.crew.carry_on()
+    board.crew.join()
+
+
+def test_a_restart_goes_on_where_it_was(desk):
     board = desk()
     board.say("go")
     board.store.set_session(board.sid, state="working", phase="verify")
     board.store.set_card(board.card_id, status="doing")
-    board.crew = Crew(board.store, lambda: board.driver, deliver, board.agents)
-    assert board.card["reason"] == "RESTARTED"
     built = len(board.tasks("build"))
-    board.say("go")
+    restart(board)
     assert board.card["status"] == "checking"
     assert len(board.tasks("build")) == built
+
+
+def test_going_down_in_the_middle_of_a_build_loses_nothing(desk):
+    """smortboard stops, and somebody removes the container before it is started again"""
+
+    def build(agent, task, workdir, n):
+        if n == 1:
+            commit(workdir, "half.py", "x\n")
+            board.crew._leaving.set()
+            raise TurnFailed(agent, "STOPPED", "stopped")
+
+    board = desk(Agents(build=build))
+    board.say("go")
+    assert (board.session["state"], board.card["status"]) == ("working", "doing")
+    board.driver.remove(board.session["vm"])
+    restart(board)
+    assert board.card["status"] == "checking", board.lines("ask")
+    files = git(board.repo, "ls-tree", "--name-only", board.card["branch"]).split()
+    assert {"half.py", "report.py"} <= set(files)
+
+
+def test_what_waited_for_the_user_still_waits_after_a_restart(desk):
+    board = desk(Agents(judge=stubborn, revise=risky))
+    board.say("go")
+    turns = len(board.agents.turns)
+    restart(board)
+    assert board.card["reason"] == "DISAGREEMENT" and len(board.agents.turns) == turns
+
+
+def test_restarts_without_any_progress_end_in_a_question(desk):
+    def build(agent, *_):
+        board.crew._leaving.set()
+        raise TurnFailed(agent, "STOPPED", "stopped")
+
+    board = desk(Agents(build=build))
+    board.say("go")
+    for _ in range(3):
+        assert board.session["state"] == "working"
+        restart(board)
+    assert board.card["reason"] == "RESTARTED" and len(board.tasks("build")) == 3
 
 
 class GitHub:
