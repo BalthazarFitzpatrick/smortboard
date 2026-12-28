@@ -180,6 +180,8 @@ LOOK_HARD = """
 then try to break it. write up to 3 tests in `tests`, each for a real case you think fails: `claim` says
 what is wrong, `path` is a new file, `content` its text, `command` runs it from the repo root.
 smortboard runs them on a fresh checkout, and only one that fails counts."""
+LOOK_AGAIN = """this was reviewed before, at commit {sha}. `git diff {sha} HEAD` shows what changed since. raise only
+what these changes got wrong. everything else had its turn."""
 MINE = """
 earlier you raised these, and the builder answered:
 {listed}
