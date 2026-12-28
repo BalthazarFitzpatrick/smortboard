@@ -720,9 +720,11 @@ class CardRun:
     def change(self, orders: list[dict[str, Any]]) -> None:
         """the user wants something else in a card that is already in checking"""
         self._add_words(orders)
+        # a new first look, but the rounds count on: an objection is told apart by its round
+        looks = {"round": (self.room.data.get("review") or {}).get("round", 0), "over": True}
         self.room.save(
             problem="the user asks for this change:\n" + full_text(orders), problem_is="CHANGE",
-            landing=False, asked=None, fixes=0, sent_back_at=None, review=None,
+            landing=False, asked=None, fixes=0, sent_back_at=None, review=looks,
         )  # fmt: skip
         self.store.set_session(self.room.id, phase="fix")
 
@@ -776,16 +778,17 @@ class CardRun:
             return True
         why = "the branch has commits nobody reviewed" if unknown else "the base branch moved"
         self.room.note(f"{why}, so this is checked again before it lands")
-        self.room.save(fixes=0, sent_back_at=None)
+        # the yes was for what the user saw. it counts again only if this ends without a change
+        self.room.save(fixes=0, sent_back_at=None, landing=False)
         self.store.set_card(self.card["id"], status="doing")
         self.store.set_session(self.room.id, phase="verify", state="working")
         if unknown or conflicts or self._check_head():
-            self.room.save(landing=False)
             self.run()
             return False
         sha, repo = self.room.data["passed_sha"], self.room.project["path"]
         git_bridge.pull_branch(repo, session["vm"], session["branch"], sha)
         git_bridge.push(repo, session["branch"])
+        self.room.save(landing=True)
         self.store.set_card(self.card["id"], sha=sha, status="checking")
         self.store.set_session(self.room.id, phase="checking")
         return True
