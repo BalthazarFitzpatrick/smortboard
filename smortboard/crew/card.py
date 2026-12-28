@@ -53,7 +53,9 @@ class CardRun:
 
     def text(self) -> str:
         """the card, and what the user said about it since"""
-        return briefs.card_text(self.card, self.room.data.get("words"))
+        return briefs.card_text(
+            self.card, self.room.data.get("words"), self.room.project["test_command"]
+        )
 
     def builder(self) -> Agent:
         found = next((a for a in self.room.agents() if a["builds"]), None)
@@ -312,7 +314,7 @@ class CardRun:
                 self.room.say(agent, "note", row["claim"])
 
     def _objections(self, builder: Agent, others: list[Agent]) -> str:
-        task = briefs.OBJECT.format(
+        task = f"{self.text()}\n\n" + briefs.OBJECT.format(
             plan=forms.plan_text(self.room.data["plan"]),
             questions=briefs.QUESTIONS,
             objecting=briefs.OBJECTING,
@@ -352,7 +354,7 @@ class CardRun:
 
         def judge(agent: Agent) -> dict[str, Any]:
             rows = mine[agent["name"]]
-            task = briefs.JUDGE.format(
+            task = f"{self.text()}\n\n" + briefs.JUDGE.format(
                 plan=forms.plan_text(self.room.data["plan"]),
                 listed=self._listed(rows, answers=True),
                 more=more,
