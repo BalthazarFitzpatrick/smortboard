@@ -38,6 +38,8 @@ back to verify. **a room never waits on a person**: it raises `Hold(reason, text
 and returns; the next message wakes it at the same place. a phase may run again from its start, so
 whatever must not repeat is saved the moment it is done.
 
+`crew/memory.py` decides what an agent reads when its thread is gone. the record itself is never cut.
+
 rules the code keeps: smortboard runs the tests itself, on a fresh checkout. a merge is pinned to the
 commit that was tested and reviewed. nothing is force-pushed. `main`, `master` and `trunk` are never
 merged into. a credential never enters the vm, only a placeholder.

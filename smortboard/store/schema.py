@@ -36,7 +36,7 @@ CREATE TABLE agents (
     reviews INTEGER NOT NULL DEFAULT 0,
     position INTEGER NOT NULL, stopped INTEGER NOT NULL DEFAULT 0, gone INTEGER NOT NULL DEFAULT 0,
     busy INTEGER NOT NULL DEFAULT 0, thread TEXT, totals TEXT NOT NULL DEFAULT '{}',
-    seen INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT '{}', seen INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0,
     cost_usd REAL NOT NULL DEFAULT 0, context_pct REAL
 );
 CREATE UNIQUE INDEX one_builder_per_session ON agents (session_id) WHERE builds = 1 AND gone = 0;

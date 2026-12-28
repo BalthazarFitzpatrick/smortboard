@@ -179,6 +179,7 @@ function drawCrew(p, el, s) {
 const KINDS = {approach: 'its approach', design: 'the plan', review: 'its review', note: 'a note'};
 function lineOf(m) {
   if (m.kind === 'you') return `<p class="you">❯ ${m.target === 'everyone' ? '' : `<span class="dim">to ${esc(m.target)}:</span> `}${linked(m.text)}</p>`;
+  if (m.kind === 'handover') return `<p class="tool">· ${esc(m.author)} notes for later: ${esc(m.text)}</p>`;
   if (m.kind === 'tool') return `<p class="tool">· ${esc(m.author)} ${esc(m.text)}</p>`;
   if (m.kind === 'sys' || m.kind === 'test') return `<p class="sys">${linked(m.text)}</p>`;
   if (m.kind === 'ask') return `<p class="ask">${esc(m.author)} asks you: ${linked(m.text)}</p>`;
@@ -215,7 +216,7 @@ function talkMap(s) {
     edges[last] = (edges[last] || 0) + 1;
   };
   for (const m of talks[s.id] || []) {
-    if (['tool', 'sys', 'test'].includes(m.kind)) continue;
+    if (['tool', 'sys', 'test', 'handover'].includes(m.kind)) continue;
     (m.target === 'everyone' ? names : [m.target]).forEach(name => count(m.author, name));
   }
   const at = name => {

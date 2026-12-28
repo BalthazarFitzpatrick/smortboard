@@ -140,6 +140,33 @@ def keep_branch(repo: str | Path, vm: str, branch: str, base: str) -> str | None
         return other
 
 
+def _saved(branch: str) -> str:
+    # not a branch: it may be overwritten, and it does not show up among the user's own
+    return f"refs/smortboard/{branch}"
+
+
+def save_work(repo: str | Path, vm: str, branch: str) -> None:
+    """a copy of the vm's commits in this repo after every turn, so losing the vm loses nothing"""
+    with _locks[str(repo)]:
+        refspec = f"+refs/heads/{branch}:{_saved(branch)}"
+        fetched = git(repo, "fetch", "--no-tags", git_remote(vm), refspec)
+    if fetched.returncode != 0:
+        raise BridgeRefused(fetched.stderr.strip()[-300:] or "the fetch failed")
+
+
+def drop_saved(repo: str | Path, branch: str) -> None:
+    with _locks[str(repo)]:
+        git(repo, "update-ref", "-d", _saved(branch))
+
+
+def restore_saved(repo: str | Path, branch: str) -> None:
+    """the vm is gone and its last copy becomes the branch, unless that would overwrite something"""
+    with _locks[str(repo)]:
+        moved = git(repo, "fetch", "--no-tags", ".", f"{_saved(branch)}:refs/heads/{branch}")
+        if moved.returncode == 0:
+            git(repo, "update-ref", "-d", _saved(branch))
+
+
 def push(repo: str | Path, branch: str) -> None:
     """never forced, and always an explicit destination"""
     if branch in OFF_LIMITS:

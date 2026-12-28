@@ -15,8 +15,9 @@ from typing import Any
 from smortboard import profiles
 from smortboard.crew.turns import STOPPED, WRONG_FORM, Check, TurnFailed, TurnRunner
 from smortboard.engine import credentials, git_bridge, template
-from smortboard.engine.vm import VmDriver, VmSpec
-from smortboard.engine.workspace import Workspace
+from smortboard.engine.git_bridge import BridgeRefused
+from smortboard.engine.vm import VmDriver, VmError, VmSpec
+from smortboard.engine.workspace import Workspace, WorkspaceError
 from smortboard.labs.base import AUTH, CRASH, LIMIT, UNREACHABLE
 from smortboard.labs.registry import NAMES
 from smortboard.store.api import Store
@@ -118,6 +119,9 @@ class Room:
                 if kept and kept != session["branch"]:
                     self.note(f"the branch was rewritten, its last state is on {kept}")
                 self.driver.remove(session["vm"])
+                git_bridge.drop_saved(project["path"], session["branch"])
+            else:
+                git_bridge.restore_saved(project["path"], session["branch"])
             self._space = None
         self.store.set_session(self.id, ended=1, state="done", workdir=None)
 
@@ -204,9 +208,13 @@ class Room:
             main = agent["builds"] and not blind
             workdir = space.workdir if main else space.copy(agent["name"])
             try:
-                return self.runner.run(
-                    self.session, agent, task, schema, workdir, env, check, on_step, blind
-                )
+                try:
+                    return self.runner.run(
+                        self.session, agent, task, schema, workdir, env, check, on_step, blind
+                    )
+                finally:
+                    if main:
+                        self._save_work(space)
             except TurnFailed as failed:
                 if failed.reason == UNREACHABLE and pauses:
                     self.sleep(pauses.pop(0))
@@ -214,6 +222,17 @@ class Room:
                     self._at_limit(agent, failed)
                 else:
                     raise self._explain(agent, failed) from failed
+
+    def _save_work(self, space: Workspace) -> None:
+        """what the builder committed, copied into the user's repo. trouble here never stops a turn"""
+        try:
+            sha = space.head()
+            if sha != self.data.get("saved") and space.commits():
+                session = self.session
+                git_bridge.save_work(self.project["path"], session["vm"], session["branch"])
+                self.save(saved=sha)
+        except (BridgeRefused, WorkspaceError, VmError, OSError) as exc:
+            self.note(f"the last commits are only in the container for now: {exc}")
 
     def together(
         self, agents: list[dict[str, Any]], work: Callable[[dict[str, Any]], Any]

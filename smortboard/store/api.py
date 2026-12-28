@@ -22,7 +22,7 @@ SETTINGS = {
     # the team a new card gets; None: any name, whoever sets it checks that there is one
     "team": ("pair", None),
 }
-_JSON = {"steps", "data", "totals", "test"}
+_JSON = {"steps", "data", "totals", "test", "summary"}
 _WRITABLE = {
     "projects": {"name", "base", "test_command", "merge", "position"},
     "cards": {"title", "body", "status", "reason", "branch", "sha", "pr_url", "position"},
@@ -31,7 +31,7 @@ _WRITABLE = {
         "ended",
     },
     "agents": {
-        "profile", "model", "effort", "builds", "plans", "reviews", "stopped", "gone", "busy", "thread", "totals",
+        "profile", "model", "effort", "builds", "plans", "reviews", "stopped", "gone", "busy", "thread", "summary", "totals",
         "seen", "tokens", "cost_usd", "context_pct",
     },
 }  # fmt: skip
@@ -279,7 +279,7 @@ class Store:
 
     def talk(self, session_id: str) -> tuple[int, dict[str, Any] | None]:
         """how many messages people and agents wrote, and the last one; the page asks this often"""
-        said = "FROM messages WHERE session_id = ? AND kind NOT IN ('tool', 'sys')"
+        said = "FROM messages WHERE session_id = ? AND kind NOT IN ('tool', 'sys', 'handover')"
         count = self._all(f"SELECT count(*) AS n {said}", session_id)[0]["n"]
         last = self._all(f"SELECT * {said} ORDER BY id DESC LIMIT 1", session_id)
         return count, last[0] if last else None
