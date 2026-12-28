@@ -137,7 +137,8 @@ class Room:
                 # exec starts a stopped vm; its git cannot be read while it is down
                 self.driver.exec(session["vm"], ["true"])
                 base = git_bridge.local_base(project["path"], project["base"])
-                kept = git_bridge.keep_branch(
+                # what partners try out in their copies of the plan goes nowhere
+                kept = session["kind"] != "plan" and git_bridge.keep_branch(
                     project["path"], session["vm"], session["branch"], base
                 )
                 if kept and kept != session["branch"]:

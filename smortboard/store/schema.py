@@ -63,4 +63,19 @@ CREATE TABLE windows (
 );
 """
 
-MIGRATIONS = [BASE]
+PLANS = """
+ALTER TABLE cards ADD COLUMN plan_key TEXT;
+ALTER TABLE cards ADD COLUMN waits_for TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE cards ADD COLUMN starts INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX one_card_per_key ON cards (project_id, plan_key) WHERE plan_key IS NOT NULL;
+ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'work' CHECK (kind IN ('work', 'plan'));
+CREATE UNIQUE INDEX one_plan_session ON sessions (project_id) WHERE kind = 'plan';
+CREATE TABLE plans (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL, author TEXT NOT NULL, at TEXT NOT NULL,
+    text TEXT NOT NULL, cards TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (project_id, number)
+);
+"""
+
+MIGRATIONS = [BASE, PLANS]

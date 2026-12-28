@@ -15,6 +15,8 @@ const COMMANDS = {
   review: ['how hard they review', ['reviewing']],
   end: ['end the session, its container goes', []],
 };
+// nobody builds in the plan, so there is no team and nothing to dial
+const commandsOf = s => Object.keys(COMMANDS).filter(name => s.kind !== 'plan' || !/^(job|team|save|plan|review)$/.test(name));
 const slug = text => text.replaceAll(' ', '-');
 const input = () => $('textarea', floor());
 // session id -> what was typed there and not sent
@@ -47,10 +49,10 @@ function menu() {
   if (!s) return null;
   if (/^@\S*$/.test(text)) return {cap: 'talk to one agent', items: options('agent', [], s).filter(([name]) => name.startsWith(text.slice(1))), at: true};
   if (text[0] !== '/' || text.includes('\n')) return null;
-  const words = text.slice(1).split(' '), last = words.at(-1), names = Object.keys(COMMANDS);
+  const words = text.slice(1).split(' '), last = words.at(-1), names = commandsOf(s);
   if (words.length === 1) return {cap: 'commands', items: names.filter(name => name.startsWith(last)).map(name => [name, COMMANDS[name][0]]), none: `there is no such command. these are all: ${names.join(', ')}`, before: []};
   if (words[0] === 'message' && words.length > 2) return words.slice(2).join('').trim() ? null : {cap: `to ${words[1]} only`, items: [], none: 'type your message, enter sends it'};
-  const known = COMMANDS[words[0]];
+  const known = names.includes(words[0]) && COMMANDS[words[0]];
   if (!known) return {cap: 'commands', items: [], none: `there is no such command. these are all: ${names.join(', ')}`};
   const only = words[0] === 'message' ? null : onlyAgent(s);
   const args = known[1].filter(arg => arg !== 'agent' || !only), i = words.length - 2, kind = args[i];

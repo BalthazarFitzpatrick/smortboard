@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from smortboard import kit, repos, skills
 from smortboard.checks import run_checks
+from smortboard.crew import plan as plans
 from smortboard.crew import teams
 from smortboard.crew.crew import Crew, Refused
 from smortboard.engine.git_bridge import BridgeRefused
@@ -57,6 +58,9 @@ class Api:
             ("POST", "/api/kit", self.switch_kit),
             ("POST", f"/api/projects/{_ID}/cards", self.add_card),
             ("POST", f"/api/projects/{_ID}/sessions", lambda b, q, i: crew.new_session(i)),
+            ("POST", f"/api/projects/{_ID}/plan", lambda b, q, i: crew.open_plan(i)),
+            ("PATCH", f"/api/projects/{_ID}/plan", self.edit_plan),
+            ("POST", f"/api/projects/{_ID}/approve", self.approve_plan),
             ("PATCH", f"/api/cards/{_ID}", self.edit_card),
             ("DELETE", f"/api/cards/{_ID}", self.remove_card),
             ("POST", f"/api/cards/{_ID}/open", lambda b, q, i: crew.open_card(i)),
@@ -114,17 +118,41 @@ class Api:
         return self.store.add_card(project_id, _title(body), str(body.get("body") or "").strip())
 
     def _not_started(self, card_id: str) -> None:
-        if self.store.card(card_id)["status"] != "to do":
+        if plans.started(self.store, self.store.card(card_id)):
             raise Refused("this card is under way. tell its session what should change.")
 
     def edit_card(self, body, query, card_id):
         self._not_started(card_id)
-        text = str(body.get("body") or "").strip()
-        return self.store.set_card(card_id, title=_title(body), body=text)
+        text, before = str(body.get("body") or "").strip(), self.store.card(card_id)
+        card = self.store.set_card(card_id, title=_title(body), body=text)
+        plans.follow_board(self.store, card, before)
+        return card
+
+    def edit_plan(self, body, query, project_id):
+        """the text, one card, or a key to drop, on top of the version the page showed"""
+        self.store.project(project_id)
+        change = {key: body[key] for key in ("text", "drop") if isinstance(body.get(key), str)}
+        if card := body.get("card"):
+            after = card.get("after") or []
+            if not isinstance(after, list) or not all(isinstance(key, str) for key in after):
+                raise ValueError("after is a list of keys")
+            change["card"] = {
+                "key": str(card["key"]), "title": _title(card),
+                "body": str(card.get("body") or ""), "after": after,
+            }  # fmt: skip
+        plan, lost = plans.edit(self.store, project_id, int(body["base"]), change)
+        return {"number": plan["number"], "lost": lost}
+
+    def approve_plan(self, body, query, project_id):
+        self.crew.approve(project_id, int(body["number"]), body.get("start") is True)
 
     def remove_card(self, body, query, card_id):
         self._not_started(card_id)
+        card = self.store.card(card_id)
         self.store.remove_card(card_id)
+        plans.follow_board(self.store, card)
+        # another one may have waited for nothing else
+        self.crew.start_ready(card["project_id"])
 
     def messages(self, body, query, session_id):
         self.store.session(session_id)

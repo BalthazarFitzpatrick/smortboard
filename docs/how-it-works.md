@@ -1,5 +1,23 @@
 # how it works
 
+## the plan
+
+`l` opens the plan of a project: a talk with one or two partners, and beside it the text and the cards
+that come out of it. the partners read the code in their own copy and build nothing.
+
+![the talk with a partner on the left, the text of the plan on the right](images/plan.png)
+
+- **both of you write it.** `enter` on the text or a card changes it, `del` drops a card. if you and a
+  partner change the same lines at once yours stay, and theirs are shown in the transcript.
+- **`a` approves.** first it shows which cards are new, changed or dropped. `enter` puts them on the
+  board, `s` also starts them.
+- **a card can wait for others.** approved with `s`, it starts by itself once they are merged. without
+  github, that is once their work is in the base, looked at every minute. say go in its session to
+  start it sooner.
+- **come back any time.** the partners read the code as it is now, and what became of each card: what it
+  did differently, what you said later, where it is stuck.
+- **a card that has started stays as it is.** what should be different becomes a new card.
+
 ## who works on it
 
 exactly one agent builds, and only its changes count. up to three others plan with it, review it, or
@@ -115,8 +133,10 @@ everything a lab's tool printed is in `logs/` beside the database, one file per 
 | `shift` + up, down | the project above or below |
 | `p` | all projects: `n` adds one, `del` takes one off |
 | `1`-`9` | a session |
-| `o` | settings and accounts |
+| `l` | the plan of this project |
+| `o` | settings and accounts, then `k` for servers, skills and hooks |
 | on a card | `enter` its session, `space` details, `e` change, `a` accept, `x` reject, `del` remove |
+| in the plan | `enter` type or change what is picked, `a` approve, `del` drop a card |
 | in a session | `enter` type, `h` hire, `f` fire, `e` adjust, `+` `-` effort, `s` skill, `t` team, `v` who talks |
 
 ## commands

@@ -272,6 +272,60 @@ def test_the_kit_lists_everything_and_switches_it(page, api, tmp_path):
     page.shot("kit-end")
 
 
+def test_a_plan_is_talked_through_edited_approved_and_becomes_cards(page, api):
+    shop, _, _ = seed(api, page)
+    rows = [
+        {"key": "report", "title": "a report per day", "body": "totals per day\ndone when: a test",
+         "after": [], "drop": False},
+        {"key": "mail", "title": "send it every morning", "body": "by mail", "after": ["report"],
+         "drop": False},
+    ]  # fmt: skip
+
+    def talk(agent, task, workdir):
+        said = {"to": "user", "text": "i would start with the report. who reads it?"}
+        first = "there is none yet" in task
+        return {"messages": [{**said, "needs_an_answer": True}],
+                "text": "goal: the shop knows what it sold" if first else "",
+                "cards": rows if first else []}  # fmt: skip
+
+    api.script.answer = talk
+    page.press("l")
+    page.see(".head", "nothing is written yet")
+    page.press("Enter")
+    page.tab.keyboard.type("i want a daily report")
+    page.press("Enter")
+    page.see(".plan .slip", "send it every morning")
+    page.see(".log .ask", "who reads it")
+    page.press("Escape", "ArrowRight", "ArrowDown", "ArrowDown")
+    page.focus("plan")
+    page.shot("plan")
+    page.press("Enter")
+    page.see(".pop", "the plan")
+    page.tab.locator("[name=text]").fill("goal: everyone knows what the shop sold")
+    page.press("Control+Enter")
+    page.see(".planned", "everyone knows")
+    page.press("ArrowDown", "ArrowDown", "Enter")
+    page.tab.locator("[name=title]").fill("mail it every morning")
+    page.shot("plan-card")
+    page.press("Control+Enter")
+    page.see(".plan .slip", "mail it every morning")
+    page.press("a")
+    page.see(".pop", "approve the plan")
+    page.shot("approve")
+    page.press("Enter")
+    page.see("[data-card]", "waits for a report per day")
+    page.shot("planned-board")
+    titles = [card["title"] for card in api.store.cards(shop["id"]) if card["plan_key"]]
+    assert titles == ["a report per day", "mail it every morning"]
+    page.press("l")
+    page.see(".head", "the board says the same")
+    page.until("!look().board")
+    page.press("ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown")
+    page.until("look().focus.startsWith('pc:')")
+    page.press("Delete")
+    page.see(".pop", "drop from the plan")
+
+
 def test_a_change_elsewhere_keeps_the_line_and_the_dialog(page, api):
     shop, cards, session = seed(api, page)
     page.press(".", "Enter")

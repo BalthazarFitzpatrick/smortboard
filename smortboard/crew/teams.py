@@ -41,7 +41,7 @@ def called(job: str) -> str:
     return _CALLED[job]
 
 
-def _member(lab: str, job: str) -> dict[str, Any]:
+def member(lab: str, job: str) -> dict[str, Any]:
     model = catalog.pick_model(lab, "builder" if job == "builds" else "partner")
     return {"lab": lab, "model": model["id"], "effort": model["default_effort"], "job": job}
 
@@ -54,8 +54,8 @@ def _premade() -> dict[str, dict[str, Any]]:
             "planning": planning,
             "reviewing": reviewing,
             "agents": [
-                _member(labs[-1], "builds"),
-                *(_member(labs[i % len(labs)], "both") for i in range(others)),
+                member(labs[-1], "builds"),
+                *(member(labs[i % len(labs)], "both") for i in range(others)),
             ],
         }
         for name, (others, planning, reviewing) in _PREMADE.items()
@@ -73,7 +73,7 @@ def usable(team: dict[str, Any]) -> list[dict[str, Any]]:
     for row in team["agents"]:
         lab = row["lab"] if row["lab"] in labs else labs[0]
         known = lab == row["lab"] and catalog.find_model(lab, row["model"])
-        found.append(row if known else _member(lab, row["job"]))
+        found.append(row if known else member(lab, row["job"]))
     return found
 
 

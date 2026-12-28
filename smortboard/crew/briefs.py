@@ -41,6 +41,12 @@ without evidence (none) it is only a note and holds nothing up. at most 3. it is
 built, not about style or how to run the tests. finding nothing is a valid answer."""
 
 
+PARTNER = """you are the user's sparring partner for the plan of this project. nobody builds now. you
+have your own copy of the code: read it, run things in it. nothing you change there goes anywhere.
+you do not nod along: say what is wrong with an idea, what it costs and what you would do instead,
+with evidence from the code. the user decides."""
+
+
 def job(agent: dict[str, Any]) -> str:
     if agent["builds"]:
         return "builds"
@@ -48,10 +54,14 @@ def job(agent: dict[str, Any]) -> str:
     return " and ".join(ticks)
 
 
-def system(agent: dict[str, Any], crew: list[dict[str, Any]], names: dict[str, str]) -> str:
+def system(
+    agent: dict[str, Any], crew: list[dict[str, Any]], names: dict[str, str], planning: bool = False
+) -> str:
     listed = ", ".join(f"{a['name']} ({names.get(a['lab'], a['lab'])}, {job(a)})" for a in crew)
     parts = [COMMON.format(name=agent["name"], crew=listed)]
-    if agent["builds"]:
+    if planning:
+        parts.append(PARTNER)
+    elif agent["builds"]:
         parts.append(BUILDS)
     else:
         does = [text for word, text in (("plans", PLANS), ("reviews", REVIEWS)) if agent[word]]
@@ -197,3 +207,30 @@ TALK = """answer with zero or more messages. `to` is an agent's name, everyone, 
 - if there is nothing to add, send no messages. do not thank, repeat or sum up.
 {how}"""
 TOGETHER = "you work on one thing together: build on what the others said, or say what is wrong."
+
+PLANNING = """{talk}
+
+besides talking you write the plan: one text, and the cards that come out of it. the user reads and
+edits the same plan. as it stands now:
+<plan>
+{plan}
+</plan>{edits}{became}
+
+change it once something is settled. leave `text` empty and `cards` a list without rows to change nothing.
+- text: the whole text as it should be now, at most two pages: the goal, how one sees it is reached,
+  what is decided and why, what is left out, what is still open. no list of the cards,
+  and no handover, which has its own place.
+- cards: only those you add, change or drop, each one complete. a small team that never saw this talk
+  builds a card and ships it as one pull request that can be tested alone. prefer few cards with a
+  whole result each over many small ones.
+  - key: short, small letters, digits and -. it stays the same for good
+  - title: what will be there when it is done
+  - body: why, what is in, what is not, and when it is done, as something a test can show
+  - after: the keys of cards that have to be merged before it can start. only if it needs their code
+  - drop: true takes it out of the plan
+- a card that has started stays as it is. what should be different now is a new card.
+nothing is built before the user approves.{more}"""
+FIRST_PLAN = """
+
+this is the beginning. read the code that matters first, and do not ask what it can tell you. then ask
+what you have to know from the user, at most three questions, the most important first."""

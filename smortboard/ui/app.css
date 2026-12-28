@@ -93,6 +93,15 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .member .fill i { display: block; height: 100%; background: var(--text); }
 .member.high .fill i { background: var(--vanilla); } .member.high .context { color: var(--vanilla); }
 
+.tasks { margin-top: 14px; padding: 0 8px; }
+/* the plan needs a page's width beside the talk */
+.planning, .side-pair .planning { grid-template-columns: fit-content(14%) minmax(0, 1fr) minmax(300px, 46%); }
+.plan { margin-top: 14px; }
+.plan .planned { display: block; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 10px; margin-bottom: 12px; border-color: var(--grey-border); }
+.plan .planned, .plan .slip { --focus-lift: 1 !important; --focus-light-saturate: 1 !important; --focus-light-brightness: 1 !important; }
+.plan .brief { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 4px; }
+.changes { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; }
+
 /* the command menu over the message line */
 .commands { position: absolute; left: 10px; right: 10px; bottom: 54px; max-width: 620px; max-height: 60%; overflow: auto; background: var(--bg); border: 2px solid var(--cream); padding: 6px; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.5); z-index: 3; }
 .commands button { display: flex; gap: 16px; width: 100%; padding: 2px 8px; min-height: 28px; }
@@ -113,6 +122,7 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .pop label { display: block; margin-top: 10px; color: var(--text-dim); }
 .pop .field { display: block; width: 100%; margin-top: 4px; font: inherit; color: var(--accent-on); background: var(--panel-row); border: var(--line); padding: 5px 10px; }
 .pop textarea.field { min-height: 170px; resize: vertical; line-height: 1.5; }
+.pop textarea.tall { min-height: 46vh; }
 .opt { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: start; padding: 6px; border: 2px solid transparent; }
 .opt.on { border-color: var(--cream); }
 .opt > span { padding-top: 5px; color: var(--text-dim); }
@@ -122,14 +132,14 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .prime { border-color: var(--cream); color: var(--cream); }
 .accountlist { display: grid; grid-template-columns: auto auto 1fr; gap: 6px 12px; align-items: center; margin-top: 8px; }
 .accountlist > div { display: flex; gap: 8px; flex-wrap: wrap; }
-.steps { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; align-items: center; margin-top: 6px; }
+.steps { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; align-items: baseline; margin-top: 6px; }
 .folders { height: 260px; overflow: auto; border: var(--line); margin-top: 8px; padding: 4px; }
 .folders button { display: flex; width: 100%; justify-content: space-between; min-height: 28px; padding: 2px 8px; }
 .net { display: block; width: 100%; max-height: 52vh; font-size: 9px; }
 .net text { fill: var(--text); }
 
 @media (max-width: 900px) {
-  .session, .side-pair .session { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .session, .side-pair .session, .planning, .side-pair .planning { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
   .rail { display: flex; gap: 6px; border: 0; border-bottom: var(--line); padding: 8px; }
   .rail .toggle, .rail .dim { display: none; }
   .entry { width: auto; margin: 0; flex: none; }
