@@ -142,6 +142,8 @@ a right click opens the same menu as `space`.
 
 one line at the bottom. in a session it writes to the agents, on the board it finds things.
 
+![the list that opens over the line after a slash](images/line.png)
+
 | you type | |
 |---|---|
 | text | a message to everyone, or to the agent picked on the right. on the board: a search |
