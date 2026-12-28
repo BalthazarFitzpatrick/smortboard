@@ -148,23 +148,42 @@ def _saved(branch: str) -> str:
 def save_work(repo: str | Path, vm: str, branch: str) -> None:
     """a copy of the vm's commits in this repo after every turn, so losing the vm loses nothing"""
     with _locks[str(repo)]:
+        before = _sha(repo, _saved(branch))
         refspec = f"+refs/heads/{branch}:{_saved(branch)}"
         fetched = git(repo, "fetch", "--no-tags", git_remote(vm), refspec)
+        if before and not _holds(repo, _saved(branch), before):
+            # the branch was rewritten in the vm. the older line stays too, out of the way
+            git(repo, "update-ref", f"refs/smortboard/older/{branch}-{before[:7]}", before)
     if fetched.returncode != 0:
         raise BridgeRefused(fetched.stderr.strip()[-300:] or "the fetch failed")
 
 
-def drop_saved(repo: str | Path, branch: str) -> None:
-    with _locks[str(repo)]:
-        git(repo, "update-ref", "-d", _saved(branch))
+def _sha(repo: str | Path, ref: str) -> str:
+    return git(repo, "rev-parse", "-q", "--verify", ref).stdout.strip()
 
 
-def restore_saved(repo: str | Path, branch: str) -> None:
-    """the vm is gone and its last copy becomes the branch, unless that would overwrite something"""
+def _holds(repo: str | Path, ref: str, sha: str) -> bool:
+    return git(repo, "merge-base", "--is-ancestor", sha, ref).returncode == 0
+
+
+def settle_saved(repo: str | Path, branch: str, base: str) -> str | None:
+    """the session ends, so its last copy goes. commits no branch holds become one first: the
+    branch itself, or one beside it when that is checked out or went another way. returns its name"""
+    saved, name = _saved(branch), None
     with _locks[str(repo)]:
-        moved = git(repo, "fetch", "--no-tags", ".", f"{_saved(branch)}:refs/heads/{branch}")
-        if moved.returncode == 0:
-            git(repo, "update-ref", "-d", _saved(branch))
+        sha = _sha(repo, saved)
+        if not sha:
+            return None
+        if not any(_holds(repo, ref, sha) for ref in (base, f"refs/heads/{branch}")):
+            name = branch
+            moved = git(repo, "fetch", "--no-tags", ".", f"{saved}:refs/heads/{branch}")
+            if moved.returncode != 0:
+                name = f"{branch}-{sha[:7]}"
+                moved = git(repo, "update-ref", f"refs/heads/{name}", sha)
+            if moved.returncode != 0:
+                raise BridgeRefused(f"the last commits stay on {saved}: {moved.stderr.strip()}")
+        git(repo, "update-ref", "-d", saved)
+    return name
 
 
 def push(repo: str | Path, branch: str) -> None:

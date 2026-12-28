@@ -50,14 +50,15 @@ class Workspace:
         self.fetch_base()
         self.sh('git config user.name "$1" && git config user.email "$2"', name, email)
         self.sh(
-            'git show-ref -q --verify "refs/heads/$1" && exec git checkout -q "$1"; '
-            'git fetch -q origin "refs/heads/$1:refs/heads/$1" 2>/dev/null; '
+            # a clone starts on whatever the user has checked out, which can be an old state of this
+            '[ "$(git config smortboard.branch)" = "$1" ] && exec git checkout -q "$1"; '
+            'git checkout -q --detach; git fetch -q origin "refs/heads/$1:refs/heads/$1" 2>/dev/null; '
             # the copy made after its last turn, unless the branch already has all of that
             'if git fetch -q origin "refs/smortboard/$1" 2>/dev/null; then '
             'git merge-base --is-ancestor FETCH_HEAD "refs/heads/$1" 2>/dev/null '
             '|| git update-ref "refs/heads/$1" FETCH_HEAD; fi; '
-            'git show-ref -q --verify "refs/heads/$1" && exec git checkout -q "$1"; '
-            'git checkout -q -b "$1" "$2"',
+            'if git show-ref -q --verify "refs/heads/$1"; then git checkout -q "$1"; '
+            'else git checkout -q -b "$1" "$2"; fi && git config smortboard.branch "$1"',
             self.branch,
             BASE_REF,
         )

@@ -225,14 +225,14 @@ def test_a_handover_is_kept_and_everything_the_tool_said_is_logged(lab):
 def test_a_long_record_is_summed_up_once_and_goes_on_from_there(lab):
     agent = lab.agent()
     lab.say("you", "you", "keep the public api as it is")
-    for number in range(40):
+    for number in range(36):
         lab.say("say", "partner", f"point {number}: " + "x" * 3000)
     lab.store.add_message(lab.session["id"], "handover", agent["name"], "next: the parser")
     lab.answers(claude({"summary": "they built the lexer"}), claude({"word": "x"}, thread="t1"),
                 "exit 1\n", claude({"word": "y"}))  # fmt: skip
     lab.run(agent)
     assert memory.light_model("anthropic") in lab.argv(0) and "point 3:" in lab.prompt(0)
-    for part in ("they built the lexer", "keep the public api", "next: the parser", "point 39:"):
+    for part in ("they built the lexer", "keep the public api", "next: the parser", "point 35:"):
         assert part in lab.prompt(1)
     assert "point 3:" not in lab.prompt(1) and len(lab.prompt(1)) < memory.WHOLE
     # its thread is gone, nothing new is old enough to sum up, so no model is asked again
@@ -256,3 +256,35 @@ def test_a_full_context_starts_a_new_thread_from_the_record(lab):
     lab.answers(claude({"word": "x"}))
     lab.run(lab.store.agent(agent["id"]))
     assert "--resume" not in lab.argv(0) and "the task" in lab.prompt(0)
+
+
+def test_a_huge_message_keeps_its_start_in_a_new_and_in_a_running_thread(lab):
+    agent = lab.agent()
+    lab.answers(claude({"word": "x"}), claude({"word": "x"}))
+    for number in range(2):
+        lab.say("you", "you", f"fix parser {number}, here is the log:\n" + "l" * 61000 + " the end")
+        lab.run(agent)
+        assert f"fix parser {number}" in lab.prompt(number) and "the end" in lab.prompt(number)
+        assert len(lab.prompt(number)) < memory.WHOLE
+
+
+def test_no_message_is_missing_from_the_summaries():
+    record = [{"id": i, "kind": "say", "text": f"<point {i}>" + "x" * 9000} for i in range(1, 60)]
+    seen = []
+
+    def write(messages):
+        return "\n\n".join(m["text"] for m in messages)
+
+    memory.recall(
+        {"summary": {}}, record, [], write, lambda task: seen.append(task) or "s", lambda k: None
+    )
+    assert all(any(f"<point {i}>" in task for task in seen) for i in range(1, 58))
+
+
+def test_a_handover_reaches_the_next_thread_of_a_short_record_too(lab):
+    agent = lab.agent()
+    lab.store.add_message(lab.session["id"], "handover", agent["name"], "dropped: regex, it hangs")
+    lab.store.set_agent(agent["id"], thread="old", context_pct=90.0)
+    lab.answers(claude({"word": "x"}))
+    lab.run(agent)
+    assert "regex, it hangs" in lab.prompt(0)

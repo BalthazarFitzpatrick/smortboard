@@ -456,7 +456,7 @@ def test_going_down_in_the_middle_of_a_build_loses_nothing(desk):
     def build(agent, task, workdir, n):
         if n == 1:
             commit(workdir, "half.py", "x\n")
-            board.crew._closing = True
+            board.crew._leaving.set()
             raise TurnFailed(agent, "STOPPED", "stopped")
 
     board = desk(Agents(build=build))
@@ -479,7 +479,7 @@ def test_what_waited_for_the_user_still_waits_after_a_restart(desk):
 
 def test_restarts_without_any_progress_end_in_a_question(desk):
     def build(agent, *_):
-        board.crew._closing = True
+        board.crew._leaving.set()
         raise TurnFailed(agent, "STOPPED", "stopped")
 
     board = desk(Agents(build=build))

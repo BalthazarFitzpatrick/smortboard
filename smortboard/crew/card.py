@@ -81,6 +81,7 @@ class CardRun:
 
     def _stop_here(self) -> None:
         """a stop also counts while no agent has a turn, such as during the tests"""
+        self.room.check_leaving()
         if all(agent["stopped"] for agent in self.room.agents()):
             raise Hold("STOPPED", "stopped. say something and it carries on.")
 
@@ -761,6 +762,10 @@ class CardRun:
             self.room.note(f"merged into {project['base']}")
         else:
             self.room.note(f"accepted. branch {card['branch']} is yours to merge")
+        self.leave()
+
+    def leave(self) -> None:
+        """the card is done, so its container goes"""
         try:
             self.room.close()
         except (VmError, OSError, BridgeRefused) as exc:

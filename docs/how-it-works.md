@@ -45,8 +45,8 @@ agree on the plan and you are away, they go on only when the choice is easy to u
   stays as it is. after two restarts without any progress it asks.
 - **a lost container.** what the builder committed is copied into your repo after every turn, out of
   sight under `refs/smortboard/`, and a new container starts from there.
-- **a lost or full conversation.** the record belongs to smortboard. an agent starts over from it: whole
-  when it is short, else a summary, its own handover notes and the latest messages. the summary is only
+- **a lost or full conversation.** the record belongs to smortboard. an agent starts over from it and
+  from its own handover notes: whole when it is short, else a summary and the latest messages. the summary is only
   a shortcut, the full transcript always stays.
 
 everything a lab's tool printed is in `logs/` beside the database, one file per turn.
