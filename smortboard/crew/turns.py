@@ -139,7 +139,8 @@ class TurnRunner:
                 said = "before this turn ends:\n" + "\n".join(missing)
                 said += "\n\ndo that, then send the whole reply again."
                 second = self._attempt(session, agent, turn, said, workdir, env, on_step)
-                if not self._wrong(agent, second, schema, check):
+                # the first reply was good, so trouble in this extra round does not lose it
+                if not second.reason and not self._wrong(agent, second, schema, check):
                     result = second
                 for line in check_end(self._tools[agent["id"]]):
                     text = f"{agent['name']} was told once and went on without: {line}"

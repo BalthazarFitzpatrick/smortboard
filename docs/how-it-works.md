@@ -85,7 +85,11 @@ need = "mcp__codegraph__*"      # sent back once when it was not used, then only
 - **skills** come from the repo and from your own `~/.claude/skills`. files that look like credentials
   are not copied. agents use them on their own, `/skill` runs one now.
 - **a repo's kit cannot name a secret**, so a cloned repo can never send yours anywhere.
-- a server that does not start is said in the transcript, and the session goes on without it.
+- what you turned off in your own file stays off, whatever a repo's file says.
+- **a deny is a reminder, not a wall.** it finds `git push` inside longer commands, but an agent that
+  wants to get past it can. what holds is that the container has no login to push with.
+- a server that does not start is said in the transcript, and the session goes on without it. it is
+  tried again after ten minutes.
 - not yet: servers that need a login in the browser.
 
 ## what survives

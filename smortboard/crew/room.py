@@ -4,6 +4,7 @@ a room never waits on a person. when it needs one it writes the question, saves 
 returns; the next message wakes it up at the same place. that also makes a restart harmless
 """
 
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -225,19 +226,15 @@ class Room:
         space = self.space()
         pauses = list(RETRY_PAUSES)
         while True:
-            self.check_leaving()
-            agent = self.store.agent(agent["id"])
-            if agent["gone"]:
-                raise Left(agent["name"])
-            if agent["stopped"]:
-                # stopped while no turn of it ran: during a test, a queue, another agent's turn
-                raise self._explain(agent, TurnFailed(agent, STOPPED, ""))
+            agent = self._still_here(agent)
             env = self._env(agent["lab"], agent["profile"])
             # only the builder gets the main copy, and not even it when it reviews its own work
             main = agent["builds"] and not blind
             workdir = space.workdir if main else space.copy(agent["name"])
             stage = "review" if blind else _STAGES.get(self.session["phase"], "")
             extras = self._extras(agent, stage, workdir, env)
+            # that can take minutes, and a stop finds no turn to end meanwhile
+            agent = self._still_here(agent)
             try:
                 try:
                     return self.runner.run(
@@ -257,6 +254,16 @@ class Room:
                 else:
                     raise self._explain(agent, failed) from failed
 
+    def _still_here(self, agent: dict[str, Any]) -> dict[str, Any]:
+        self.check_leaving()
+        agent = self.store.agent(agent["id"])
+        if agent["gone"]:
+            raise Left(agent["name"])
+        if agent["stopped"]:
+            # stopped while no turn of it ran: during a test, a queue, another agent's turn
+            raise self._explain(agent, TurnFailed(agent, STOPPED, ""))
+        return agent
+
     def _extras(
         self, agent: dict[str, Any], stage: str, workdir: str, env: dict[str, str]
     ) -> dict[str, Any]:
@@ -269,10 +276,15 @@ class Room:
                 self._kit = KitVm(self.driver, vm, self.session["workdir"], state, save, self.note)
         ready = self._kit.ready(kit, path, agent["id"], stage, workdir, env.get("CODEX_HOME", ""))
 
+        have = {server["name"] for server in ready.servers}
+
         def run(command: str) -> str | None:
-            done = self.driver.exec(
-                vm, ["sh", "-c", f"({command}) 2>&1"], workdir=workdir, timeout=HOOK_SECONDS
-            )
+            # the line break ends a comment at the end of the command
+            argv = ["sh", "-c", f"({command}\n) 2>&1"]
+            try:
+                done = self.driver.exec(vm, argv, workdir=workdir, timeout=HOOK_SECONDS)
+            except subprocess.TimeoutExpired:
+                return f"`{command}` took longer than {HOOK_SECONDS} seconds"
             return f"`{command}` failed:\n{done.stdout[-3000:]}" if done.returncode else None
 
         def check_end(tools: set[str]) -> list[str]:
@@ -280,7 +292,7 @@ class Room:
             for hook in kit.hooks_at("turn end", stage):
                 if hook.action == "run":
                     lines.append(run(hook.text))
-                elif not kits.used(hook.text, tools):
+                elif kits.can_use(hook.text, have) and not kits.used(hook.text, tools):
                     lines.append(f"use the tool {hook.text}, which this project asks for")
             return [line for line in lines if line]
 

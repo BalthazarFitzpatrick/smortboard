@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import shlex
+import threading
 import tomllib
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
@@ -34,6 +35,9 @@ _BUILT_IN = {
         "env": {"CODEGRAPH_TELEMETRY": "0", "DO_NOT_TRACK": "1"},
     }
 }
+
+
+_switching = threading.Lock()
 
 
 class KitError(ValueError):
@@ -127,6 +131,13 @@ def used(pattern: str, tools: set[str]) -> bool:
     return any(fnmatchcase(tool, pattern) for tool in tools)
 
 
+def can_use(pattern: str, servers: set[str]) -> bool:
+    """no server, no tool: nobody can be asked for one that is off or did not start"""
+    if not pattern.startswith("mcp__"):
+        return True
+    return any(fnmatchcase(name, pattern.split("__")[1]) for name in servers)
+
+
 def load(project: str, store: Store) -> Kit:
     kit = Kit()
     servers = {name: _server(name, row, "built in") for name, row in _BUILT_IN.items()}
@@ -150,8 +161,9 @@ def own_problems() -> list[str]:
 
 def switch(store: Store, key: str, on: bool) -> None:
     """the page's switch, for every project. what a file turned off stays off"""
-    off = set(json.loads(store.settings()["kit_off"])) - {key}
-    store.set_setting("kit_off", json.dumps(sorted(off if on else off | {key})))
+    with _switching:
+        off = set(json.loads(store.settings()["kit_off"])) - {key}
+        store.set_setting("kit_off", json.dumps(sorted(off if on else off | {key})))
 
 
 def shown(kit: Kit) -> dict[str, Any]:
@@ -181,30 +193,42 @@ def _read(kit: Kit, servers: dict[str, Server], source: str, path: Path, project
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         kit.problems.append(f"{where} was not read: {exc}")
         return
     for key in data.keys() - {"mcp", "skills", "hook"}:
         kit.problems.append(f"{where}: there is no [{key}]")
+    for key, kind, form in (("mcp", dict, "[mcp.name]"), ("skills", dict, "[skills]"),
+                            ("hook", list, "[[hook]]")):  # fmt: skip
+        if not isinstance(data.get(key, kind()), kind):
+            kit.problems.append(f"{where}: {key} is not read, it is written {form}")
+    # what the user turned off, a repo cannot turn on again
+    settled = set(kit.off) if source == "repo" else set()
     for name, row in _table(data.get("mcp")).items():
         key = f"mcp:{name}"
         try:
             row = _table(row)
-            if row.get("off") is True:
-                kit.off.add(key)
-                continue
+            if not isinstance(row.get("off", False), bool):
+                raise KitError("off is true or false, without quotes")
             if set(row) - {"off"}:
                 servers[name] = _server(name, row, source)
-            kit.off.discard(key)
-        except KitError as exc:
+            if row.get("off"):
+                kit.off.add(key)
+            elif key not in settled:
+                kit.off.discard(key)
+        except (ValueError, TypeError) as exc:
             kit.problems.append(f"{where}: mcp {name} is left out: {exc}")
+    for extra in _table(data.get("skills")).keys() - {"off"}:
+        kit.problems.append(f"{where}: [skills] has only off, not {extra}")
     off = _table(data.get("skills")).get("off")
+    if off is not None and not isinstance(off, list):
+        kit.problems.append(f'{where}: off in [skills] is a list, such as ["{off}"]')
     kit.off |= {f"skill:{name}" for name in off} if isinstance(off, list) else set()
     rows = data.get("hook")
     for number, row in enumerate(rows if isinstance(rows, list) else [], start=1):
         try:
             kit.hooks.append(_hook(_table(row), source))
-        except KitError as exc:
+        except (ValueError, TypeError) as exc:
             kit.problems.append(f"{where}: hook {number} is left out: {exc}")
 
 
@@ -228,7 +252,13 @@ def _server(name: str, row: dict[str, Any], source: str) -> Server:
         raise KitError("its url has to start with https://")
     if secret:
         secret_file(str(secret))
+    for key, value in (("command", command or ""), ("args", row.get("args", []))):
+        texts = isinstance(value, list) and all(isinstance(word, str) for word in value)
+        if not texts and (key == "args" or not isinstance(value, str)):
+            raise KitError(f"{key} is a list of texts" + ("" if key == "args" else ", or one text"))
     words = shlex.split(command) if isinstance(command, str) else list(command or [])
+    if not url and not words:
+        raise KitError("its command is empty")
     env = {str(key): str(value) for key, value in _table(row.get("env")).items()}
     args = [str(word) for word in [*words, *row.get("args", [])]]
     return Server(name, source, tuple(args), env, str(url), str(secret))
