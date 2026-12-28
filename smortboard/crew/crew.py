@@ -644,23 +644,21 @@ class Crew:
                 raise Hold("LIMIT_WAIT", "waiting for the limit to reset", resets)
 
     def leave_account(self, lab: str, profile: str) -> None:
-        """nobody may be left on an account that is about to go: its login is read on every call"""
+        """refuses when somebody would be cut off. its login is read on every call, so not in the
+        middle of a turn either; everyone else gets another account with their next one"""
         rows = [
             (session, agent)
-            for project in self.store.projects()
-            for session in self.store.sessions(project["id"])
+            for session in self.store.sessions()
             if not session["ended"]
             for agent in self.store.agents(session["id"])
             if (agent["lab"], agent["profile"]) == (lab, profile)
         ]
         known = profiles.list_profiles(lab=lab)
-        others = [row for row in known if row["name"] != profile and row["present"]]
-        others.sort(key=lambda row: (row["limited_now"], not row["active"]))
-        if rows and not others:
-            names = ", ".join(sorted({session["name"] for session, _ in rows}))
-            raise Refused(f"it is the last account of its lab and these use it: {names}")
-        for _, agent in rows:
-            self.store.set_agent(agent["id"], profile=others[0]["name"])
+        last = not any(row["present"] for row in known if row["name"] != profile)
+        names = sorted({s["name"] for s, agent in rows if last or self._busy(s["id"])})
+        if names:
+            why = "it is the last account of its lab" if last else "a session is working on it"
+            raise Refused(f"{why}: {', '.join(names)}")
 
     def _switch_limited(self, room: Room) -> None:
         for agent in room.agents():

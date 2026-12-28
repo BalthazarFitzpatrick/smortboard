@@ -191,9 +191,13 @@ class Api:
         self.store.on_change(None)
 
     def remove_account(self, body, query, lab, name):
-        """agents that run on it move to another account of the lab, or it stays"""
-        self.crew.leave_account(_lab(lab), name)
-        profiles.remove_profile(name, lab=_lab(lab), referenced_cards=[])
+        """agents that ran on it go on with another account of the lab, or it stays"""
+        lab = _lab(lab)
+        self.crew.leave_account(lab, name)
+        profiles.remove_profile(name, lab=lab, referenced_cards=[])
+        other = profiles.pick_available(lab)
+        if other and profiles.active_profile(lab) is None:
+            profiles.set_active(other, lab)
         self.store.on_change(None)
 
     def command(self, body, query, session_id):

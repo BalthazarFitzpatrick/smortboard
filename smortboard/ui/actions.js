@@ -4,18 +4,24 @@
 
 const choose = (title, list) => ({list, run: () => openMenu(title, list.map(([name, about, run], i) => ({key: i < 9 ? `${i + 1}` : '', name, about, run})))});
 const now = (x, y) => x === y ? 'now' : '';
+const onCard = (card, run) => still(() => cardById(project(), card.id), run);
 const closed = card => /accepted|rejected/.test(card.status);
 
-const accepting = card => card.status === 'checking' && {key: 'a', name: 'accept', about: card.pr_url ? 'merge it' : 'its branch stays yours to merge', run: () => acceptCard(card)};
-const rejecting = card => card.status !== 'to do' && !closed(card) && {key: 'x', name: 'reject', about: 'the branch stays', run: () => rejectCard(card)};
+// a menu can stand open while the board changes, so what it does looks its thing up again
+function still(find, run) {
+  return () => { const found = find(); found ? run(found) : flash('that is gone meanwhile'); };
+}
+
+const accepting = card => card.status === 'checking' && {key: 'a', name: 'accept', about: card.pr_url ? 'merge it' : 'its branch stays yours to merge', run: onCard(card, acceptCard)};
+const rejecting = card => !closed(card) && (card.status !== 'to do' || underWay(project(), card)) && {key: 'x', name: 'reject', about: 'the branch stays', run: onCard(card, rejectCard)};
 function cardActions(card) {
   const fresh = card.status === 'to do' && !underWay(project(), card);
   return [
-    {key: 'o', name: 'open its session', about: 'enter', run: () => openCardSession(card)},
+    {key: 'o', name: 'open its session', about: 'enter', run: onCard(card, openCardSession)},
     accepting(card),
-    fresh && {key: 'g', name: 'go', about: 'its team starts now', run: () => startCard(card)},
-    fresh && {key: 'e', name: 'edit', about: '', run: () => openWrite(card)},
-    fresh && {key: 'd', name: 'delete', about: 'nothing was built yet', run: () => removeCard(card)},
+    fresh && {key: 'g', name: 'go', about: 'its team starts now', run: onCard(card, startCard)},
+    fresh && {key: 'e', name: 'edit', about: '', run: onCard(card, openWrite)},
+    fresh && {key: 'd', name: 'delete', about: 'nothing was built yet', run: onCard(card, removeCard)},
     {key: 'i', name: 'details', about: 'text, steps, branch', run: () => openCardPop(card)},
     rejecting(card),
   ];
@@ -46,7 +52,7 @@ function sessionActions(s) {
     card && {key: 'r', name: 'review', about: s.reviewing, ...level('review', 'reviewing')},
     {key: 'v', name: 'who talks', about: 'to whom, and how often', run: () => openPop({kind: 'talk'})},
     card && {key: 'i', name: 'its card', about: 'text, steps, branch', run: () => openCardPop(card)},
-    {key: 's', name: 'stop everyone', about: 'until you write', run: () => command('stop')},
+    {key: 's', name: 'stop', title: 'everyone', about: 'everyone, until you write', run: () => command('stop')},
     card && rejecting(card),
     !s.ended && {key: 'q', name: 'end', about: 'its container goes, the talk stays', run: endSession},
   ];
@@ -58,10 +64,10 @@ function planActions() {
   ];
 }
 function plannedActions(card) {
-  const free = !begun(project(), card.key);
+  const free = !begun(project(), card.key), on = run => still(() => project().plan.cards.find(x => x.key === card.key), run);
   return [
-    {key: 'e', name: free ? 'edit' : 'details', about: 'enter', run: () => editPlan(card)},
-    free && {key: 'd', name: 'drop', about: 'from the plan', run: () => dropPlanned(card)},
+    {key: 'e', name: free ? 'edit' : 'details', about: 'enter', run: on(editPlan)},
+    free && {key: 'd', name: 'drop', about: 'from the plan', run: on(dropPlanned)},
     planActions()[1],
   ];
 }
@@ -85,7 +91,13 @@ function actionsOf(k) {
 // everything one can go to, in this project first
 function places() {
   const p = project();
-  const there = (other, go) => () => { if (other !== project()) goTo(board.projects.indexOf(other)); go(); drawAll(); };
+  const there = (other, go) => () => {
+    const at = board.projects.findIndex(x => x.id === other.id);
+    if (at < 0) return flash('that is gone meanwhile');
+    if (at !== cur) goTo(at);
+    go();
+    drawAll();
+  };
   const order = [p, ...board.projects.filter(x => x !== p)];
   return [
     ['settings', 'accounts, limits, merging', openSettings],

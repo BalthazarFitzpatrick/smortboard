@@ -146,7 +146,13 @@ def test_an_account_is_added_used_renewed_and_removed(api, project):
     [agent] = api.store.agents(session["id"])
     api.store.set_agent(agent["id"], profile="home")
     # whoever ran on it goes on with another one, and the last one in use stays
+    api.store.set_session(session["id"], ended=1)
     assert api("DELETE", "/api/accounts/claude/home")[0] == 200
+    assert profiles.active_profile() == "default"
+    profiles.mark_limited("home", 4e9)
+    assert [row["name"] for row in profiles.list_profiles()] == ["default"]
+    api.crew.say(session["id"], "hi")
+    api.crew.join()
     assert api.store.agent(agent["id"])["profile"] == "default"
     status, answer = api("DELETE", "/api/accounts/claude/default")
     assert status == 409 and session["name"] in answer["error"]
@@ -157,6 +163,7 @@ def test_a_wrong_login_is_refused_without_repeating_it(api):
         {"lab": "claude", "name": "home", "token": "not a token"},
         {"lab": "codex", "name": "work", "token": '{"secret-part": 1}'},
         {"lab": "claude", "name": "../x", "token": "secret-part"},
+        {"lab": "claude", "name": "Default", "token": "secret-part"},
         {"lab": "other", "name": "home", "token": "secret-part"},
         {"lab": "claude", "name": "home", "token": " "},
     ):

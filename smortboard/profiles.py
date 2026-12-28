@@ -195,7 +195,8 @@ def add_profile(
     with _STATE_LOCK:
         document = _load_state()
         state = _lab_state(document, lab)
-        if name in state["profiles"]:
+        # each is a file, and on macos and windows these ignore case
+        if name.lower() in (known.lower() for known in state["profiles"]):
             raise ProfileError(f"profile '{name}' already exists")
         path = profile_path(name, lab)
         if token is not None:
@@ -268,8 +269,9 @@ def set_active(name: str, lab: str = DEFAULT_LAB) -> None:
 
 
 def _mark_limited(state: dict[str, Any], name: str, resets_at: float | None) -> None:
+    # one that was removed meanwhile does not come back
     if name not in state["profiles"]:
-        state["profiles"].append(name)
+        return
     state["limits"][name] = {"limited_until": resets_at}
 
 

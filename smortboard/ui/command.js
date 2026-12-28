@@ -7,13 +7,14 @@ const input = () => $(isShut() ? '.rest textarea' : inBoard() ? '.side-left text
 const drafts = {};
 // project id -> its skills, and what was asked for but is not here yet
 const skillsOf = {}, asked = new Set();
-let picked = 0, fromLine = false;
+// subject: what was picked when the line was opened. held: the list on screen, for the text it is of
+let picked = 0, fromLine = false, subject = '', held = {};
 
 function loadSkills() {
   const id = project().id;
   if (asked.has(id)) return;
   asked.add(id);
-  call('GET', `/projects/${id}/skills`).then(found => { skillsOf[id] = found; drawLine(); }, () => asked.delete(id));
+  call('GET', `/projects/${id}/skills`).then(found => { skillsOf[id] = found; held = {}; drawLine(); }, () => asked.delete(id));
 }
 
 // whole words first, then words that begin like it, and a name that is just that before all
@@ -24,25 +25,39 @@ function rate([name, about], words) {
 }
 
 // what the list over the line offers for the text in it as [name, about, run], or null for a message
+// it stays as it is while the board changes under it: enter must take the row one is looking at
 function lineList() {
-  const text = input().value, talk = talking(), s = talk && session();
+  const text = input().value, of = [text, project().id, talking() && session().id, subject].join('\n');
+  if (held.of !== of) held = {of, rows: findRows(text)};
+  return held.rows;
+}
+// a line that is only a command or a search, nothing anybody would miss
+const isCommand = text => /^(@\S*\s*)?(\/.*)?$/.test(text);
+
+function findRows(text) {
+  const talk = talking(), s = talk && session();
   const who = text.match(/(?:^|\s)@([\w-]*)$/);
   if (who && !text.startsWith('/')) {
-    return (talk ? [s] : project().sessions.filter(x => !quiet(x))).flatMap(x => x.agents.filter(a => a.name.startsWith(who[1])).map(a =>
+    const alone = text === `@${who[1]}`;
+    const found = (talk ? [s] : project().sessions.filter(x => !quiet(x))).flatMap(x => x.agents.filter(a => a.name.startsWith(who[1])).map(a =>
       [a.name, `${a.lab} ${a.label}, ${talk ? JOBS[a.job] : 'in ' + x.name}`, () => talk ? setLine(text.slice(0, text.length - who[1].length) + a.name + ' ') : writeTo(x, a)]));
+    // an @ inside a message may be anything, and a name written in full needs no list
+    return talk && !alone && (!found.length || found.some(row => row[0] === who[1])) ? null : found;
   }
   const slash = text.includes('\n') ? null : text.match(/^(?:@([\w-]+) +)?\/(.*)$/);
   if (!slash && (talk || !text.trim())) return null;
   const words = (slash ? slash[2] : text).toLowerCase().split(/\s+/).filter(Boolean);
   const named = talk && slash[1] && s.agents.find(a => a.name === slash[1]);
+  if (talk && slash[1] && !named) return [];
+  const planned = talk && !named && /^(pc:|plan$|approve$)/.test(subject) ? [subject] : [];
   const first = named ? `tab:${named.name}` : talk ? `tab:${look().agent[s.id] || ''}` : look().focus;
   const more = talk && !named && words.length ? ['tab:', ...s.agents.map(a => `tab:${a.name}`)] : [];
-  const found = [...new Set([first, ...more])].flatMap(k => {
+  const found = [...new Set([...planned, first, ...more])].flatMap(k => {
     const [title, list] = actionsOf(k);
     // the new things are among the places already
     if (title === 'new') return [];
     // each choice by itself once something is typed: "effort low" needs no second list
-    return list.flatMap(x => [[x.name, title, x.run], ...(words.length && x.list || []).map(([name, about, run]) => [`${x.name} ${name}`, `${title}${about ? ', ' + about : ''}`, run])]);
+    return list.flatMap(x => [[x.name, x.title || title, x.run], ...(words.length && x.list || []).map(([name, about, run]) => [`${x.name} ${name}`, `${x.title || title}${about ? ', ' + about : ''}`, run])]);
   });
   if (!named) found.push(...places());
   const fits = found.filter(row => words.every(w => `${row[0]} ${row[1]}`.toLowerCase().includes(w)));
@@ -127,6 +142,8 @@ async function send() {
 // someone starts to type. what waits unsent in the line stays
 function startLine(text = '') {
   typing = true;
+  subject = look().focus;
+  held = {};
   if (talking()) look().focus = 'chat';
   const el = input();
   if (text && el.value.trim()) flash('this line is not sent yet. enter sends it, or clear it first');

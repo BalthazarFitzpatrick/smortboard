@@ -400,7 +400,13 @@ def test_a_plan_is_talked_through_edited_approved_and_becomes_cards(page, api):
     page.tab.locator("[name=text]").fill("goal: everyone knows what the shop sold")
     page.press("Control+Enter")
     page.see(".planned", "everyone knows")
-    page.press("ArrowDown", "ArrowDown", "Enter")
+    page.press("ArrowDown")
+    page.until("look().focus.startsWith('pc:')")
+    page.press("/")
+    page.see(".commands .on", "edit")
+    page.tab.keyboard.type("drop")
+    page.see(".commands .on", "drop")
+    page.press("Escape", "ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
     page.tab.locator("[name=title]").fill("mail it every morning")
     page.shot("plan-card")
     page.press("Control+Enter")
@@ -502,3 +508,73 @@ def test_a_narrow_window_shows_one_panel_and_never_scrolls_sideways(page, api):
     page.shot(f"narrow-{page.tab.viewport_size['width']}")
     assert page.tab.evaluate(fits)
     page.press("Escape", ".")
+
+
+def test_a_message_with_an_at_in_it_is_sent_or_kept(page, api):
+    seed(api, page)
+    page.press(".")
+    page.tab.keyboard.type("why not @prop")
+    page.press("Escape", "Enter")
+    assert page.tab.locator(".floor-current .chat textarea").input_value() == "why not @prop"
+    page.press("Enter")
+    page.see(".log .you", "why not @prop")
+    page.tab.keyboard.type("/stop")
+    page.see(".commands .on", "everyone")
+    page.press("Escape")
+    page.tab.keyboard.type("@nobody /stop")
+    page.see(".commands", "nothing is called that")
+    page.press("Escape")
+
+
+def test_what_is_picked_stays_picked_while_the_board_changes(page, api):
+    shop, cards, _ = seed(api, page)
+    page.press(",")
+    page.tab.keyboard.type("a card in")
+    page.press("ArrowDown", "ArrowDown", "ArrowDown")
+    before = page.tab.locator(".boarding .commands .on").inner_text()
+    api.store.add_card(shop["id"], "a card in front")
+    page.see("[data-card]", "a card in front")
+    assert page.tab.locator(".boarding .commands .on").inner_text() == before
+    page.press("Escape", "Space")
+    page.see(".menu")
+    api.store.set_card(page.tab.evaluate("look().card"), body="written meanwhile")
+    page.until("cardById(project(), look().card).body === 'written meanwhile'")
+    page.press("Control+e")
+    assert page.tab.evaluate("pop.kind") == "menu"
+    page.press("e")
+    assert page.tab.locator("[name=body]").input_value() == "written meanwhile"
+    page.press("Escape")
+
+
+def test_a_panel_closed_by_mouse_leaves_the_keys_alive(page, api):
+    seed(api, page)
+    page.press(",", ".", "Enter")
+    page.tab.keyboard.type("draft")
+    page.tab.locator(".floor-current .side-right .side-handle").click()
+    page.until("!typing && look().focus.startsWith('card:')")
+    before = page.tab.evaluate("look().card")
+    page.press("ArrowRight")
+    assert page.tab.evaluate("look().card") != before
+
+
+def test_the_line_opens_a_dialog_but_does_not_answer_it(page, api):
+    _, _, session = seed(api, page)
+    page.press(".")
+    page.tab.keyboard.type("/hire")
+    page.tab.keyboard.down("Enter")
+    page.tab.keyboard.down("Enter")
+    page.tab.keyboard.up("Enter")
+    page.see(".pop", "hire an agent")
+    assert len(api.store.agents(session["id"])) == 2
+
+
+@pytest.mark.fresh_install
+def test_the_first_account_can_come_before_the_first_project(page, api):
+    page.see("#start", "add an account")
+    page.tab.locator("[data-do=AddAccount]").click()
+    page.press("1")
+    page.tab.keyboard.type("home")
+    page.press("Tab")
+    page.tab.keyboard.type("secret-token-value")
+    page.press("Enter")
+    page.until("board.accounts.length === 1 && !pop")

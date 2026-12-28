@@ -118,15 +118,18 @@ function showCard(card) {
 // every card has a session; one that never ran is empty and waits for a word
 async function openCardSession(card) {
   if (!card) return;
-  const s = sessionOf(project(), card.id) || await act('POST', `/cards/${card.id}/open`);
-  if (!s) return;
+  const p = project().id, s = sessionOf(project(), card.id) || await act('POST', `/cards/${card.id}/open`);
+  if (!s || project().id !== p) return;
+  // what was typed while it opened was meant for it
+  const early = typing && !talking() ? input().value : '';
   showSession(s.id);
   drawAll();
+  if (early) startLine(early);
 }
 
 async function newSession() {
-  const s = await act('POST', `/projects/${project().id}/sessions`);
-  if (!s) return;
+  const p = project().id, s = await act('POST', `/projects/${p}/sessions`);
+  if (!s || project().id !== p) return;
   showSession(s.id);
   drawAll();
 }
@@ -138,6 +141,7 @@ function removeProject() {
 
 function slide(side) {
   const l = look();
+  typing = false;
   if (side === 'board') {
     l.board = !l.board;
     if (l.board && narrow()) l.session = false;
@@ -149,7 +153,7 @@ function slide(side) {
 
 // what a button on the page does; the keys end up here too
 const DO = {
-  Comma: () => slide('board'), Period: () => slide('session'), Home: () => { look().board = look().session = false; },
+  Comma: () => slide('board'), Period: () => slide('session'), Home: () => { typing = false; look().board = look().session = false; },
   NewSession: () => newSession(), OpenPlan: () => openPlan(), CardDetails: () => openCardPop(cardById(project(), session().card_id)),
   WhoTalks: () => openPop({kind: 'talk'}), Approve: () => openPop({kind: 'approve'}),
   EditPlan: () => editPlan(project().plan.cards.find(x => `pc:${x.key}` === look().focus)),
@@ -168,7 +172,7 @@ function typingKey(evt) {
   // an empty line has nothing to write into, so there the panels and the projects still answer
   if (!el.value && (slides(evt) || (evt.shiftKey && /^Arrow(Up|Down)$/.test(code)))) { typing = false; return moveKey(evt); }
   if (code === 'Escape') {
-    if (list || !talking()) setLine('');
+    if (isCommand(el.value) || !talking()) setLine('');
     typing = false;
     evt.preventDefault();
     return drawAll();
@@ -177,6 +181,7 @@ function typingKey(evt) {
     picked = (picked + (code === 'ArrowUp' ? list.length - 1 : 1)) % (list.length || 1);
     return eat();
   }
+  if (code === 'Enter' && evt.repeat && !evt.shiftKey) return evt.preventDefault();
   if (list && (code === 'Enter' || code === 'Tab')) { evt.preventDefault(); takeLine(picked); return drawAll(); }
   if (code === 'Tab' || (code === 'Enter' && !talking())) return evt.preventDefault();
   if (code === 'Enter' && !evt.shiftKey) { send(); return eat(); }
@@ -272,7 +277,7 @@ addEventListener('click', evt => {
     if ((el = hit('[data-press]'))) return pressRow(Number(el.dataset.press), true);
     if (hit('[data-do]') && pop.kind === 'approve') return approve(true);
     if ((el = hit('[data-do]')) && pop.kind === 'team') return teamKey(el.dataset.do);
-    if (hit('[data-do]')) return openMenu(...actionsOfCard(cardById(project(), pop.id)));
+    if (hit('[data-do]')) return cardMenu();
     // a click beside a form must not lose what is written in it
     if (evt.target === veil && !FORM.test(pop.kind)) closePop();
     return;

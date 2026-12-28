@@ -229,7 +229,7 @@ class Room:
         space = self.space()
         pauses = list(RETRY_PAUSES)
         while True:
-            agent = self._still_here(agent)
+            agent = self._with_account(self._still_here(agent))
             env = self._env(agent["lab"], agent["profile"])
             # only the builder gets the main copy, and not even it when it reviews its own work
             main = agent["builds"] and not blind
@@ -256,6 +256,17 @@ class Room:
                     self._at_limit(agent, failed)
                 else:
                     raise self._explain(agent, failed) from failed
+
+    def _with_account(self, agent: dict[str, Any]) -> dict[str, Any]:
+        """an account can be removed while a session rests or has ended; another one takes over"""
+        lab, name = agent["lab"], agent["profile"]
+        other = profiles.pick_available(lab)
+        if other in (None, name) or name in {
+            row["name"] for row in profiles.list_profiles(lab=lab)
+        }:
+            return agent
+        self.switch(agent, other)
+        return self.store.agent(agent["id"])
 
     def _still_here(self, agent: dict[str, Any]) -> dict[str, Any]:
         self.check_leaving()

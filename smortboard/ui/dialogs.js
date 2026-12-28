@@ -114,8 +114,8 @@ async function approve(startNow) {
   drawAll();
 }
 async function openPlan() {
-  const s = await act('POST', `/projects/${project().id}/plan`);
-  if (!s) return;
+  const p = project().id, s = await act('POST', `/projects/${p}/plan`);
+  if (!s || project().id !== p) return;
   showSession(s.id);
   drawAll();
 }
@@ -264,7 +264,7 @@ async function confirmPop() {
     openCardSession(cardById(project(), p.id));
   } else if (p.kind === 'account') {
     const body = {lab: p.lab, name: p.renew ? p.name : field('name'), token: field('token')};
-    if (await act('POST', p.renew ? '/accounts/renew' : '/accounts', body)) openSettings();
+    if (await act('POST', p.renew ? '/accounts/renew' : '/accounts', body) && pop === p) openSettings();
   } else if (p.kind === 'approve') approve(false);
   else if (p.kind === 'plantext') {
     if (await changePlan(p.base, {text: field('text')})) closePop();
@@ -297,10 +297,12 @@ function popKey(evt) {
   if (code === 'Escape') { eat(); return pop.back ? openPop(pop.back) : closePop(); }
   if (pop.kind === 'menu') return menuKey(evt);
   if (pop.kind === 'settings' && /^(Enter|Space)$/.test(code)) { eat(); return pressRow(pop.row, code === 'Enter'); }
-  if (pop.kind === 'card' && code === 'Space') { eat(); return openMenu(...actionsOfCard(cardById(project(), pop.id))); }
+  if (pop.kind === 'card' && code === 'Space') { eat(); return cardMenu(); }
   if (code === 'Enter' && (!LONG.test(pop.kind) || evt.ctrlKey || evt.metaKey)) {
     if (pop.kind === 'project') return;
     eat();
+    // still held from what opened this
+    if (evt.repeat) return;
     return confirmPop();
   }
   if (inField || evt.ctrlKey || evt.metaKey || evt.altKey) return;
@@ -333,8 +335,8 @@ function rejectCard(card) {
 }
 const removeCard = card => ask(`delete: ${card.title}`, 'nothing was built for it yet, so nothing else is lost.', 'delete', () => act('DELETE', `/cards/${card.id}`));
 async function startCard(card) {
-  const s = sessionOf(project(), card.id) || await act('POST', `/cards/${card.id}/open`);
-  if (!s || !await act('POST', `/sessions/${s.id}/say`, {text: 'go', to: 'everyone'})) return;
+  const p = project().id, s = sessionOf(project(), card.id) || await act('POST', `/cards/${card.id}/open`);
+  if (!s || !await act('POST', `/sessions/${s.id}/say`, {text: 'go', to: 'everyone'}) || project().id !== p) return;
   showSession(s.id);
   drawAll();
 }
@@ -344,7 +346,10 @@ function openMenu(title, items, body = '') {
   const back = /^(menu|card|team|settings)$/.test(pop?.kind) ? pop : null;
   openPop({kind: 'menu', title, items, body, row: 0, back, line: fromLine || back?.line, free: back?.free});
 }
-const actionsOfCard = card => [card.title, cardActions(card).filter(x => x && x.key !== 'i')];
+function cardMenu() {
+  const card = cardById(project(), pop.id);
+  if (card) openMenu(card.title, cardActions(card).filter(x => x && x.key !== 'i'));
+}
 function takeItem(i) {
   const from = pop, item = pop.items[i];
   if (!item) return;
@@ -353,6 +358,7 @@ function takeItem(i) {
 }
 function menuKey(evt) {
   const code = evt.code, n = pop.items.length, step = {ArrowUp: n - 1, ArrowDown: 1}[code];
+  if (evt.ctrlKey || evt.metaKey || evt.altKey) return;
   evt.preventDefault();
   if (evt.repeat && !step) return;
   if (step) { pop.row = (pop.row + step) % n; return redrawPop(); }
@@ -363,9 +369,10 @@ function menuKey(evt) {
 }
 // beside what it is about, or over the line it was asked for in
 function placeMenu() {
+  if (pop.free || !project()) return;
   const el = $('.menu', veil), line = pop.line && !floors.isOverview() && $('.say', input().closest('.prompt'));
   const from = line || (!isShut() && !floors.isOverview() && control(look().focus));
-  if (!from || pop.free) return;
+  if (!from) return;
   const r = from.getBoundingClientRect(), tall = r.height > 300;
   const left = r.left + (tall ? 40 : 8), top = line ? r.top - el.offsetHeight - 6 : tall ? r.top + (r.height - el.offsetHeight) / 2 : r.bottom + 6;
   el.style.position = 'absolute';
@@ -398,8 +405,8 @@ function addAccount() {
 function accountMenu(a) {
   const which = {lab: a.lab, name: a.name}, back = pop;
   openPop({kind: 'menu', title: `${a.lab} ${a.name}`, row: 0, free: true, back, items: [
-    {key: 'u', name: 'use', about: a.active ? 'new agents have it already' : 'for new agents', run: async () => { await act('POST', '/accounts/use', which); openSettings(); }},
+    {key: 'u', name: 'use', about: a.active ? 'new agents have it already' : 'for new agents', run: async () => { await act('POST', '/accounts/use', which); if (!pop) openSettings(); }},
     {key: 'r', name: 'renew', about: 'a new login, same name', run: () => openPop({kind: 'account', ...which, renew: true, back})},
-    {key: 'x', name: 'remove', about: 'its login is deleted here', run: () => ask(`remove ${a.lab} ${a.name}`, 'its login is deleted from this computer. sessions on it need another account.', 'remove', async () => { await act('DELETE', `/accounts/${a.lab}/${a.name}`); openSettings(); })},
+    {key: 'x', name: 'remove', about: 'its login is deleted here', run: () => ask(`remove ${a.lab} ${a.name}`, 'its login is deleted from this computer. sessions on it need another account.', 'remove', async () => { await act('DELETE', `/accounts/${a.lab}/${a.name}`); if (!pop) openSettings(); })},
   ]});
 }
