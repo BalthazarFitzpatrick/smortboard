@@ -24,10 +24,11 @@ SETTINGS = {
     # what the page switched off in the kit, as a json list of keys
     "kit_off": ("[]", None),
 }
-_JSON = {"steps", "data", "totals", "test", "summary"}
+_JSON = {"steps", "data", "totals", "test", "summary", "waits_for", "cards"}
 _WRITABLE = {
     "projects": {"name", "base", "test_command", "merge", "position"},
-    "cards": {"title", "body", "status", "reason", "branch", "sha", "pr_url", "position"},
+    "cards": {"title", "body", "status", "reason", "branch", "sha", "pr_url", "position",
+              "waits_for", "starts"},
     "sessions": {
         "name", "branch", "workdir", "state", "planning", "reviewing", "phase", "steps", "data",
         "ended",
@@ -174,11 +175,14 @@ class Store:
     def card(self, card_id: str) -> dict[str, Any]:
         return self._get("cards", card_id)
 
-    def add_card(self, project_id: str, title: str, body: str = "") -> dict[str, Any]:
+    def add_card(
+        self, project_id: str, title: str, body: str = "", plan_key: str | None = None
+    ) -> dict[str, Any]:
         self.project(project_id)
         card_id, at = new_id(), now()
         self._insert("cards", {
             "id": card_id, "project_id": project_id, "title": title, "body": body,
+            "plan_key": plan_key,
             "position": self._next("cards", "position", "project_id", project_id),
             "created_at": at, "updated_at": at,
         })  # fmt: skip
@@ -193,9 +197,42 @@ class Store:
         return row
 
     def remove_card(self, card_id: str) -> None:
-        self.card(card_id)
+        project_id = self.card(card_id)["project_id"]
         with self._lock:
             self._db.execute("DELETE FROM cards WHERE id = ?", (card_id,))
+        for other in self.cards(project_id):
+            if card_id in other["waits_for"]:
+                left = [one for one in other["waits_for"] if one != card_id]
+                self._update("cards", other["id"], {"waits_for": left})
+        self.on_change(None)
+
+    # ---- the plan, one row per version
+
+    def plan(self, project_id: str, number: int | None = None) -> dict[str, Any] | None:
+        """one version, or the newest"""
+        one = "" if number is None else "AND number = ?"
+        sql = f"SELECT * FROM plans WHERE project_id = ? {one} ORDER BY number DESC LIMIT 1"
+        rows = self._all(sql, project_id, *([] if number is None else [number]))
+        return rows[0] if rows else None
+
+    def add_plan(
+        self, project_id: str, author: str, text: str, cards: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        with self._lock:
+            number = self._next("plans", "number", "project_id", project_id)
+            self._insert("plans", {
+                "project_id": project_id, "number": number, "author": author, "at": now(),
+                "text": text, "cards": cards,
+            })  # fmt: skip
+        self.on_change(None)
+        return self.plan(project_id, number)
+
+    def approve_plan(self, project_id: str, number: int) -> None:
+        with self._lock:
+            self._db.execute(
+                "UPDATE plans SET approved = 1 WHERE project_id = ? AND number = ?",
+                (project_id, number),
+            )
         self.on_change(None)
 
     # ---- sessions and their agents
@@ -214,11 +251,17 @@ class Store:
         return next(iter(self._all("SELECT * FROM sessions WHERE card_id = ?", card_id)), None)
 
     def add_session(
-        self, project_id: str, name: str, branch: str, card_id: str | None = None
+        self,
+        project_id: str,
+        name: str,
+        branch: str,
+        card_id: str | None = None,
+        kind: str = "work",
     ) -> dict[str, Any]:
         session_id = new_id()
         self._insert("sessions", {
             "id": session_id, "project_id": project_id, "card_id": card_id, "name": name,
+            "kind": kind,
             "vm": f"sb-{session_id}", "branch": branch, "created_at": now(),
         })  # fmt: skip
         self.on_change(session_id)

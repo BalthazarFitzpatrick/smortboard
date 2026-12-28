@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from smortboard import profiles, skills
+from smortboard.crew import plan as plans
 from smortboard.crew import teams
 from smortboard.crew.card import CardRun, only_go
 from smortboard.crew.room import Hold, Room
@@ -22,6 +23,9 @@ from smortboard.store.api import NotFound, Store
 
 # restarts in a row without a word from anybody, before it asks instead of trying once more
 RESTARTS = 2
+# how often to look whether a branch the user merges by hand has arrived in the base
+MERGE_LOOK_SECONDS = 60
+PARTNERS = 2
 _WORDS = re.compile(r"[^a-z0-9]+")
 
 
@@ -73,6 +77,8 @@ class Crew:
                 self._go_on_after_restart(session)
             elif data.get("hold") == "LIMIT_WAIT" and data.get("wake_at"):
                 self._wake_later(session["id"], data["wake_at"])
+        for project in self.store.projects():
+            self.start_ready(project["id"])
 
     def _go_on_after_restart(self, session: dict[str, Any]) -> None:
         said, _ = self.store.talk(session["id"])
@@ -139,6 +145,110 @@ class Crew:
                 made["id"], "sys", "smortboard", "nothing runs yet. say what this is about."
             )
             return self.store.session(made["id"])
+
+    # ---- the plan of a project
+
+    def open_plan(self, project_id: str) -> dict[str, Any]:
+        """the one session that talks about the plan. it stays, however often the plan changes"""
+        with self._lock:
+            self.store.project(project_id)
+            for session in self.store.sessions(project_id):
+                if session["kind"] == "plan":
+                    return session
+            made = self.store.add_session(project_id, "plan", f"plan/{project_id}", kind="plan")
+            self.store.set_session(made["id"], phase="plan")
+            self._add(made["id"], teams.member(teams.ready_labs()[0], "plans"))
+            self._tell(made["id"], "nothing runs yet. say what you want to have, roughly is fine.")
+            return self.store.session(made["id"])
+
+    def approve(self, project_id: str, number: int, start: bool) -> None:
+        """the board becomes what the plan says. only cards that have not started change"""
+        with self._lock:
+            plan = plans.current(self.store, project_id)
+            if not plan["number"] or plan["number"] != number:
+                raise Refused("the plan was changed meanwhile. look at it again")
+            board = plans.on_board(self.store, project_id)
+            rows = plans.difference(self.store, project_id)
+            if any(self._starting(card) for card in board.values()):
+                raise Refused("a card of this plan is just starting. try again in a moment")
+            planned = {row["key"]: row for row in plan["cards"]}
+            for row in rows:
+                if row["what"] == "dropped":
+                    self.store.remove_card(board.pop(row["key"])["id"])
+                    continue
+                card = planned[row["key"]]
+                if row["what"] == "new":
+                    made = self.store.add_card(project_id, card["title"], card["body"], card["key"])
+                    board[card["key"]] = made
+                else:
+                    self.store.set_card(
+                        board[card["key"]]["id"], title=card["title"], body=card["body"]
+                    )
+            for key, card in planned.items():
+                if not plans.started(self.store, board[key]):
+                    waits = [board[other]["id"] for other in card["after"]]
+                    values = {"starts": 1} if start else {}
+                    self.store.set_card(board[key]["id"], waits_for=waits, **values)
+            self.store.approve_plan(project_id, number)
+            session = self.open_plan(project_id)
+        did = ", ".join(f"{row['title']} ({row['what']})" for row in rows) or "no card changed"
+        self._tell(session["id"], f"approved: {did}" + (". they start now" if start else ""))
+        self.start_ready(project_id)
+        with contextlib.suppress(Refused):
+            # its container would only wait; the next word opens a new one
+            self.end(session["id"])
+
+    def _starting(self, card: dict[str, Any]) -> bool:
+        """its thread runs, but the store does not say so yet"""
+        session = self.store.session_of(card["id"])
+        fresh = not plans.started(self.store, card)
+        return fresh and bool(session) and self._busy(session["id"])
+
+    def start_ready(self, project_id: str) -> None:
+        """starts what was approved to start and waits for nothing any more"""
+        project = self.store.project(project_id)
+        cards = {card["id"]: card for card in self.store.cards(project_id)}
+        look_again = False
+        for card in cards.values():
+            if not card["starts"] or card["status"] != "to do":
+                continue
+            before = [cards[one] for one in card["waits_for"] if one in cards]
+            if any(other["status"] != "accepted" for other in before):
+                continue
+            if all(self._merged(project, other) for other in before):
+                self._start(card["id"], before)
+            else:
+                look_again = True
+        if look_again and not self._leaving.is_set():
+            self._timer(f"plan-{project_id}", MERGE_LOOK_SECONDS, self._look_at_merges, project_id)
+
+    def _look_at_merges(self, project_id: str) -> None:
+        with contextlib.suppress(NotFound):
+            self.start_ready(project_id)
+
+    @staticmethod
+    def _merged(project: dict[str, Any], card: dict[str, Any]) -> bool:
+        """accepted with a pull request means merged; a plain branch is the user's to merge"""
+        if card["pr_url"]:
+            return True
+        try:
+            return git_bridge.holds(project["path"], project["base"], card["sha"] or "")
+        except BridgeRefused:
+            return False
+
+    def _start(self, card_id: str, before: list[dict[str, Any]]) -> None:
+        with self._lock:
+            card = self.store.card(card_id)
+            session = self.open_card(card_id)
+            if not card["starts"] or plans.started(self.store, card) or self._busy(session["id"]):
+                return
+            # in this order, so a restart in between finds it queued and goes on
+            self.store.set_session(session["id"], state="queued")
+            self.store.set_card(card_id, starts=0)
+            merged = ", ".join(f"`{other['title']}`" for other in before)
+            why = f", now that {merged} is merged" if before else ""
+            self._tell(session["id"], f"this starts by itself, as approved in the plan{why}")
+            self._wake(session["id"])
 
     def _bring(self, session_id: str, team: dict[str, Any]) -> None:
         """this team instead of whoever is there; those who said something stay in the transcript"""
@@ -212,7 +322,10 @@ class Crew:
         }  # fmt: skip
         if name not in known:
             raise Refused(f"there is no command {name}. these are all: {', '.join(known)}")
-        self.store.session(session_id)
+        if self.store.session(session_id)["kind"] == "plan" and name in ("job", "team", "save"):
+            raise Refused(
+                "nobody builds here, so there is no team. /hire brings in a second partner"
+            )
         try:
             known[name](session_id, *words)
         except TypeError as exc:
@@ -241,8 +354,10 @@ class Crew:
             raise Refused(f"{lab} has no model {model}")
         if job not in teams.JOBS or job == "builds":
             raise Refused("a new agent plans, reviews or does both. /job hands the building over")
-        if len(self.store.agents(session_id)) >= teams.MOST:
-            raise Refused(f"{teams.MOST} agents are enough. send one home first.")
+        planning = self.store.session(session_id)["kind"] == "plan"
+        job, most = ("plans", PARTNERS) if planning else (job, teams.MOST)
+        if len(self.store.agents(session_id)) >= most:
+            raise Refused(f"{most} agents are enough here. send one home first.")
         self._fits(LABS[lab], found, effort)
         row = {"lab": LABS[lab], "model": found["id"], "job": job}
         made = self._add(session_id, {**row, "effort": effort or found["default_effort"]})
@@ -411,6 +526,7 @@ class Crew:
             try:
                 with self._place(session_id):
                     self._run(session_id)
+                self._others_may_start(session_id)
             except Hold as hold:
                 if self._leaving.is_set():
                     # its state stays "working", which is how the next start knows to go on
@@ -430,6 +546,11 @@ class Crew:
                     continue
                 self._threads.pop(session_id, None)
                 return
+
+    def _others_may_start(self, session_id: str) -> None:
+        session = self.store.session(session_id)
+        if session["card_id"] and self.store.card(session["card_id"])["status"] == "accepted":
+            self.start_ready(session["project_id"])
 
     def _left(self, session_id: str) -> None:
         with self._lock:
@@ -546,10 +667,14 @@ class Crew:
             self._wake_later(session_id, hold.wake_at)
 
     def _wake_later(self, session_id: str, at: float) -> None:
-        timer = threading.Timer(max(1.0, at - time.time() + 5), self._timed, args=(session_id,))
+        self._timer(session_id, max(1.0, at - time.time() + 5), self._timed, session_id)
+
+    def _timer(self, key: str, seconds: float, run: Callable[[str], None], about: str) -> None:
+        timer = threading.Timer(seconds, run, args=(about,))
         timer.daemon = True
+        self._cancel_timer(key)
         with self._lock:
-            self._timers[session_id] = timer
+            self._timers[key] = timer
         timer.start()
 
     def _timed(self, session_id: str) -> None:

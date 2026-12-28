@@ -3,7 +3,7 @@
 from collections import deque
 from typing import Any
 
-from smortboard.crew import briefs, forms
+from smortboard.crew import briefs, forms, plan
 from smortboard.crew.room import Left, Room
 from smortboard.engine import git_bridge
 from smortboard.engine.git_bridge import BridgeRefused
@@ -16,6 +16,9 @@ def talk(room: Room) -> str:
     """runs until it is quiet; returns the state the session is left in"""
     # saved, so whoever still owes an answer gives it after a limit, a crash or a restart
     waiting: deque[str] = deque(room.data.get("waiting", []))
+    planning = room.session["kind"] == "plan"
+    if planning:
+        plan.follow_base(room)
     left = TURNS_EACH * max(1, len(room.agents()))
     asked = False
     while True:
@@ -44,19 +47,23 @@ def talk(room: Room) -> str:
             asked = asked or (message["to"] == "user" and message["needs_an_answer"])
             if message["to"] in crew and message["to"] != name and message["to"] not in waiting:
                 waiting.append(message["to"])
-    _bring_home(room)
+    if not planning:
+        _bring_home(room)
     return "waiting" if asked else "idle"
 
 
 def _turn(room: Room, agent: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
-    how = briefs.TOGETHER if len(names) > 1 else ""
-    schema = forms.talk_form([name for name in names if name != agent["name"]])
-    reply = room.turn(agent, briefs.TALK.format(how=how), schema)
-    for message in reply["messages"]:
+    if room.session["kind"] == "plan":
+        said = plan.turn(room, agent, names)
+    else:
+        how = briefs.TOGETHER if len(names) > 1 else ""
+        schema = forms.talk_form([name for name in names if name != agent["name"]])
+        said = room.turn(agent, briefs.TALK.format(how=how), schema)["messages"]
+    for message in said:
         to = "you" if message["to"] == "user" else message["to"]
         kind = "ask" if to == "you" and message["needs_an_answer"] else "say"
         room.say(agent, kind, message["text"], to)
-    return reply["messages"]
+    return said
 
 
 def _bring_home(room: Room) -> None:

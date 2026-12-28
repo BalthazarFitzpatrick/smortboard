@@ -65,6 +65,11 @@ def talk_form(names: list[str]) -> dict[str, Any]:
     return form(messages=many(form(to=to, text=TEXT, needs_an_answer=BOOL)))
 
 
+def planning_form(names: list[str]) -> dict[str, Any]:
+    card = form(key=TEXT, title=TEXT, body=TEXT, after=many(TEXT), drop=BOOL)
+    return form(**talk_form(names)["properties"], text=TEXT, cards=many(card))
+
+
 def misfit(value: Any, schema: dict[str, Any], where: str = "the reply") -> str | None:
     """the first way a value does not fit its form; claude and codex both check it, we do too"""
     kind = schema["type"]

@@ -63,6 +63,11 @@ class Workspace:
             BASE_REF,
         )
 
+    def restart_from_base(self) -> None:
+        """for a session that only reads: its branch is the base as it is now"""
+        self.fetch_base()
+        self.sh('git checkout -q --detach "$1" && git branch -qf "$2" "$1"', BASE_REF, self.branch)
+
     def head(self) -> str:
         return self.sh('git rev-parse "refs/heads/$1"', self.branch).stdout.strip()
 

@@ -166,6 +166,11 @@ def _holds(repo: str | Path, ref: str, sha: str) -> bool:
     return git(repo, "merge-base", "--is-ancestor", sha, ref).returncode == 0
 
 
+def holds(repo: str | Path, base: str, sha: str) -> bool:
+    """whether this commit is in the base by now, however it got there"""
+    return _holds(repo, base_ref(repo, base), sha)
+
+
 def settle_saved(repo: str | Path, branch: str, base: str) -> str | None:
     """the session ends, so its last copy goes. commits no branch holds become one first: the
     branch itself, or one beside it when that is checked out or went another way. returns its name"""
