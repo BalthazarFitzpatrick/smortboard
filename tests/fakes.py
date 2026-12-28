@@ -90,7 +90,17 @@ class Script:
         return self
 
     def run(
-        self, session, agent, task, schema, workdir, env, check=None, on_step=None, blind=False
+        self,
+        session,
+        agent,
+        task,
+        schema,
+        workdir,
+        env,
+        check=None,
+        on_step=None,
+        blind=False,
+        **kit,
     ):
         self.turns.append((agent["name"], task, blind, env))
         reply = self.answer(agent, task, workdir)

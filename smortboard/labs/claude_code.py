@@ -74,6 +74,13 @@ class ClaudeCode:
             argv += ["--effort", turn.effort]
         if turn.schema:
             argv += ["--json-schema", json.dumps(turn.schema)]
+        if turn.kit:
+            servers = {row["name"]: _server(row) for row in turn.kit.servers}
+            # strict: the repo's own .mcp.json would give this lab something the other does not have
+            argv += ["--mcp-config", json.dumps({"mcpServers": servers}), "--strict-mcp-config"]
+            argv += ["--add-dir", turn.kit.root]
+            if turn.kit.hooks:
+                argv += ["--settings", f"{turn.kit.root}/settings.json"]
         if turn.thread:
             argv += ["--resume", turn.thread]
         return argv
@@ -104,7 +111,8 @@ class ClaudeCode:
             elif block.get("type") == "tool_use" and block.get("name") != "StructuredOutput":
                 verb, key = _TOOLS.get(block.get("name"), (f"used {block.get('name')}", ""))
                 what = str((block.get("input") or {}).get(key) or "")
-                events.append(Event("tool", f"{verb} {what}".strip()))
+                data = {"tool": block.get("name")}
+                events.append(Event("tool", f"{verb} {what}".strip(), data))
         return events
 
     def result(self, exit_code: int, stderr: str) -> Result:
@@ -153,6 +161,12 @@ class ClaudeCode:
 
     def read_probe(self, text: str, result: Result) -> list[Window]:
         return []
+
+
+def _server(row: dict[str, Any]) -> dict[str, Any]:
+    if row.get("url"):
+        return {"type": "http", "url": row["url"], "headers": row["headers"]}
+    return {"command": row["command"][0], "args": row["command"][1:], "env": row["env"]}
 
 
 def _windows(info: dict[str, Any]) -> list[Window]:

@@ -69,7 +69,7 @@ def test_an_objection_is_closed_once(store):
 
 
 def test_settings_take_only_their_own_choices(store):
-    assert store.settings() == {"limit": "ask me", "many": "4", "team": "pair"}
+    assert store.settings() == {"limit": "ask me", "many": "4", "team": "pair", "kit_off": "[]"}
     store.set_setting("many", "8")
     assert store.settings()["many"] == "8"
     with pytest.raises(ValueError):

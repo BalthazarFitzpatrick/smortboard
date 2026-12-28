@@ -21,6 +21,8 @@ SETTINGS = {
     "many": ("4", ("2", "4", "8")),
     # the team a new card gets; None: any name, whoever sets it checks that there is one
     "team": ("pair", None),
+    # what the page switched off in the kit, as a json list of keys
+    "kit_off": ("[]", None),
 }
 _JSON = {"steps", "data", "totals", "test", "summary"}
 _WRITABLE = {

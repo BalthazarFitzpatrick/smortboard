@@ -54,6 +54,11 @@ class Codex:
         argv += ["--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox"]
         argv += ["--skip-git-repo-check", "--model", turn.model]
         argv += ["-c", "developer_instructions=" + json.dumps(turn.system)]
+        for row in turn.kit.servers if turn.kit else ():
+            argv += ["-c", f"mcp_servers.{row['name']}={_server(row)}"]
+        if turn.kit and turn.kit.hooks:
+            # without this flag codex skips the hooks and does not say so (s16)
+            argv.append("--dangerously-bypass-hook-trust")
         if turn.effort:
             argv += ["-c", "model_reasoning_effort=" + json.dumps(turn.effort)]
         if turn.schema_path:
@@ -71,10 +76,13 @@ class Codex:
         elif kind == "turn.completed":
             self._done, self._usage = True, raw.get("usage") or {}
         elif kind == "item.started" and item.get("type") == "command_execution":
-            return [Event("tool", f"ran {shell_text(item.get('command'))}")]
+            return [Event("tool", f"ran {shell_text(item.get('command'))}", {"tool": "Bash"})]
+        elif kind == "item.started" and item.get("type") == "mcp_tool_call":
+            name = f"mcp__{item.get('server')}__{item.get('tool')}"
+            return [Event("tool", f"used {name}", {"tool": name})]
         elif kind == "item.completed" and item.get("type") == "file_change":
             paths = [str(change.get("path")) for change in item.get("changes") or []]
-            return [Event("tool", "edited " + ", ".join(paths))]
+            return [Event("tool", "edited " + ", ".join(paths), {"tool": "apply_patch"})]
         elif kind == "item.completed" and item.get("type") == "agent_message":
             self._text = item.get("text") or ""
             return [Event("text", self._text)]
@@ -126,6 +134,18 @@ class Codex:
                 if result.reason == LIMIT and (used or 0) >= 100:
                     result.resets_at = max(result.resets_at or 0, resets or 0) or None
         return windows
+
+
+def _server(row: dict[str, Any]) -> str:
+    """as an inline toml table; a json string is a toml string too"""
+
+    def table(values: dict[str, Any]) -> str:
+        return "{" + ",".join(f"{json.dumps(k)}={json.dumps(v)}" for k, v in values.items()) + "}"
+
+    if row.get("url"):
+        return f"{{url={json.dumps(row['url'])},http_headers={table(row['headers'])}}}"
+    program, args = json.dumps(row["command"][0]), json.dumps(row["command"][1:])
+    return f"{{command={program},args={args},env={table(row['env'])}}}"
 
 
 def _reason(text: str) -> str:

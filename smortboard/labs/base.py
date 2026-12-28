@@ -12,6 +12,16 @@ LIMIT, CRASH, UNREACHABLE, AUTH = "USAGE_LIMIT", "CRASH", "API_UNREACHABLE", "BA
 
 
 @dataclass(frozen=True)
+class TurnKit:
+    """mcp servers, skills and hooks as they lie in the vm; root is an absolute path there"""
+
+    root: str
+    # {name, command, env} or {name, url, headers}
+    servers: tuple[dict[str, Any], ...] = ()
+    hooks: bool = False
+
+
+@dataclass(frozen=True)
 class Turn:
     """one run of one agent; the prompt goes in on stdin, since argv caps out at 128 kb"""
 
@@ -25,11 +35,12 @@ class Turn:
     thread: str | None = None
     # what that thread had used before this turn; both tools report some totals per thread
     before: dict[str, float] = field(default_factory=dict)
+    kit: TurnKit | None = None
 
 
 @dataclass(frozen=True)
 class Event:
-    # text, tool, limits or result
+    # text, tool (data has its name), limits or bad_login
     kind: str
     text: str = ""
     data: dict[str, Any] = field(default_factory=dict)

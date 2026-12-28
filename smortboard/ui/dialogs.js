@@ -25,6 +25,7 @@ function rows() {
     ['team', 'team for a new card', board.teams.map(t => t.name), x => x],
     ['limit', 'when a limit is hit', board.choices.limit, x => x],
     ['many', 'sessions at once', board.choices.many, x => x]];
+  if (pop.kind === 'kit') return kitRows().map(x => [x.key, x.name, x.fixed ? ['off'] : ['on', 'off'], y => y]);
   if (pop.kind === 'team') return [
     ['team', 'team', [AS_IS, ...board.teams.map(t => t.name)], x => x],
     ...(session().phase === 'new' && session().card_id ? [['planning', 'planning', Object.keys(LEVELS.planning), x => x]] : []),
@@ -61,15 +62,24 @@ function teamSaid(name) {
   return agents.map(a => `${sign(a.lab)} ${esc(a.label)}${a.effort ? ', ' + a.effort : ''}, ${JOBS[a.job]}`).join('<br>');
 }
 
+const kitRows = () => ['servers', 'hooks', 'skills'].flatMap(part => pop.found[part].map((x, i) => ({...x, part: i ? '' : part})));
+const PARTS = {servers: 'mcp servers, for every agent', hooks: 'hooks', skills: 'skills'};
+function kitLine(x) {
+  const from = x.fixed ? 'off in the file' : x.source;
+  return esc([x.about, from].filter(Boolean).join(' · '));
+}
+
 function choices() {
+  const lines = pop.kind === 'kit' ? kitRows() : [];
   return rows().map(([name, label, options, reads], r) => {
-    const value = pop.values[name], said = name === 'team' ? teamSaid(value) : SAID[name]?.[value];
-    return `<div class="opt ${r === pop.row ? 'on' : ''}"><span>${esc(label)}</span><div>${options.map(x => `<button class="toggle ${x === value ? 'on' : ''}" data-row="${r}" data-value="${esc(x)}">${esc(reads(x))}</button>`).join('')}${/settings|team/.test(pop.kind) && said ? `<p>${said}</p>` : ''}</div></div>`;
+    const value = pop.values[name], line = lines[r], said = line ? kitLine(line) : name === 'team' ? teamSaid(value) : SAID[name]?.[value];
+    return `${line?.part ? `<div class="dim">${PARTS[line.part]}</div>` : ''}<div class="opt ${r === pop.row ? 'on' : ''}"><span>${esc(label)}</span><div>${options.map(x => `<button class="toggle ${x === value ? 'on' : ''}" data-row="${r}" data-value="${esc(x)}">${esc(reads(x))}</button>`).join('')}${/settings|team|kit/.test(pop.kind) && said ? `<p>${said}</p>` : ''}</div></div>`;
   }).join('');
 }
 
 const DRAW = {
-  settings: () => frame('settings', `<hr>${choices()}<hr><div class="dim">accounts</div><div class="accountlist">${board.accounts.map(a => `${sign(a.lab)}<span>${esc(a.name)}${a.active ? ' <span class="dim">in use</span>' : ''}</span><div>${a.windows.map(w => meter(w) + `<span class="dim">resets ${clock(w.resets_at)}</span>`).join('') || '<span class="dim">limits show after its first turn</span>'}</div>`).join('')}</div><p class="dim">add one with <span class="cream">smortboard accounts add</span></p>${(pop.checks || []).filter(c => !c.ok).map(c => `<div style="color:var(--vanilla)">${esc(c.fix)}</div>`).join('')}`, no + '<span class="dim">↑ ↓ row, ← → choice, applies at once</span>', true),
+  settings: () => frame('settings', `<hr>${choices()}<hr><div class="dim">accounts</div><div class="accountlist">${board.accounts.map(a => `${sign(a.lab)}<span>${esc(a.name)}${a.active ? ' <span class="dim">in use</span>' : ''}</span><div>${a.windows.map(w => meter(w) + `<span class="dim">resets ${clock(w.resets_at)}</span>`).join('') || '<span class="dim">limits show after its first turn</span>'}</div>`).join('')}</div><p class="dim">add one with <span class="cream">smortboard accounts add</span></p>${(pop.checks || []).filter(c => !c.ok).map(c => `<div style="color:var(--vanilla)">${esc(c.fix)}</div>`).join('')}`, '<button class="toggle" data-do="KeyK">k: servers, skills and hooks</button>' + no + '<span class="dim">↑ ↓ row, ← → choice, applies at once</span>', true),
+  kit: () => frame('what every agent gets', `<div class="dim">for every project. to add or change something, edit <span class="cream pre">${esc(pop.found.file)}</span> or .smortboard/kit.toml in the repo</div>${pop.found.problems.map(x => `<div style="color:var(--vanilla)">${esc(x)}</div>`).join('')}<hr>${choices()}`, no + '<span class="dim">↑ ↓ row, ← → on or off, from the next turn</span>', true),
   hire: () => frame(`hire an agent into ${esc(session().name)}`, `<div class="dim">it joins the same container and reads the transcript first</div><hr>${choices()}`, yes('hire') + no),
   adjust: () => frame(`adjust ${esc(pop.agent.name)}`, `<div class="dim">starts with its next turn. for another lab, hire a new agent.</div><hr>${choices()}`, yes('apply') + no),
   team: () => frame(`the team of ${esc(session().name)}`, `<div class="dim">change one agent with e, then save them as a team of your own</div><hr>${choices()}`, yes('apply') + '<button class="toggle" data-do="KeyS">s: save as a team</button>' + (ownTeam() ? '<button class="toggle" data-do="Delete">del: forget it</button>' : '') + no, true),
@@ -96,15 +106,26 @@ function redrawPop() {
   // a form someone writes in is drawn once, or a change elsewhere would eat the text
   const form = /^(write|look|name)$/.test(pop.kind);
   if (form && veil._html) return;
-  const list = $('.folders', veil)?.scrollTop;
+  const list = $('.folders', veil)?.scrollTop, far = $('.pop', veil)?.scrollTop;
   put(veil, DRAW[pop.kind]());
   veil.hidden = false;
   if (list && pop.kind === 'project') $('.folders', veil).scrollTop = list;
+  if (pop.kind === 'kit') {
+    $('.pop', veil).scrollTop = far || 0;
+    $('.opt.on', veil)?.scrollIntoView({block: 'nearest'});
+  }
 }
 
 function openSettings() {
   openPop({kind: 'settings', row: 0, values: {merge: project().merge, ...board.settings}});
   call('GET', '/checks').then(checks => { if (pop?.kind === 'settings') { pop.checks = checks; redrawPop(); } }, () => {});
+}
+async function openKit() {
+  try {
+    const found = await call('GET', `/projects/${project().id}/kit`);
+    const all = [...found.servers, ...found.hooks, ...found.skills];
+    openPop({kind: 'kit', row: 0, found, values: Object.fromEntries(all.map(x => [x.key, x.on ? 'on' : 'off']))});
+  } catch (error) { flash(error.message); }
 }
 function openHire(values = {}) {
   const name = values.lab || readyLabs().at(-1);
@@ -153,6 +174,7 @@ function pick(r, value) {
     if (name === 'merge') act('PATCH', `/projects/${project().id}`, {merge: value});
     else act('POST', '/settings', {key: name, value});
   }
+  if (pop.kind === 'kit') act('POST', '/kit', {key: name, on: value === 'on'});
   if (pop.kind === 'team' && name === 'team') {
     const {planning, reviewing} = board.teams.find(t => t.name === value) || session();
     Object.assign(v, {planning, reviewing});

@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from smortboard import repos, skills
+from smortboard import kit, repos, skills
 from smortboard.checks import run_checks
 from smortboard.crew import teams
 from smortboard.crew.crew import Crew, Refused
@@ -53,6 +53,8 @@ class Api:
             ("PATCH", f"/api/projects/{_ID}", self.edit_project),
             ("DELETE", f"/api/projects/{_ID}", self.remove_project),
             ("GET", f"/api/projects/{_ID}/skills", self.list_skills),
+            ("GET", f"/api/projects/{_ID}/kit", self.show_kit),
+            ("POST", "/api/kit", self.switch_kit),
             ("POST", f"/api/projects/{_ID}/cards", self.add_card),
             ("POST", f"/api/projects/{_ID}/sessions", lambda b, q, i: crew.new_session(i)),
             ("PATCH", f"/api/cards/{_ID}", self.edit_card),
@@ -100,6 +102,14 @@ class Api:
     def list_skills(self, body, query, project_id):
         return skills.listed(self.store.project(project_id)["path"])
 
+    def show_kit(self, body, query, project_id):
+        return kit.shown(kit.load(self.store.project(project_id)["path"], self.store))
+
+    def switch_kit(self, body, query):
+        if not isinstance(body["key"], str) or not isinstance(body["on"], bool):
+            raise ValueError("a key, and on as true or false")
+        kit.switch(self.store, body["key"], body["on"])
+
     def add_card(self, body, query, project_id):
         return self.store.add_card(project_id, _title(body), str(body.get("body") or "").strip())
 
@@ -126,6 +136,8 @@ class Api:
     def set_setting(self, body, query):
         if body["key"] == "team":
             teams.make_default(self.store, body["value"])
+        elif body["key"] == "kit_off":
+            raise ValueError("the kit has its own switch")
         else:
             self.store.set_setting(body["key"], body["value"])
 

@@ -11,7 +11,7 @@ import webbrowser
 from collections.abc import Iterator
 from pathlib import Path
 
-from smortboard import profiles
+from smortboard import kit, profiles
 from smortboard.checks import run_checks
 from smortboard.crew.crew import Crew
 from smortboard.engine import template
@@ -50,6 +50,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     accounts.add_argument("lab", nargs="?", choices=list(LABS))
     accounts.add_argument("name", nargs="?")
     accounts.add_argument("--from", dest="source", help="read the login from this file")
+
+    secret = verbs.add_parser("secrets", help="keys for mcp servers on the web: list, add, remove")
+    secret.add_argument("what", nargs="?", default="list", choices=["list", "add", "remove"])
+    secret.add_argument("name", nargs="?")
 
     image = verbs.add_parser("template", help="the container image sessions start from")
     image.add_argument("what", choices=["build"])
@@ -105,6 +109,25 @@ def _login(args: argparse.Namespace) -> str:
     if not token.strip():
         raise SystemExit("nothing pasted")
     return token
+
+
+def _secrets(args: argparse.Namespace) -> None:
+    if args.what == "list":
+        folder = kit.secret_file("x").parent
+        names = sorted(path.name for path in folder.iterdir()) if folder.is_dir() else []
+        print("\n".join(names) or "no secrets yet. `smortboard secrets add <name>`")
+        return
+    if not args.name:
+        raise SystemExit(f"which one? smortboard secrets {args.what} <name>")
+    path = kit.secret_file(args.name)
+    if args.what == "remove":
+        path.unlink(missing_ok=True)
+    else:
+        value = getpass.getpass(f"paste the key for {args.name} (it stays hidden): ").strip()
+        if not value or any(char.isspace() for char in value):
+            raise SystemExit("a key is one word")
+        profiles.write_token_file(path, value)
+    print(f"{args.what}: {args.name}")
 
 
 def _check() -> None:
@@ -181,6 +204,8 @@ def main(argv: list[str] | None = None) -> None:
     try:
         if args.verb == "accounts":
             _accounts(args)
+        elif args.verb == "secrets":
+            _secrets(args)
         elif args.verb == "template":
             template.build(SbxDriver())
         elif args.verb == "check":
@@ -191,7 +216,7 @@ def main(argv: list[str] | None = None) -> None:
             _import(args.path, db_path(args.db))
         else:
             _serve(args, db_path(args.db))
-    except (profiles.ProfileError, WrongDatabase, VmError, OSError) as exc:
+    except (kit.KitError, profiles.ProfileError, WrongDatabase, VmError, OSError) as exc:
         raise SystemExit(str(exc)) from exc
 
 
