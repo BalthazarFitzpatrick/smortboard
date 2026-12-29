@@ -79,6 +79,10 @@ async function act(verb, path, body) {
   }
 }
 const command = (name, ...words) => act('POST', `/sessions/${session().id}/command`, {name, words});
+// stop or carry on every session at work on the whole board
+const pauseBoard = () => act('POST', '/board/pause');
+const resumeBoard = () => act('POST', '/board/resume');
+const anyRunning = () => board.projects.some(p => p.sessions.some(s => s.state === 'working' || s.state === 'queued'));
 
 let running = null, again = false;
 // one read at a time; whatever changes meanwhile leads to exactly one more
