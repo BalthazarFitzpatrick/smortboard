@@ -676,7 +676,10 @@ def test_what_is_picked_stays_picked_while_the_board_changes(page, api):
 
 def test_a_panel_closed_by_mouse_leaves_the_keys_alive(page, api):
     seed(api, page)
-    page.press(",", ".", "Enter")
+    page.press(",", ".")
+    # the session of a card is made first, and would slide in after the click
+    page.focus("chat")
+    page.press("Enter")
     page.tab.keyboard.type("draft")
     page.press("Escape")
     page.see("#foot [data-do=Period]").hover()
