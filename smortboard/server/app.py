@@ -59,9 +59,6 @@ class Api:
             ("POST", "/api/kit", self.switch_kit),
             ("POST", f"/api/projects/{_ID}/cards", self.add_card),
             ("POST", f"/api/projects/{_ID}/sessions", lambda b, q, i: crew.new_session(i)),
-            ("POST", f"/api/projects/{_ID}/plan", lambda b, q, i: crew.open_plan(i)),
-            ("PATCH", f"/api/projects/{_ID}/plan", self.edit_plan),
-            ("POST", f"/api/projects/{_ID}/approve", self.approve_plan),
             ("PATCH", f"/api/cards/{_ID}", self.edit_card),
             ("DELETE", f"/api/cards/{_ID}", self.remove_card),
             ("DELETE", f"/api/sessions/{_ID}", lambda b, q, i: self.crew.delete(i)),
@@ -71,6 +68,7 @@ class Api:
             ("GET", f"/api/sessions/{_ID}/messages", self.messages),
             ("POST", f"/api/sessions/{_ID}/say", self.say),
             ("POST", f"/api/sessions/{_ID}/command", self.command),
+            ("GET", rf"/api/sessions/{_ID}/plans/(\d+)", self.show_plan),
             ("POST", "/api/settings", self.set_setting),
             ("POST", "/api/accounts", self.add_account),
             ("POST", "/api/accounts/renew", self.renew_account),
@@ -134,23 +132,11 @@ class Api:
         plans.follow_board(self.store, card, before)
         return card
 
-    def edit_plan(self, body, query, project_id):
-        """the text, one card, or a key to drop, on top of the version the page showed"""
-        self.store.project(project_id)
-        change = {key: body[key] for key in ("text", "drop") if isinstance(body.get(key), str)}
-        if card := body.get("card"):
-            after = card.get("after") or []
-            if not isinstance(after, list) or not all(isinstance(key, str) for key in after):
-                raise ValueError("after is a list of keys")
-            change["card"] = {
-                "key": str(card["key"]), "title": _title(card),
-                "body": str(card.get("body") or ""), "after": after,
-            }  # fmt: skip
-        plan, lost = plans.edit(self.store, project_id, int(body["base"]), change)
-        return {"number": plan["number"], "lost": lost}
-
-    def approve_plan(self, body, query, project_id):
-        self.crew.approve(project_id, int(body["number"]), body.get("start") is True)
+    def show_plan(self, body, query, session_id, number):
+        found = plans.version(self.store, session_id, int(number))
+        if found is None:
+            raise NotFound(f"there is no plan {number} in this session")
+        return found
 
     def remove_card(self, body, query, card_id):
         self._not_started(card_id)

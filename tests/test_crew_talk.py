@@ -142,7 +142,7 @@ def test_a_team_for_a_lab_without_an_account_uses_the_lab_there_is(table, monkey
         ("skill", ["builder", "../../etc"], "no skill"),
         ("team", ["nobody"], "no team"),
         ("job", ["builder", "both"], "has to build"),
-        ("plan", ["high"], "before a card"),
+        ("planning", ["high"], "before a card"),
     ],
 )
 def test_what_cannot_be_done_is_said_in_words(table, name, words, says):

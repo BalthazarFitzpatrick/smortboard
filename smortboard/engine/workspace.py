@@ -63,11 +63,6 @@ class Workspace:
             BASE_REF,
         )
 
-    def restart_from_base(self) -> None:
-        """for a session that only reads: its branch is the base as it is now"""
-        self.fetch_base()
-        self.sh('git checkout -q --detach "$1" && git branch -qf "$2" "$1"', BASE_REF, self.branch)
-
     def head(self) -> str:
         return self.sh('git rev-parse "refs/heads/$1"', self.branch).stdout.strip()
 
@@ -101,14 +96,15 @@ class Workspace:
         found = [name for name in files if name]
         return found or [(merged.stderr or merged.stdout).strip()[-300:] or "the merge failed"]
 
-    def copy(self, name: str) -> str:
-        """a reader's own copy at the branch's last commit; what it installed there stays"""
+    def copy(self, name: str, ref: str | None = None) -> str:
+        """a reader's own copy at the branch's last commit, or at `ref`; what it installed stays"""
         script = (
             'd="$HOME/copies/$1"; [ -d "$d/.git" ] || git clone -q "$2" "$d" || exit 1; cd "$d" && '
-            'git fetch -q origin "refs/heads/$3" && git reset -q --hard FETCH_HEAD && '
+            'git fetch -q origin "$3" && git reset -q --hard FETCH_HEAD && '
             "git clean -qfd && pwd"
         )
-        return self.sh(script, name, self.workdir, self.branch).stdout.strip()
+        ref = ref or f"refs/heads/{self.branch}"
+        return self.sh(script, name, self.workdir, ref).stdout.strip()
 
     def test(
         self, command: str, ref: str | None = None, extra: tuple[str, str] | None = None

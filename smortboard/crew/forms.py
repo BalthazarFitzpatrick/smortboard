@@ -67,7 +67,7 @@ def talk_form(names: list[str]) -> dict[str, Any]:
 
 def planning_form(names: list[str]) -> dict[str, Any]:
     card = form(key=TEXT, title=TEXT, body=TEXT, after=many(TEXT), drop=BOOL)
-    return form(**talk_form(names)["properties"], text=TEXT, cards=many(card))
+    return form(**talk_form(names)["properties"], text=TEXT, cards=many(card), ready=BOOL)
 
 
 def misfit(value: Any, schema: dict[str, Any], where: str = "the reply") -> str | None:

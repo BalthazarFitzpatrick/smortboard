@@ -3,7 +3,10 @@
 const lab = name => board.labs.find(l => l.name === name) || {models: []};
 const readyLabs = () => board.labs.filter(l => l.ready).map(l => l.name);
 const model = (labName, id) => lab(labName).models.find(m => m.id === id) || {efforts: []};
-const JOBS = {builds: 'builds', both: 'plans and reviews', plans: 'plans', reviews: 'reviews'};
+const JOBS = {builds: 'builds', 'builds-plans': 'builds and plans', both: 'plans and reviews', plans: 'plans', reviews: 'reviews'};
+const buildsHere = a => a.job.startsWith('builds'), plansHere = a => /plans|both/.test(a.job);
+// the job it has instead once it does, or does not, take part in plan mode
+const FLIP = {builds: 'builds-plans', 'builds-plans': 'builds', both: 'reviews', plans: 'reviews', reviews: 'both'};
 const LEVELS = {
   planning: {low: 'the builder starts at once', medium: 'the builder plans, the others object', high: 'everyone proposes blind, then they argue'},
   reviewing: {low: 'one agent, real bugs only', medium: 'everyone who reviews', high: 'everyone, and they try to break it'},
@@ -32,9 +35,9 @@ function rows() {
   if (pop.kind === 'team') return [
     ['team', 'team', [AS_IS, ...board.teams.map(t => t.name)], x => x],
     ...(session().phase === 'new' && session().card_id ? [['planning', 'planning', Object.keys(LEVELS.planning), x => x]] : []),
+    ...(session().card_id || v.team !== AS_IS ? [] : session().agents.map(a => [`plans ${a.name}`, `${a.name} in plan mode`, ['plans', 'does not'], x => x])),
     ...(session().card_id ? [['reviewing', 'review', Object.keys(LEVELS.reviewing), x => x]] : [])];
-  const jobs = session().kind === 'plan' ? [] : ['both', 'plans', 'reviews'];
-  return [['lab', 'lab', readyLabs(), x => x], models, efforts(), ['job', 'job', jobs, x => JOBS[x]]].filter(row => row[2].length);
+  return [['lab', 'lab', readyLabs(), x => x], models, efforts(), ['job', 'job', ['both', 'plans', 'reviews'], x => JOBS[x]]].filter(row => row[2].length);
 }
 
 function openPop(next) {
@@ -56,7 +59,7 @@ function closePop() {
 }
 
 // a form someone writes in, and those among them where enter makes a new line
-const FORM = /^(write|look|name|plantext|plancard|account)$/, LONG = /^(write|plantext|plancard)$/;
+const FORM = /^(write|look|name|account)$/, LONG = /^write$/;
 const frame = (title, body, acts, wide) => `<div class="pop ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<.*/, ''))}"><h2>${title}</h2>${body}<div class="acts">${acts}</div></div>`;
 const yes = text => `<button class="toggle prime" data-pop="yes">enter: ${text}</button>`;
 const saveLong = '<button class="toggle prime" data-pop="yes">ctrl enter: save</button>';
@@ -94,56 +97,45 @@ const DRAW = {
   talk: () => frame(`who talks to whom <span class="dim">in ${esc(session().name)}</span>`, `<hr>${talkMap(session())}`, no, true),
   card: () => cardPop(cardById(project(), pop.id)),
   write: () => frame(pop.id ? 'change the card' : `a new card for ${esc(project().name)}`, `<label>what should be done<input class="field" name="title" maxlength="200" autofocus value="${esc(pop.title)}"></label><label>what matters: why, limits, when it is done<textarea class="field" name="body">${esc(pop.body)}</textarea></label>`, saveLong + no, true),
-  plantext: () => frame('the plan', `<label>the goal, what is decided and why, what is open. the cards have their own place<textarea class="field tall" name="text" autofocus>${esc(pop.text)}</textarea></label>`, saveLong + no, true),
-  plancard: () => frame(`a card of the plan <span class="dim">${esc(pop.card.key)}</span>`, `<label>what will be there when it is done<input class="field" name="title" maxlength="200" autofocus value="${esc(pop.card.title)}"></label><label>why, what is in, what is not, and when it is done<textarea class="field" name="body">${esc(pop.card.body)}</textarea></label><label>starts after these are merged${pop.others.length ? `, out of ${esc(pop.others.join(', '))}` : ''}<input class="field" name="after" value="${esc(pop.card.after.join(', '))}"></label>`, saveLong + '<span class="dim">it is on the board once you approve the plan</span>' + no, true),
   help: () => helpPage(),
-  approve: () => approvePop(project().plan),
+  version: () => versionPop(pop.found),
   project: () => frame('add a project', `<div class="dim">pick a git repo on this computer</div><div class="dim pre">${esc(pop.here || '')}</div><div class="folders">${(pop.folders || []).map(f => `<button class="plain" data-folder="${esc(f.path)}" data-repo="${f.repo ? 1 : ''}"><span>${esc(f.name)}</span><span class="dim">${f.repo ? 'git repo' : ''}</span></button>`).join('')}</div>`, no, true),
   look: () => frame(`add ${esc(pop.found.name)}`, `<div class="dim pre">${esc(pop.found.path)}</div><label>name<input class="field" name="name" autofocus value="${esc(pop.found.name)}"></label><label>work starts from and goes back to this branch<input class="field" name="base" value="${esc(pop.found.base)}"></label><label>the command that proves it works, run on a fresh checkout<input class="field" name="test_command" value="${esc(pop.found.test_command || '')}" placeholder="none: only the reviewer checks"></label>`, yes('add') + no),
 };
 
 const WHAT = {new: '--cream', changed: '--vanilla', dropped: '--rejected'};
-function approvePop(plan) {
-  const list = plan.difference.map(x => `<span style="color:var(${WHAT[x.what]})">${x.what}</span><span>${esc(x.title)}</span>`).join('');
-  return frame('approve the plan', `<div class="dim">cards that have started stay as they are</div><hr>${list ? `<div class="changes">${list}</div>` : 'the board already says the same.'}`, yes('put it on the board') + '<button class="toggle" data-do="KeyS">s: and start</button>' + no + '<span class="dim">a card that waits for another starts once that one is merged</span>');
+const HOW = {draft: '', accepted: 'accepted', rejected: 'rejected'};
+// one version of a plan, with what it did to the one before it
+function versionPop(plan) {
+  const mark = what => what ? `<span style="color:var(${WHAT[what]})">${what}</span>` : '', at = Object.fromEntries(plan.cards.map((x, i) => [x.key, i + 1]));
+  const cards = plan.cards.map((x, i) => `<div class="part"><div><span class="cream">${i + 1}. ${esc(x.title)}</span> ${mark(x.what)}</div>${x.after.length ? `<div class="dim">after ${x.after.map(k => at[k]).join(', ')}</div>` : ''}<div class="pre">${linked(x.body)}</div></div>`).join('');
+  const gone = plan.dropped.map(x => `<div class="part">${esc(x)} ${mark('dropped')}</div>`).join('');
+  return frame(`plan ${plan.number} <span class="dim">by ${esc(plan.author)}, ${new Date(plan.at).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}${HOW[plan.state] ? ', ' + HOW[plan.state] : ''}</span>`, `${plan.what ? `<div class="dim">against the one before: ${esc(plan.what)}</div>` : ''}<hr><div>${plan.text_changed ? mark('changed') : ''}</div><div class="pre">${plan.text ? linked(plan.text) : '<span class="dim">no text</span>'}</div><hr>${cards || '<span class="dim">no cards yet</span>'}${gone}`, no + '<span class="dim">↑ ↓ scroll</span>', true);
 }
-async function approve(startNow) {
-  const done = await act('POST', `/projects/${project().id}/approve`, {number: project().plan.number, start: startNow});
-  if (!done) return;
-  Object.assign(look(), {board: true, session: false});
-  closePop();
+async function openVersion(number) {
+  const s = session();
+  try {
+    openPop({kind: 'version', found: await call('GET', `/sessions/${s.id}/plans/${number}`)});
+  } catch (error) { flash(error.message); }
+}
+// the newest version nobody accepted or rejected yet
+const openPlan = s => s.mode === 'plan' && s.plans[0]?.state === 'draft' ? s.plans[0] : null;
+async function planMode() {
+  const s = !inBoard() && look().session && session();
+  if (!s) return flash('plan mode is for a session. open one, or begin one with /new session');
+  if (s.card_id) return flash('this session builds one card. plan in one of its own: /new session');
+  if (s.agents.some(plansHere)) return command('plan');
+  openMenu('who plans?', s.agents.map((a, i) => ({key: `${i + 1}`, name: a.name, about: JOBS[a.job], run: async () => { if (await command('job', a.name, FLIP[a.job])) command('plan'); }})), 'plan mode needs at least one planner');
+}
+async function acceptPlan() {
+  const p = project().id, plan = openPlan(session());
+  if (!plan || !await command('accept', `${plan.number}`) || project().id !== p) return;
+  // the cards slide in beside the talk
+  if (!narrow()) look().board = true;
+  look().focus = 'chat';
   drawAll();
-}
-async function openPlan() {
-  const p = project().id, s = await act('POST', `/projects/${p}/plan`);
-  if (!s || project().id !== p) return;
-  showSession(s.id);
-  drawAll();
-}
-// the board's card for a planned one, once it has started and the plan cannot change it any more
-function begun(p, planKey) {
-  const card = p.cards.find(x => x.plan_key === planKey);
-  return card && underWay(p, card) ? card : null;
 }
 const underWay = (p, card) => card.status !== 'to do' || /queued|working/.test(sessionOf(p, card.id)?.state);
-// the text of the plan, or one of its cards
-function editPlan(card) {
-  const plan = project().plan;
-  if (!card) return openPop({kind: 'plantext', base: plan.number, text: plan.text});
-  const real = begun(project(), card.key);
-  if (real) return openCardPop(real);
-  openPop({kind: 'plancard', base: plan.number, card, others: plan.cards.map(x => x.key).filter(k => k !== card.key)});
-}
-function dropPlanned(card) {
-  const plan = project().plan;
-  ask(`drop from the plan: ${card.title}`, 'the board changes once you approve the plan.', 'drop it', () => changePlan(plan.number, {drop: card.key}));
-}
-async function changePlan(base, change) {
-  const saved = await act('PATCH', `/projects/${project().id}/plan`, {base, ...change});
-  if (saved?.lost.length) flash(`a partner changed the same part at once. yours stays, the talk shows what is not in it: ${saved.lost.join(' / ').slice(0, 200)}`);
-  return saved;
-}
-
 function cardPop(card) {
   if (!card) return frame('this card is gone', '', no);
   const s = sessionOf(project(), card.id);
@@ -185,16 +177,16 @@ function openHire(values = {}) {
   const name = values.lab || readyLabs().at(-1);
   if (!name) return flash('there is no lab account yet. / and add an account');
   const first = lab(name).models[0];
-  openPop({kind: 'hire', row: 0, values: {lab: name, model: first.id, effort: first.effort, job: session().kind === 'plan' ? 'plans' : 'both', ...values}});
+  openPop({kind: 'hire', row: 0, values: {lab: name, model: first.id, effort: first.effort, job: 'both', ...values}});
 }
-const openTeam = s => openPop({kind: 'team', row: 0, values: {team: AS_IS, planning: s.planning, reviewing: s.reviewing}});
+const openTeam = s => openPop({kind: 'team', row: 0, values: {team: AS_IS, planning: s.planning, reviewing: s.reviewing, ...Object.fromEntries(s.agents.map(a => [`plans ${a.name}`, plansHere(a) ? 'plans' : 'does not']))}});
 const ownTeam = () => pop.values.team !== AS_IS && board.teams.find(t => t.name === pop.values.team)?.own;
 // s and del in the team dialog
 async function teamKey(code) {
   if (code === 'KeyS') {
     // what is saved is the session's team, so the choices made here have to be in it first
     const {team, planning, reviewing} = pop.values, s = session();
-    const same = team === AS_IS && planning === s.planning && reviewing === s.reviewing;
+    const same = team === AS_IS && planning === s.planning && reviewing === s.reviewing && !flipped(pop.values).length;
     if (same || await applyTeam(pop.values)) openPop({kind: 'name'});
     return;
   }
@@ -241,11 +233,14 @@ function pick(r, value) {
   redrawPop();
 }
 
+// agents whose tick for plan mode was changed; who comes in goes first, as someone always has to plan
+const flipped = v => v.team !== AS_IS || session().card_id ? [] : session().agents.filter(a => v[`plans ${a.name}`] && (v[`plans ${a.name}`] === 'plans') !== plansHere(a)).sort((a, b) => plansHere(a) - plansHere(b));
 async function applyTeam(v) {
   const s = session(), card = s.card_id, fresh = s.phase === 'new';
   if (v.team !== AS_IS && !await command('team', v.team)) return false;
-  if (card && fresh && v.planning !== session().planning && !await command('plan', v.planning)) return false;
+  if (card && fresh && v.planning !== session().planning && !await command('planning', v.planning)) return false;
   if (card && v.reviewing !== session().reviewing && !await command('review', v.reviewing)) return false;
+  for (const a of flipped(v)) if (!await command('job', a.name, FLIP[a.job])) return false;
   return true;
 }
 const field = name => $(`[name=${name}]`, veil).value.trim();
@@ -266,12 +261,6 @@ async function confirmPop() {
   } else if (p.kind === 'account') {
     const body = {lab: p.lab, name: p.renew ? p.name : field('name'), token: field('token')};
     if (await act('POST', p.renew ? '/accounts/renew' : '/accounts', body) && pop === p) openSettings();
-  } else if (p.kind === 'approve') approve(false);
-  else if (p.kind === 'plantext') {
-    if (await changePlan(p.base, {text: field('text')})) closePop();
-  } else if (p.kind === 'plancard') {
-    const after = field('after').split(/[\s,]+/).filter(Boolean);
-    if (await changePlan(p.base, {card: {key: p.card.key, title: field('title'), body: field('body'), after}})) closePop();
   } else if (p.kind === 'write') {
     const body = {title: field('title'), body: field('body')};
     if (!body.title) return $('[name=title]', veil).focus();
@@ -312,7 +301,7 @@ function popKey(evt) {
     return confirmPop();
   }
   if (inField || evt.ctrlKey || evt.metaKey || evt.altKey) return;
-  if (pop.kind === 'approve' && code === 'KeyS') { eat(); return approve(true); }
+  if (pop.kind === 'version' && /^(Arrow(Up|Down)|Page(Up|Down))$/.test(code)) { eat(); $('.pop', veil).scrollTop += (/Up$/.test(code) ? -1 : 1) * (code[0] === 'P' ? 0.8 * $('.pop', veil).clientHeight : 64); return; }
   if (pop.kind === 'team' && /^(KeyS|Delete|Backspace)$/.test(code)) { eat(); return teamKey(code); }
   if (pop.kind === 'project') {
     const list = [...veil.querySelectorAll('.folders button')], i = list.indexOf(document.activeElement);

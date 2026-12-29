@@ -1,4 +1,4 @@
-"""the plan of a project: one text, and the cards that come out of it
+"""the plan of a session: one text, and the cards that come out of it
 
 every change is a new version. the user and an agent may change it at the same time: each says which
 version it started from, and both changes are put together. where both touched the same lines the
@@ -21,7 +21,7 @@ from smortboard.store.api import Store
 MOST_CARDS = 40
 _KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _FIELDS = ("title", "body", "after")
-_EMPTY = {"number": 0, "author": "", "at": None, "text": "", "cards": [], "approved": 0}
+_EMPTY = {"number": 0, "base": 0, "author": "", "at": None, "text": "", "cards": []}
 _MARK = 23
 # a version is read, changed and written, or put on the board, as one step. inside the crew's lock,
 # never around it
@@ -45,8 +45,9 @@ def started(store: Store, card: Row) -> bool:
     return bool(session) and session["state"] in ("queued", "working")
 
 
-def on_board(store: Store, project_id: str) -> dict[str, Row]:
-    return {card["plan_key"]: card for card in store.cards(project_id) if card["plan_key"]}
+def on_board(store: Store, session_id: str) -> dict[str, Row]:
+    cards = store.cards(store.session(session_id)["project_id"])
+    return {card["plan_key"]: card for card in cards if card["planned_in"] == session_id}
 
 
 def _as_planned(card: Row, keys: dict[str, str]) -> Row:
@@ -54,10 +55,10 @@ def _as_planned(card: Row, keys: dict[str, str]) -> Row:
     return {"key": card["plan_key"], "title": card["title"], "body": card["body"], "after": after}
 
 
-def current(store: Store, project_id: str) -> Row:
+def current(store: Store, session_id: str) -> Row:
     """the newest version. a card that has started stands in it the way it started"""
-    found = store.plan(project_id) or {**_EMPTY, "project_id": project_id}
-    board = on_board(store, project_id)
+    found = store.plan(session_id) or {**_EMPTY, "session_id": session_id}
+    board = on_board(store, session_id)
     keys = {card["id"]: key for key, card in board.items()}
     fixed = {k: _as_planned(card, keys) for k, card in board.items() if started(store, card)}
     rows = [fixed.pop(row["key"], row) for row in found["cards"]]
@@ -70,9 +71,9 @@ def _known(rows: list[Row]) -> list[Row]:
     return [{**row, "after": [key for key in row["after"] if key in keys]} for row in rows]
 
 
-def difference(store: Store, project_id: str) -> list[Row]:
+def difference(store: Store, session_id: str) -> list[Row]:
     """what an approval does to the board: which cards are new, changed or dropped"""
-    plan, board = current(store, project_id), on_board(store, project_id)
+    plan, board = current(store, session_id), on_board(store, session_id)
     keys = {card["id"]: key for key, card in board.items()}
     rows = []
     for row in plan["cards"]:
@@ -93,21 +94,28 @@ def difference(store: Store, project_id: str) -> list[Row]:
 
 
 def save(
-    store: Store, project_id: str, author: str, base: int, text: str, cards: list[Row]
+    store: Store, session_id: str, author: str, base: int, text: str, cards: list[Row]
 ) -> tuple[Row, list[str]]:
     """a new version out of this change to version `base`; also what the change had to give up"""
     with writing:
-        now, text, cards, lost = _put_together(store, project_id, author, base, text, cards)
+        now, text, cards, lost = _put_together(store, session_id, author, base, text, cards)
         if (text, cards) == (now["text"], now["cards"]):
             return now, lost
-        return store.add_plan(project_id, author, text, cards), lost
+        # out of plan mode only the board itself changes it, and there it already counts
+        drafting = store.session(session_id)["mode"] == "plan"
+        made = store.add_plan(
+            session_id, author=author, base=now["number"], text=text, cards=cards,
+            what=summary(now, {"text": text, "cards": cards}),
+            state="draft" if drafting else "accepted",
+        )  # fmt: skip
+        return made, lost
 
 
 def _put_together(
-    store: Store, project_id: str, author: str, base: int, text: str, cards: list[Row]
+    store: Store, session_id: str, author: str, base: int, text: str, cards: list[Row]
 ) -> tuple[Row, str, list[Row], list[str]]:
     """this change on top of what stands now: that version, the new text and cards, what is lost"""
-    now, old = current(store, project_id), store.plan(project_id, base) or _EMPTY
+    now, old = current(store, session_id), store.plan(session_id, base) or _EMPTY
     lost: list[str] = []
     if base != now["number"]:
         mine = author == "you"
@@ -118,11 +126,11 @@ def _put_together(
         lost = [*gone, *lost, *order]
     # one that started since then stands as it started, unless this very change is about it
     was, new = ({row["key"]: row for row in rows} for rows in (old["cards"], cards))
-    board = on_board(store, project_id)
+    board = on_board(store, session_id)
     begun = [row for row in now["cards"] if (c := board.get(row["key"])) and started(store, c)]
     as_begun = {r["key"]: r for r in begun if new.get(r["key"]) == was.get(r["key"])}
     cards = [as_begun.pop(row["key"], row) for row in cards]
-    return now, text, _checked(store, project_id, now, [*as_begun.values(), *cards]), lost
+    return now, text, _checked(store, session_id, now, [*as_begun.values(), *cards]), lost
 
 
 def _untangled(cards: list[Row], yours: list[Row]) -> tuple[list[Row], list[str]]:
@@ -139,8 +147,8 @@ def _untangled(cards: list[Row], yours: list[Row]) -> tuple[list[Row], list[str]
     return _known(rows), lost
 
 
-def _checked(store: Store, project_id: str, now: Row, cards: list[Row]) -> list[Row]:
-    rows, board = {}, on_board(store, project_id)
+def _checked(store: Store, session_id: str, now: Row, cards: list[Row]) -> list[Row]:
+    rows, board = {}, on_board(store, session_id)
     begun = {key for key, card in board.items() if started(store, card)}
     if len({card["key"] for card in cards} - begun) > MOST_CARDS:
         raise PlanError(f"at most {MOST_CARDS} open cards. plan the later ones when you get there")
@@ -253,27 +261,26 @@ def _merge_cards(
     return _known(found), lost
 
 
-def edit(store: Store, project_id: str, base: int, change: Row) -> tuple[Row, list[str]]:
-    """what the user changed on the page: the text, one card, or one card taken out"""
+def edit(store: Store, session_id: str, base: int, change: Row) -> tuple[Row, list[str]]:
+    """what the user changed: the text, one card, or one card taken out"""
     with writing:
-        after, lost = _edit(store, project_id, base, change)
-    talks = [s for s in store.sessions(project_id) if s["kind"] == "plan"]
-    if lost and talks:
-        store.add_message(talks[0]["id"], "sys", "smortboard", _lost_text(lost))
+        after, lost = _edit(store, session_id, base, change)
+    if lost:
+        store.add_message(session_id, "sys", "smortboard", _lost_text(lost))
     return after, lost
 
 
-def _edit(store: Store, project_id: str, base: int, change: Row) -> tuple[Row, list[str]]:
-    plan = store.plan(project_id, base) or _EMPTY
-    if base == (store.plan(project_id) or _EMPTY)["number"]:
-        plan = current(store, project_id)
+def _edit(store: Store, session_id: str, base: int, change: Row) -> tuple[Row, list[str]]:
+    plan = store.plan(session_id, base) or _EMPTY
+    if base == (store.plan(session_id) or _EMPTY)["number"]:
+        plan = current(store, session_id)
     cards = {row["key"]: row for row in plan["cards"]}
     if key := change.get("drop"):
         cards = _without(cards, key)
     if card := change.get("card"):
         cards[card["key"]] = {**cards.get(card["key"], {}), **card}
     text = change["text"] if "text" in change else plan["text"]
-    return save(store, project_id, "you", base, text, list(cards.values()))
+    return save(store, session_id, "you", base, text, list(cards.values()))
 
 
 def _without(cards: dict[str, Row], key: str) -> dict[str, Row]:
@@ -284,39 +291,50 @@ def _without(cards: dict[str, Row], key: str) -> dict[str, Row]:
 def follow_board(store: Store, card: Row, before: Row | None = None) -> None:
     """a planned card was changed on the board itself, or removed when there is no `before`. the plan
     follows in just that, so what else is planned for the card stays"""
-    key, project_id = card["plan_key"], card["project_id"]
-    if not key or not store.plan(project_id):
+    key, session_id = card["plan_key"], card["planned_in"]
+    if not session_id or not store.plan(session_id):
         return
     with writing:
-        if key not in {row["key"] for row in current(store, project_id)["cards"]}:
+        if key not in {row["key"] for row in current(store, session_id)["cards"]}:
             return
         change: Row = {"drop": key}
         if before:
             new = {k: card[k] for k in ("title", "body") if card[k] != before[k]}
             change = {"card": {"key": key, **new}}
-        edit(store, project_id, store.plan(project_id)["number"], change)
+        edit(store, session_id, store.plan(session_id)["number"], change)
+
+
+def back_to_board(store: Store, session_id: str) -> None:
+    """after a reject: the last accepted plan, with what the user changed on the board since then"""
+    plan = current(store, session_id)
+    if not plan["number"]:
+        return
+    with writing:
+        board = on_board(store, session_id)
+        keys = {card["id"]: key for key, card in board.items()}
+        rows = [_as_planned(board[r["key"]], keys) for r in plan["cards"] if r["key"] in board]
+        save(store, session_id, "you", plan["number"], plan["text"], rows)
 
 
 # ---- the talk about it
 
 
 def follow_base(room: Room) -> None:
-    """what the partners read is the base as it is today, also weeks after the first talk"""
-    project = room.project
-    space = room.space()
+    """what the planners read is the base as it is today, also weeks after the first talk"""
+    project, space = room.project, room.space()
     space.base = git_bridge.base_ref(project["path"], project["base"])
-    space.restart_from_base()
+    space.fetch_base()
 
 
 def turn(room: Room, agent: Row, names: list[str]) -> list[Row]:
-    """one turn of a partner: what it says, and what it changes in the plan"""
-    store, project_id = room.store, room.project["id"]
-    plan = current(store, project_id)
+    """one turn of a planner: what it says, and what it changes in the plan"""
+    store, session_id = room.store, room.id
+    plan = current(store, session_id)
     seen = room.data.get("plan_seen", {})
     task = briefs.PLANNING.format(
         talk=briefs.TALK.format(how=briefs.TOGETHER if len(names) > 1 else ""),
         plan=plan_text(plan), edits=_edits(store, plan, seen.get(agent["name"])),
-        became=_became(store, project_id), more="" if plan["number"] else briefs.FIRST_PLAN,
+        became=_became(store, room.session), more="" if plan["number"] else briefs.FIRST_PLAN,
     )  # fmt: skip
 
     def changed(reply: Row) -> tuple[str, list[Row]]:
@@ -329,8 +347,11 @@ def turn(room: Room, agent: Row, names: list[str]) -> list[Row]:
         return reply["text"].strip() or plan["text"], list(cards.values())
 
     def check(reply: Row) -> str | None:
+        text, cards = changed(reply)
+        if reply["ready"] and not cards:
+            return "a plan that is ready has at least one card"
         try:
-            _put_together(store, project_id, agent["name"], plan["number"], *changed(reply))
+            _put_together(store, session_id, agent["name"], plan["number"], text, cards)
         except PlanError as exc:
             return str(exc)
         return None
@@ -338,9 +359,9 @@ def turn(room: Room, agent: Row, names: list[str]) -> list[Row]:
     schema = forms.planning_form([name for name in names if name != agent["name"]])
     reply = room.turn(agent, task, schema, check)
     text, cards = changed(reply)
-    before = store.plan(project_id) or _EMPTY
+    before = store.plan(session_id) or _EMPTY
     try:
-        after, lost = save(store, project_id, agent["name"], plan["number"], text, cards)
+        after, lost = save(store, session_id, agent["name"], plan["number"], text, cards)
     except PlanError as exc:
         # it fitted a moment ago. what the agent said is still worth reading
         room.note(f"{agent['name']}'s change of the plan was left out: {exc}")
@@ -349,8 +370,75 @@ def turn(room: Room, agent: Row, names: list[str]) -> list[Row]:
         room.note(f"{agent['name']} changed the plan: {summary(before, after)}")
     if lost:
         room.say(agent, "note", _lost_text(lost))
-    room.save(plan_seen={**room.data.get("plan_seen", {}), agent["name"]: after["number"]})
+    seen = {**room.data.get("plan_seen", {}), agent["name"]: after["number"]}
+    # who takes it back takes the offer back too
+    shown = room.data.get("shown") if reply["ready"] else None
+    room.save(plan_seen=seen, ready=reply["ready"], shown=shown)
     return reply["messages"]
+
+
+def not_seen(room: Room) -> list[str]:
+    """planners who did not read the newest version yet"""
+    number, seen = current(room.store, room.id)["number"], room.data.get("plan_seen", {})
+    return [a["name"] for a in room.agents() if a["plans"] and seen.get(a["name"]) != number]
+
+
+def offered(store: Store, session: Row) -> int | None:
+    """the version that waits for the user's yes or no. what they changed on the board since it was
+    shown is in it"""
+    shown = session["data"].get("shown")
+    if session["mode"] != "plan" or not shown:
+        return None
+    rows = store.plans(session["id"])
+    later = [row for row in rows if row["number"] > shown]
+    if rows[0]["state"] != "draft" or any(row["author"] != "you" for row in later):
+        return None
+    return rows[0]["number"]
+
+
+def propose(room: Room) -> bool:
+    """shows the finished plan to the user, each version once. true while one waits for their word"""
+    plan = current(room.store, room.id)
+    # one that was accepted is no news, also when somebody calls it ready again
+    if not room.data.get("ready") or not plan["cards"] or plan["state"] != "draft":
+        return False
+    if not offered(room.store, room.session):
+        author = plan["author"] if plan["author"] != "you" else "smortboard"
+        data = {"number": plan["number"]}
+        room.store.add_message(room.id, "plan", author, shown_text(plan), "you", data)
+        room.save(shown=plan["number"])
+    return True
+
+
+def shown_text(plan: Row) -> str:
+    """for people: cards by their number, not by their key"""
+    at = {row["key"]: n for n, row in enumerate(plan["cards"], start=1)}
+    parts = [plan["text"] or "no text"]
+    for row in plan["cards"]:
+        after = ", ".join(str(at[key]) for key in row["after"])
+        parts.append(
+            f"card {at[row['key']]}: {row['title']}{f' (after {after})' if after else ''}\n"
+            f"{row['body']}".strip()
+        )
+    return "\n\n".join(parts)
+
+
+def version(store: Store, session_id: str, number: int) -> Row | None:
+    """one version for the page, with what it did to the one before it"""
+    plan = store.plan(session_id, number)
+    if plan is None:
+        return None
+    before = store.plan(session_id, plan["base"]) or _EMPTY
+    old, new = ({row["key"]: row for row in one["cards"]} for one in (before, plan))
+    what = {
+        k: "new" if k not in old else "" if old[k] == row else "changed" for k, row in new.items()
+    }
+    return {
+        **{key: plan[key] for key in ("number", "author", "at", "state", "text", "what")},
+        "text_changed": before["number"] > 0 and before["text"] != plan["text"],
+        "cards": [{**row, "what": what[row["key"]]} for row in plan["cards"]],
+        "dropped": [row["title"] for key, row in old.items() if key not in new],
+    }
 
 
 def _lost_text(lost: list[str]) -> str:
@@ -383,7 +471,7 @@ def plan_text(plan: Row) -> str:
 
 
 def _edits(store: Store, plan: Row, seen: int | None) -> str:
-    before = store.plan(plan["project_id"], seen) if seen else None
+    before = store.plan(plan["session_id"], seen) if seen and plan["number"] else None
     if not before or seen == plan["number"]:
         return ""
     old, new = plan_text(before).split("\n"), plan_text(plan).split("\n")
@@ -393,13 +481,13 @@ def _edits(store: Store, plan: Row, seen: int | None) -> str:
     )
 
 
-def _became(store: Store, project_id: str) -> str:
+def _became(store: Store, session: Row) -> str:
     """what became of the cards so far, and what turned out differently on the way"""
     lines = []
-    for card in store.cards(project_id):
-        session = store.session_of(card["id"])
-        data = session["data"] if session else {}
-        name = card["plan_key"] or "not from the plan"
+    for card in store.cards(session["project_id"]):
+        built_in = store.session_of(card["id"])
+        data = built_in["data"] if built_in else {}
+        name = card["plan_key"] if card["planned_in"] == session["id"] else "not from this plan"
         state = "started" if card["status"] == "to do" and started(store, card) else card["status"]
         lines.append(f"- {name}: {card['title']}. {state}")
         if state == "to do":

@@ -78,4 +78,39 @@ CREATE TABLE plans (
 );
 """
 
-MIGRATIONS = [BASE, PLANS]
+# planning became a mode any session can be in, so a plan belongs to its session. the talk that was a
+# project's plan stays as a normal session with its versions, in plan mode if the last one is still open
+PLAN_MODE = """
+DROP INDEX one_card_per_key;
+INSERT INTO sessions (id, project_id, name, vm, branch, kind, state, ended, created_at)
+    -- an id of its own is not needed, a project's is just as unique here
+    SELECT p.project_id, p.project_id, 'plan', 'sb-' || p.project_id,
+        'plan/' || p.project_id, 'plan', 'done', 1, min(p.at) FROM plans p
+    WHERE NOT EXISTS (SELECT 1 FROM sessions s WHERE s.project_id = p.project_id AND s.kind = 'plan')
+    GROUP BY p.project_id;
+DROP INDEX one_plan_session;
+ALTER TABLE sessions RENAME COLUMN kind TO mode;
+ALTER TABLE cards ADD COLUMN planned_in TEXT REFERENCES sessions(id) ON DELETE SET NULL;
+UPDATE cards SET planned_in =
+    (SELECT id FROM sessions s WHERE s.project_id = cards.project_id AND s.mode = 'plan')
+    WHERE plan_key IS NOT NULL;
+CREATE UNIQUE INDEX one_card_per_key ON cards (planned_in, plan_key) WHERE planned_in IS NOT NULL;
+ALTER TABLE plans RENAME TO project_plans;
+CREATE TABLE plans (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL, base INTEGER NOT NULL, author TEXT NOT NULL, at TEXT NOT NULL,
+    text TEXT NOT NULL, cards TEXT NOT NULL, what TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'accepted', 'rejected')),
+    PRIMARY KEY (session_id, number)
+);
+INSERT INTO plans SELECT s.id, p.number, p.number - 1, p.author, p.at, p.text, p.cards, '',
+    CASE p.approved WHEN 1 THEN 'accepted' ELSE 'draft' END
+    FROM project_plans p JOIN sessions s ON s.project_id = p.project_id AND s.mode = 'plan';
+DROP TABLE project_plans;
+UPDATE sessions SET phase = 'new' WHERE mode = 'plan';
+UPDATE sessions SET mode = 'work' WHERE mode = 'plan' AND NOT EXISTS (
+    SELECT 1 FROM plans p WHERE p.session_id = sessions.id AND p.state = 'draft'
+    AND p.number = (SELECT max(number) FROM plans WHERE session_id = sessions.id));
+"""
+
+MIGRATIONS = [BASE, PLANS, PLAN_MODE]

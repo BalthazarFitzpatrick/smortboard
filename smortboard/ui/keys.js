@@ -3,14 +3,14 @@
 
 const inBoard = (l = look()) => l.focus.startsWith('card:');
 const isShut = (l = look()) => !l.board && !l.session;
-const zoneOf = k => k.startsWith('card:') ? 'board' : /^(sess:|new)/.test(k) ? 'rail' : /^(chat|cardof|talk)$/.test(k) ? 'mid' : 'crew';
+const zoneOf = k => k.startsWith('card:') ? 'board' : /^(sess:|new)/.test(k) ? 'rail' : /^(chat|cardof|talk|plan:.*)$/.test(k) ? 'mid' : 'crew';
 const control = (k, el = floor()) => el && $(`[data-k="${CSS.escape(k)}"]`, el);
 const narrow = () => innerWidth <= 900;
 
 function homeOf(zone) {
   const l = look(), s = session();
   if (zone === 'board') return `card:${l.card || 'new'}`;
-  if (!s) return planOf(project()) ? 'new' : 'newplan';
+  if (!s) return 'new';
   return zone === 'rail' ? `sess:${s.id}` : zone === 'mid' ? 'chat' : `tab:${l.agent[s.id] || ''}`;
 }
 
@@ -34,6 +34,8 @@ function land(k) {
     if (s) openSession(s.id);
   } else if (k.startsWith('sess:')) openSession(id);
   else if (k.startsWith('tab:') && session()) l.agent[session().id] = id;
+  // on the way to the plans the last agent was picked, which nobody meant
+  else if (k.startsWith('ver:')) l.agent[session().id] = '';
 }
 
 function openSession(id) {
@@ -73,8 +75,9 @@ function nextFocus(code) {
     else lines.push({row: el.dataset.r, keys: [el.dataset.k]});
   }
   if (zone === 'mid') lines.push({row: 'chat', keys: ['chat']});
-  // up and down read the transcript first, and leave it at its top
-  if (down && l.focus === 'chat') {
+  // up and down read the transcript first, from what stands right under it, and leave it at its top
+  const under = control('plan:accept') ? /^plan:/ : /^chat$/;
+  if (down && under.test(l.focus)) {
     const log = $('.log', floor());
     if (down < 0 ? log.scrollTop > 1 : log.scrollTop + log.clientHeight < log.scrollHeight - 1) return `scroll:${down}`;
   }
@@ -154,9 +157,9 @@ function slide(side) {
 // what a button on the page does; the keys end up here too
 const DO = {
   Comma: () => slide('board'), Period: () => slide('session'), Home: () => { typing = false; look().board = look().session = false; },
-  NewSession: () => newSession(), OpenPlan: () => openPlan(), CardDetails: () => openCardPop(cardById(project(), session().card_id)),
-  WhoTalks: () => openPop({kind: 'talk'}), Approve: () => openPop({kind: 'approve'}),
-  EditPlan: () => editPlan(project().plan.cards.find(x => `pc:${x.key}` === look().focus)),
+  NewSession: () => newSession(), CardDetails: () => openCardPop(cardById(project(), session().card_id)),
+  WhoTalks: () => openPop({kind: 'talk'}), AcceptPlan: () => acceptPlan(), RejectPlan: () => command('reject'),
+  Revise: () => { startLine(); flash('say what should be different'); }, Version: () => openVersion(look().focus.slice(4)),
 };
 
 // one step back. it never slides a panel away
@@ -211,7 +214,7 @@ function moveKey(evt) {
   if (slides(evt)) { if (!evt.repeat) slide(code === 'Comma' ? 'board' : 'session'); return drawAll(); }
   const k = nextFocus(code);
   // holding the key scrolls to the end of the transcript and stops there
-  if (k && !(evt.repeat && l.focus === 'chat' && !k.startsWith('scroll:'))) land(k);
+  if (k && !(evt.repeat && /^(chat$|plan:)/.test(l.focus) && !k.startsWith('scroll:'))) land(k);
   drawAll();
 }
 
@@ -276,7 +279,6 @@ addEventListener('click', evt => {
     if ((el = hit('[data-turn]'))) return turnPage(Number(el.dataset.turn));
     if ((el = hit('[data-item]'))) return takeItem(Number(el.dataset.item));
     if ((el = hit('[data-press]'))) return pressRow(Number(el.dataset.press), true);
-    if (hit('[data-do]') && pop.kind === 'approve') return approve(true);
     if ((el = hit('[data-do]')) && pop.kind === 'team') return teamKey(el.dataset.do);
     if (hit('[data-do]')) return cardMenu();
     // a click beside a form must not lose what is written in it
