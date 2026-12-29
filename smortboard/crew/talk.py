@@ -1,6 +1,6 @@
 """a session without a script: agents answer the user and each other until nobody has more to say"""
 
-from collections import deque
+from collections import Counter, deque
 from typing import Any
 
 from smortboard.crew import briefs, forms, plan
@@ -10,23 +10,33 @@ from smortboard.engine.git_bridge import BridgeRefused
 
 # what stops two agents from talking to each other for ever
 TURNS_EACH = 6
+# how often a planner is asked to look at what the others made of the plan, per message of the user
+LOOKS = 2
 
 
 def talk(room: Room) -> str:
     """runs until it is quiet; returns the state the session is left in"""
     # saved, so whoever still owes an answer gives it after a limit, a crash or a restart
     waiting: deque[str] = deque(room.data.get("waiting", []))
-    planning = room.session["kind"] == "plan"
+    planning = room.session["mode"] == "plan"
     if planning:
         plan.follow_base(room)
     left = TURNS_EACH * max(1, len(room.agents()))
     asked = False
+    looks: Counter[str] = Counter()
     while True:
         crew = {a["name"]: a for a in room.agents()}
         for order in room.orders():
             asked, left = False, TURNS_EACH * len(crew)
-            targets = crew if order["target"] == "everyone" else [order["target"]]
+            looks.clear()
+            # to everyone in plan mode means to those who plan; the others answer when asked by name
+            everyone = [name for name, a in crew.items() if a["plans"] or not planning]
+            targets = everyone if order["target"] == "everyone" else [order["target"]]
             waiting.extend(n for n in targets if n in crew and n not in waiting)
+        if planning and not waiting and not asked and room.data.get("ready"):
+            # before you get to see it, everyone who plans has read what the last one made of it
+            waiting.extend(n for n in plan.not_seen(room) if looks[n] < LOOKS)
+            looks.update(waiting)
         room.save(waiting=list(waiting))
         if not waiting:
             break
@@ -47,13 +57,14 @@ def talk(room: Room) -> str:
             asked = asked or (message["to"] == "user" and message["needs_an_answer"])
             if message["to"] in crew and message["to"] != name and message["to"] not in waiting:
                 waiting.append(message["to"])
-    if not planning:
-        _bring_home(room)
+    if planning:
+        return "waiting" if asked or plan.propose(room) else "idle"
+    _bring_home(room)
     return "waiting" if asked else "idle"
 
 
 def _turn(room: Room, agent: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
-    if room.session["kind"] == "plan":
+    if room.session["mode"] == "plan" and agent["plans"]:
         said = plan.turn(room, agent, names)
     else:
         how = briefs.TOGETHER if len(names) > 1 else ""

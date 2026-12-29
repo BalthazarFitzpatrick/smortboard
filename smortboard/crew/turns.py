@@ -104,7 +104,7 @@ class TurnRunner:
         full = (agent["context_pct"] or 0) >= memory.FULL_PCT
         last = messages[-1]["id"] if messages else 0
         turn = Turn(
-            system=briefs.system(agent, crew, NAMES, session["kind"] == "plan"),
+            system=briefs.system(agent, crew, NAMES, session["mode"] == "plan"),
             model=agent["model"],
             effort=agent["effort"],
             schema=form,

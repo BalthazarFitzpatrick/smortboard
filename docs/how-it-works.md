@@ -1,22 +1,27 @@
 # how it works
 
-## the plan
+## plan mode
 
-the plan is the first session of every project: a talk with one or two partners, and beside it the text and the cards
-that come out of it. the partners read the code in their own copy and build nothing.
+`/plan` in a session turns plan mode on: you talk, the planners read the code, ask and object, and nothing
+gets built. the frame of the session breathes until it is off again.
 
-![the talk with a partner on the left, the text of the plan on the right](images/plan.png)
+![a finished plan in the chat, with accept, revise and reject under it](images/plan.png)
 
-- **both of you write it.** `enter` on the text or a card changes it, `space` `d` drops a card. if you and a
-  partner change the same lines at once yours stay, and theirs are shown in the transcript.
-- **approve it** with the button, or `space` `a`. first it shows which cards are new, changed or dropped. `enter` puts them on the
-  board, `s` also starts them.
-- **a card can wait for others.** approved with `s`, it starts by itself once they are merged. without
-  github, that is once their work is in the base, looked at every minute. say go in its session to
-  start it sooner.
-- **come back any time.** the partners read the code as it is now, and what became of each card: what it
-  did differently, what you said later, where it is stuck.
-- **a card that has started stays as it is.** what should be different becomes a new card.
+- **who plans.** at least one agent has to be a planner, all of them can be. tick it in the team window
+  (`space` `t`) or on an agent (`space` `l`). a session that builds a card has its own planning, so plan
+  mode runs in the others.
+- **the plan is ready** once every planner has read the last version and nothing is open. then it stands in
+  the chat, with three choices under it, `↑` from the line:
+  - **accept** puts its cards on the board and they start by themselves, each once the ones it waits for
+    are merged. without github that is once their work is in the base, looked at every minute.
+  - **revise** is just writing what should be different.
+  - **reject** leaves plan mode, nothing is built. the last accepted plan counts again.
+- **everything becomes a card.** something small is one card.
+- **the team of the session builds them.** if there is only one agent, the usual team from the settings does.
+- **every version stays**, under the agents on the right, with what it changed. `enter` opens one.
+- **plan again any time.** the planners read the code as it is now, and what became of each card: what it
+  did differently, what you said later, where it is stuck. a card that has started stays as it is; what
+  should be different becomes a new card.
 
 ## who works on it
 
@@ -148,7 +153,7 @@ one line at the bottom. in a session it writes to the agents, on the board it fi
 |---|---|
 | text | a message to everyone, or to the agent picked on the right. on the board: a search |
 | `@` | the agents. pick one and the message goes to that one alone. on the board it opens their session |
-| `/` | everything you can do or go to: first what fits the picked thing, then settings, the plan, a new card, projects, cards, sessions |
+| `/` | everything you can do or go to: first what fits the picked thing, then settings, plan mode, a new card, projects, cards, sessions |
 
 type on after `/` and it narrows down, in one go if you like: `/effort builder low`, `/review high`,
 `/hire codex`. `@builder /` shows only what you can do with the builder. what you wrote and did not
@@ -156,9 +161,9 @@ send waits in its session.
 
 ## ending and deleting a session
 
-`space` on a session. **end** removes its container and keeps the talk. **delete** removes both, for a
-session without a card and for the plan's talk; the plan itself stays. commits stay on their branch in
-both cases. a card's session goes with its card.
+`space` on a session. **end** removes its container and keeps the talk. **delete** removes both, and its
+plans, for a session without a card; cards that are on the board stay. commits stay on their branch in both
+cases. a card's session goes with its card.
 
 ## help
 

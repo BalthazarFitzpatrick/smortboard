@@ -16,11 +16,19 @@ LEVELS = ("low", "medium", "high")
 MOST = 4
 JOBS = {
     "builds": {"builds": 1, "plans": 0, "reviews": 0},
+    # on a card the builder always plans; this one also takes part in plan mode
+    "builds-plans": {"builds": 1, "plans": 1, "reviews": 0},
     "plans": {"builds": 0, "plans": 1, "reviews": 0},
     "reviews": {"builds": 0, "plans": 0, "reviews": 1},
     "both": {"builds": 0, "plans": 1, "reviews": 1},
 }
-_CALLED = {"builds": "builder", "plans": "planner", "reviews": "reviewer", "both": "partner"}
+_CALLED = {
+    "builds": "builder",
+    "builds-plans": "builder",
+    "plans": "planner",
+    "reviews": "reviewer",
+    "both": "partner",
+}
 # name: agents beside the builder, planning, reviewing
 _PREMADE = {"solo": (0, "low", "low"), "pair": (1, "medium", "medium"), "trio": (2, "high", "high")}
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
@@ -42,7 +50,7 @@ def called(job: str) -> str:
 
 
 def member(lab: str, job: str) -> dict[str, Any]:
-    model = catalog.pick_model(lab, "builder" if job == "builds" else "partner")
+    model = catalog.pick_model(lab, "builder" if JOBS[job]["builds"] else "partner")
     return {"lab": lab, "model": model["id"], "effort": model["default_effort"], "job": job}
 
 
@@ -57,7 +65,8 @@ def _premade() -> dict[str, dict[str, Any]]:
             "planning": planning,
             "reviewing": reviewing,
             "agents": [
-                member(first, "builds"),
+                # alone it also has to plan
+                member(first, "builds" if others else "builds-plans"),
                 *(member(beside[i % len(beside)], "both") for i in range(others)),
             ],
         }

@@ -59,7 +59,7 @@ const FLOOR = `<div class="stage">
       <div class="side-body"><div class="session">
         <div class="rail" data-zone="rail"></div>
         <div class="chat focus-glow focus-glow-soft" data-zone="mid" data-k="chat" tabindex="-1">
-          <div class="head"></div><div class="log" aria-live="off"></div>${LINE.replace('"find"', '"message"')}
+          <div class="head"></div><div class="log" aria-live="off"></div><div class="decide" hidden></div>${LINE.replace('"find"', '"message"')}
         </div>
         <div class="crew" data-zone="crew"></div></div></div></div>
   </div></div><div class="floor-label"></div>`;
@@ -159,10 +159,12 @@ function box(s, i) {
 function drawSession(p, el, here) {
   const need = waiting(p), work = p.sessions.filter(s => s.state === 'working').length, list = shown(p), s = session(p);
   put($('.side-right .side-summary', el), `<button class="plain strip-head" data-do="Period" aria-label="slide the session in"><kbd>.</kbd><span ${need ? 'style="color:var(--vanilla)"' : ''}>${need ? `${need} need${need > 1 ? '' : 's'} you` : work ? work + ' working' : 'all quiet'}</span></button>${list.filter(x => !quiet(x)).map(x => box(x, list.indexOf(x))).join('')}`);
-  put($('.rail', el), '<div class="dim">sessions</div>' + (planOf(p) ? '' : '<button class="plain entry focus-glow focus-glow-soft" data-do="OpenPlan" data-k="newplan" data-r="newplan"><span class="pip" style="--c:var(--todo)"></span><span>plan</span></button>') + list.map((x, i) => `<button class="plain entry focus-glow focus-glow-soft ${x === s ? 'on' : ''}" data-open="${x.id}" data-k="sess:${x.id}" data-r="${x.id}"><span class="pip ${x.state === 'waiting' ? 'full' : ''}" style="--c:var(${STATE_COLOR[x.state]})">${i + 1}</span><span>${esc(x.name)}</span></button>`).join('') + '<button class="toggle" data-do="NewSession" data-k="new" data-r="new">new session</button>');
+  put($('.rail', el), '<div class="dim">sessions</div>' + list.map((x, i) => `<button class="plain entry focus-glow focus-glow-soft ${x === s ? 'on' : ''}" data-open="${x.id}" data-k="sess:${x.id}" data-r="${x.id}"><span class="pip ${x.state === 'waiting' ? 'full' : ''}" style="--c:var(${STATE_COLOR[x.state]})">${i + 1}</span><span>${esc(x.name)}</span></button>`).join('') + '<button class="toggle" data-do="NewSession" data-k="new" data-r="new">new session</button>');
   if (!s) {
-    put($('.head', el), '<span class="dim">no session yet. begin with the plan, a new session, or a card.</span>');
+    put($('.head', el), '<span class="dim">no session yet. begin a new one, or open a card.</span>');
     put($('.crew', el), '');
+    $('.decide', el).hidden = true;
+    $('.session', el).classList.remove('edge-pulse');
     if ($('.log', el)._of) { $('.log', el)._of = ''; $('.log', el).replaceChildren(); }
     return;
   }
@@ -177,37 +179,28 @@ function drawHead(p, el, s) {
   if (n) about.push(`<span title="steps finished, out of the steps the crew planned">${Math.round(done / n * 100)}% done <span class="dim">${done} of ${n} steps</span></span>`);
   about.push(`<span>${s.messages} <span class="dim">messages</span></span>`);
   if (card) about.push(`<span class="dim">planning ${s.planning}, review ${s.reviewing}</span>`);
-  put($('.head', el), `<button class="plain about focus-glow focus-glow-soft" ${card ? 'data-do="CardDetails" data-k="cardof" data-r="head"' : 'tabindex="-1"'}><span class="line"><span class="cream">${esc(s.name)}</span><span style="color:var(${STATE_COLOR[s.state]})">${s.ended ? 'ended' : STATE_WORD[s.state]}</span>${about.join('')}</span><div class="dim its">${card ? esc(card.title) : s.kind === 'plan' ? planState(p.plan) : 'no card, just talking'}</div></button><button class="toggle" data-do="WhoTalks" data-k="talk" data-r="head">who talks</button>`);
+  put($('.head', el), `<button class="plain about focus-glow focus-glow-soft" ${card ? 'data-do="CardDetails" data-k="cardof" data-r="head"' : 'tabindex="-1"'}><span class="line"><span class="cream">${esc(s.name)}</span><span style="color:var(${STATE_COLOR[s.state]})">${s.ended ? 'ended' : STATE_WORD[s.state]}</span>${about.join('')}</span><div class="dim its">${card ? esc(card.title) : s.mode === 'plan' ? 'plan mode. nothing is built until you accept a plan' : 'no card, just talking'}</div></button><button class="toggle" data-do="WhoTalks" data-k="talk" data-r="head">who talks</button>`);
 }
 
 function drawCrew(p, el, s) {
   const picked = look(p).agent[s.id] || '';
-  $('.session', el).classList.toggle('planning', s.kind === 'plan' && p.plan.number > 0);
+  $('.session', el).classList.toggle('edge-pulse', s.mode === 'plan');
+  const open = s.proposed && openPlan(s);
+  $('.decide', el).hidden = !open;
+  put($('.decide', el), open ? `<span>plan ${open.number} is ready</span>` + [['AcceptPlan', 'accept', 'prime'], ['Revise', 'revise', ''], ['RejectPlan', 'reject', '']].map(([run, name, look]) => `<button class="toggle ${look} focus-glow focus-glow-soft" data-do="${run}" data-k="plan:${name}" data-r="decide">${name}</button>`).join('') : '');
   put($('.crew', el), [null, ...s.agents].map(a => {
     const name = a ? a.name : '', full = Math.round(a?.context_pct || 0);
     const total = a ? a.tokens : s.agents.reduce((sum, x) => sum + x.tokens, 0);
-    return `<button class="plain member focus-glow focus-glow-soft ${a ? '' : 'all'} ${name === picked ? 'on' : ''} ${full > 80 ? 'high' : ''}" data-agent="${esc(name)}" data-k="tab:${esc(name)}" data-r="a${esc(name)}" ${a ? `title="${esc(a.lab)} ${esc(a.label)}, ${a.effort || 'no'} effort, ${JOBS[a.job]}, ${a.state}${a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : ''}"` : ''}>${a ? sign(a.lab) + tag(name) + (a.state === 'idle' ? '' : `<span class="dot full" style="--c:var(${STATE_COLOR[a.state] || '--rejected'})"></span>`) : '<span>everyone</span>'}<span class="used" title="tokens used in this session">${kilo(total)}</span>${a ? `<span class="context" title="how full its context is">${full}%</span><span class="fill"><i style="width:${Math.min(100, full)}%"></i></span>` : ''}</button>`;
-  }).join('') + (s.kind === 'plan' ? planView(p) : stepsView(s)));
+    return `<button class="plain member focus-glow focus-glow-soft ${a ? '' : 'all'} ${a && s.mode === 'plan' && !plansHere(a) ? 'resting' : ''} ${name === picked ? 'on' : ''} ${full > 80 ? 'high' : ''}" data-agent="${esc(name)}" data-k="tab:${esc(name)}" data-r="a${esc(name)}" ${a ? `title="${esc(a.lab)} ${esc(a.label)}, ${a.effort || 'no'} effort, ${JOBS[a.job]}, ${a.state}${a.cost_usd ? `, $${a.cost_usd.toFixed(2)}` : ''}"` : ''}>${a ? sign(a.lab) + tag(name) + (a.state === 'idle' ? '' : `<span class="dot full" style="--c:var(${STATE_COLOR[a.state] || '--rejected'})"></span>`) : '<span>everyone</span>'}<span class="used" title="tokens used in this session">${kilo(total)}</span>${a ? `<span class="context" title="how full its context is">${full}%</span><span class="fill"><i style="width:${Math.min(100, full)}%"></i></span>` : ''}</button>`;
+  }).join('') + stepsView(s) + history(s));
 }
 const STEP_COLOR = ['--todo', '--doing', '--accepted'];
 const stepsView = s => s.steps.length ? `<div class="tasks"><div class="dim">${doneSteps(s)} of ${plural(s.steps.length, 'step')}</div><div class="steps">${s.steps.map(step => `<span class="dot ${step.state ? 'full' : ''}" style="--c:var(${STEP_COLOR[step.state]})"></span><span class="${step.state === 2 ? 'dim' : 'cream'}">${esc(step.text)}</span>`).join('')}</div></div>` : '';
 
-const planState = plan => !plan.number ? 'the plan of this project. nothing is written yet' : `the plan, version ${plan.number}. ${plan.difference.length ? 'not on the board yet' : 'the board says the same'}`;
-// the plan beside the talk: its text, then its cards with what an approval would do to each
-function planView(p) {
-  // nothing to read yet, so no empty page that looks like a second place to write
-  if (!p.plan.number) return '<div class="plan"><p class="dim">the plan shows up here as you talk</p><button class="toggle" data-do="EditPlan" data-k="plan" data-r="plan">write it yourself</button></div>';
-  const plan = p.plan, what = Object.fromEntries(plan.difference.map(x => [x.key, x.what]));
-  const cards = plan.cards.map(row => {
-    const card = p.cards.find(x => x.plan_key === row.key), status = what[row.key] || card?.status || 'new';
-    const color = {new: '--cream', changed: '--vanilla'}[status], after = row.after.map(k => plan.cards.find(x => x.key === k)?.title);
-    return `<button class="slip focus-glow focus-glow-soft" data-do="EditPlan" data-k="pc:${esc(row.key)}" data-r="pc:${esc(row.key)}" style="--c:${color ? `var(${color})` : laneColor(status)}"><div class="t">${esc(row.title)}</div><div class="dim brief">${esc(row.body)}</div><div class="f"><span>${status}</span><span>${after.length ? `after ${esc(after.join(', '))}` : ''}</span></div></button>`;
-  }).join('');
-  const gone = plan.difference.filter(x => x.what === 'dropped').map(x => `<div class="dim">${esc(x.title)}: dropped</div>`).join('');
-  return `<div class="plan"><div class="dim">the plan</div><button class="plain planned focus-glow focus-glow-soft" data-do="EditPlan" data-k="plan" data-r="plan">${plan.text ? linked(plan.text) : '<span class="dim">no text, only cards</span>'}</button>${cards}${gone}${plan.number ? '<button class="toggle prime" data-do="Approve" data-k="approve" data-r="approve">approve</button>' : ''}</div>`;
-}
+// every version of the plan, the newest on top. enter opens one
+const history = s => s.plans.length ? `<div class="versions"><div class="dim">plans</div>${s.plans.map(v => `<button class="plain version ${v.state} focus-glow focus-glow-soft" data-do="Version" data-k="ver:${v.number}" data-r="ver:${v.number}"><span class="line"><span class="cream">${v.number}</span><span>${esc(v.author)}</span><span class="how">${HOW[v.state]}</span></span><span class="dim">${esc(v.what || 'from before')}</span></button>`).join('')}</div>` : '';
 
-const KINDS = {approach: 'its approach', design: 'the plan', review: 'its review', note: 'a note'};
+const KINDS = {approach: 'its approach', design: 'the plan', plan: 'the finished plan', review: 'its review', note: 'a note'};
 function lineOf(m) {
   if (m.kind === 'you') return `<p class="you">❯ ${m.target === 'everyone' ? '' : `<span class="dim">to ${esc(m.target)}:</span> `}${linked(m.text)}</p>`;
   if (m.kind === 'handover') return `<p class="tool">· ${esc(m.author)} notes for later: ${esc(m.text)}</p>`;
@@ -296,13 +289,13 @@ function drawFoot() {
   foot.innerHTML = (online ? '' : '<span class="flash">no connection to smortboard. is it still running?</span>') + (flashText ? `<span class="flash">${esc(flashText)}</span>` : '') + (p ? footKeys(p) : '');
 }
 // controls that enter presses; on anything else in a session it starts a message
-const PRESS = /^(cardof|talk|new|newplan|approve|plan|pc:.*)$/;
+const PRESS = /^(cardof|talk|new|plan:.*|ver:.*)$/;
 function footKeys(p) {
   if (floors.isOverview()) return key('↑ ↓', 'pick a project') + key('enter', 'go in') + key('space', 'what i can do here') + key('esc', 'back');
   if (typing && lineList()) return key('↑ ↓', 'choose') + key('enter', 'take it') + key('esc', 'back');
   if (typing) return (talking() ? key('enter', 'send') + key('shift enter', 'new line') : '') + key('esc', 'stop writing');
   const on = look().focus, shut = isShut(), panels = key(',', 'board') + key('.', 'session') + key('shift ↑ ↓', 'project');
   if (shut) return panels + key('/', 'do or find anything');
-  const verb = on === 'card:new' ? 'write one' : inBoard() ? 'its session' : /^(plan|pc:.*)$/.test(on) ? 'change it' : PRESS.test(on) || !session() ? 'press' : 'write';
+  const verb = on === 'card:new' ? 'write one' : inBoard() ? 'its session' : /^ver:/.test(on) ? 'read it' : PRESS.test(on) || !session() ? 'press' : 'write';
   return key('← ↑ ↓ →', 'move') + key('enter', verb) + key('space', 'what i can do here') + key('/', 'do or find anything') + (talking() ? key('@', 'someone') : '') + key('esc', 'back') + panels;
 }

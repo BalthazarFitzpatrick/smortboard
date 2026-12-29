@@ -10,7 +10,7 @@ when they cannot agree. `main` is off limits to all of them.
 
 - **one screen per project.** `,` slides the board in from the left, `.` slides a session in from
   the right. `shift` + up or down goes to the next project.
-- **it starts with a plan.** talk it through with a partner who reads the code. approve it, and it
+- **it starts with a plan.** talk it through with agents who read the code. accept it, and it
   becomes cards. one that needs another starts by itself once that one is merged. plan again any time.
 - **a card is a unit of work**, not a small task. open it with `enter`, say go.
 - **one builds, the others keep it honest.** alone, as a pair or as a trio, with two dials: how much
@@ -42,7 +42,7 @@ uv run smortboard
 ```
 
 `uv run smortboard check` names whatever is still missing. the page asks for a project
-and an account first. then `/plan` opens its plan, `/new card` writes a card by hand.
+and an account first. then `/new session` and `/plan` to talk it through, or `/new card` to write a card by hand.
 
 ## more
 

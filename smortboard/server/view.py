@@ -3,7 +3,6 @@
 from typing import Any
 
 from smortboard import profiles
-from smortboard.crew import plan as plans
 from smortboard.crew import teams
 from smortboard.labs import catalog
 from smortboard.labs.registry import LABS, NAMES
@@ -25,22 +24,23 @@ def _project(store: Store, project: dict[str, Any]) -> dict[str, Any]:
     return {
         **project,
         "cards": store.cards(project["id"]),
-        "plan": {
-            **plans.current(store, project["id"]),
-            "difference": plans.difference(store, project["id"]),
-        },
         "sessions": [_session(store, row) for row in store.sessions(project["id"])],
     }
 
 
 def _session(store: Store, session: dict[str, Any]) -> dict[str, Any]:
-    keep = ("id", "card_id", "kind", "name", "branch", "state", "planning", "reviewing", "phase",
+    keep = ("id", "card_id", "mode", "name", "branch", "state", "planning", "reviewing", "phase",
             "steps", "ended")  # fmt: skip
     asks = session["state"] == "waiting"
     count, last = store.talk(session["id"])
+    versions = store.plans(session["id"])
+    shown = session["data"].get("shown") if session["mode"] == "plan" else None
     return {
         **{key: session[key] for key in keep},
         "hold": session["data"].get("hold"),
+        "plans": versions,
+        # the number of a plan that is ready and waits for a yes or no
+        "proposed": shown if versions and shown == versions[0]["number"] else None,
         "agents": [_agent(row, last if asks else None) for row in store.agents(session["id"])],
         "messages": count,
         "last": last and f"{last['author']}: {last['text'][:200]}",

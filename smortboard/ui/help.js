@@ -9,10 +9,12 @@ const RECIPES = [
     `paste what the page asks for: the token, everything in ${cream('~/.codex/auth.json')}, or the key`,
     `${cream('/settings')} lists your accounts. ${kbd('space')} on one uses it for new agents, renews or removes it`]],
   ['from an idea to cards', 'talk it through first. nobody builds anything yet.', [
-    `type ${cream('/plan')} and write what you want to have`,
-    'answer what the partner asks. the plan and its cards grow on the right',
-    `${kbd('enter')} on the text or a card changes it by hand`,
-    `press ${cream('approve')}, then ${kbd('s')} to put the cards on the board and start them`]],
+    `open a session, or ${cream('/new session')}. ${kbd('space')} ${kbd('l')} on an agent makes it a planner; one is enough, all can be`,
+    `type ${cream('/plan')}. the frame breathes while nothing gets built`,
+    'write what you want to have, and answer what they ask',
+    `the finished plan stands in the chat. ${kbd('↑')} goes to ${cream('accept')}, ${cream('revise')} and ${cream('reject')}`,
+    'accepted, its cards go on the board and start by themselves, built by the team of this session',
+    `every version stays under the agents on the right. ${kbd('enter')} opens one`]],
   ['one card, start to end', 'write it, say go, walk away.', [
     `${kbd(',')} opens the board. ${kbd('enter')} on ${cream('new card')} writes one`,
     `${kbd('enter')} on the card opens its session. write ${cream('go')}, or what to watch out for`,

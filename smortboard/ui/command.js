@@ -49,10 +49,9 @@ function findRows(text) {
   const words = (slash ? slash[2] : text).toLowerCase().split(/\s+/).filter(Boolean);
   const named = talk && slash[1] && s.agents.find(a => a.name === slash[1]);
   if (talk && slash[1] && !named) return [];
-  const planned = talk && !named && /^(pc:|plan$|approve$)/.test(subject) ? [subject] : [];
   const first = named ? `tab:${named.name}` : talk ? `tab:${look().agent[s.id] || ''}` : look().focus;
   const more = talk && !named && words.length ? ['tab:', ...s.agents.map(a => `tab:${a.name}`)] : [];
-  const found = [...new Set([...planned, first, ...more])].flatMap(k => {
+  const found = [...new Set([first, ...more])].flatMap(k => {
     const [title, list] = actionsOf(k);
     // the new things are among the places already
     if (title === 'new') return [];
@@ -126,7 +125,7 @@ function endSession() {
   ask(`end ${s.name}`, 'its container is removed. the transcript and its branch stay.', 'end it', () => command('end'));
 }
 function deleteSession() {
-  const s = session(), stays = s.kind === 'plan' ? 'the plan and its cards stay.' : 'what was committed stays on its branch.';
+  const s = session(), stays = 'what was committed stays on its branch.' + (s.plans.length ? ' its plans go too, the cards on the board stay.' : '');
   ask(`delete ${s.name}`, `its container and everything said in it are deleted. ${stays}`, 'delete', () => act('DELETE', `/sessions/${s.id}`));
 }
 

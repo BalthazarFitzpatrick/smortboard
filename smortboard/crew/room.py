@@ -20,7 +20,7 @@ from smortboard.engine import credentials, git_bridge, template
 from smortboard.engine.git_bridge import BridgeRefused
 from smortboard.engine.kit_vm import KitVm
 from smortboard.engine.vm import VmDriver, VmError, VmSpec
-from smortboard.engine.workspace import Workspace, WorkspaceError
+from smortboard.engine.workspace import BASE_REF, Workspace, WorkspaceError
 from smortboard.labs.base import AUTH, CRASH, LIMIT, UNREACHABLE
 from smortboard.labs.registry import NAMES
 from smortboard.store.api import Store
@@ -137,8 +137,7 @@ class Room:
                 # exec starts a stopped vm; its git cannot be read while it is down
                 self.driver.exec(session["vm"], ["true"])
                 base = git_bridge.local_base(project["path"], project["base"])
-                # what partners try out in their copies of the plan goes nowhere
-                kept = session["kind"] != "plan" and git_bridge.keep_branch(
+                kept = git_bridge.keep_branch(
                     project["path"], session["vm"], session["branch"], base
                 )
                 if kept and kept != session["branch"]:
@@ -232,9 +231,13 @@ class Room:
             agent = self._with_account(self._still_here(agent))
             env = self._env(agent["lab"], agent["profile"])
             # only the builder gets the main copy, and not even it when it reviews its own work
-            main = agent["builds"] and not blind
-            workdir = space.workdir if main else space.copy(agent["name"])
+            # and in plan mode nobody does, so nothing can get built there
+            planning = self.session["mode"] == "plan"
+            main = agent["builds"] and not blind and not planning
+            ref = BASE_REF if planning else None
+            workdir = space.workdir if main else space.copy(agent["name"], ref)
             stage = "review" if blind else _STAGES.get(self.session["phase"], "")
+            stage = "plan" if planning else stage
             extras = self._extras(agent, stage, workdir, env)
             # that can take minutes, and a stop finds no turn to end meanwhile
             agent = self._still_here(agent)

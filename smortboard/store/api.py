@@ -30,7 +30,7 @@ _WRITABLE = {
     "cards": {"title", "body", "status", "reason", "branch", "sha", "pr_url", "position",
               "waits_for", "starts"},
     "sessions": {
-        "name", "branch", "workdir", "state", "planning", "reviewing", "phase", "steps", "data",
+        "name", "branch", "workdir", "state", "planning", "reviewing", "phase", "steps", "data", "mode",
         "ended",
     },
     "agents": {
@@ -182,13 +182,18 @@ class Store:
         return self._get("cards", card_id)
 
     def add_card(
-        self, project_id: str, title: str, body: str = "", plan_key: str | None = None
+        self,
+        project_id: str,
+        title: str,
+        body: str = "",
+        plan_key: str | None = None,
+        planned_in: str | None = None,
     ) -> dict[str, Any]:
         self.project(project_id)
         card_id, at = new_id(), now()
         self._insert("cards", {
             "id": card_id, "project_id": project_id, "title": title, "body": body,
-            "plan_key": plan_key,
+            "plan_key": plan_key, "planned_in": planned_in,
             "position": self._next("cards", "position", "project_id", project_id),
             "created_at": at, "updated_at": at,
         })  # fmt: skip
@@ -212,34 +217,51 @@ class Store:
                 self._update("cards", other["id"], {"waits_for": left})
         self.on_change(None)
 
-    # ---- the plan, one row per version
+    # ---- the plan of a session, one row per version
 
-    def plan(self, project_id: str, number: int | None = None) -> dict[str, Any] | None:
-        """one version, or the newest"""
-        one = "" if number is None else "AND number = ?"
-        sql = f"SELECT * FROM plans WHERE project_id = ? {one} ORDER BY number DESC LIMIT 1"
-        rows = self._all(sql, project_id, *([] if number is None else [number]))
+    def plan(self, session_id: str, number: int | None = None) -> dict[str, Any] | None:
+        """one version, or the newest that was not rejected"""
+        one = "AND state != 'rejected'" if number is None else "AND number = ?"
+        sql = f"SELECT * FROM plans WHERE session_id = ? {one} ORDER BY number DESC LIMIT 1"
+        rows = self._all(sql, session_id, *([] if number is None else [number]))
         return rows[0] if rows else None
 
-    def add_plan(
-        self, project_id: str, author: str, text: str, cards: list[dict[str, Any]]
-    ) -> dict[str, Any]:
-        with self._lock:
-            number = self._next("plans", "number", "project_id", project_id)
-            self._insert("plans", {
-                "project_id": project_id, "number": number, "author": author, "at": now(),
-                "text": text, "cards": cards,
-            })  # fmt: skip
-        self.on_change(None)
-        return self.plan(project_id, number)
+    def plans(self, session_id: str) -> list[dict[str, Any]]:
+        """all versions, newest first, without what stands in them; the page asks this often"""
+        return self._all(
+            "SELECT number, author, at, what, state FROM plans WHERE session_id = ? "
+            "ORDER BY number DESC",
+            session_id,
+        )
 
-    def approve_plan(self, project_id: str, number: int) -> None:
+    def add_plan(self, session_id: str, **values: Any) -> dict[str, Any]:
+        with self._lock:
+            number = self._next("plans", "number", "session_id", session_id)
+            self._insert(
+                "plans", {"session_id": session_id, "number": number, "at": now(), **values}
+            )
+        self.on_change(session_id)
+        return self.plan(session_id, number)
+
+    def accept_plan(self, session_id: str, number: int) -> None:
         with self._lock:
             self._db.execute(
-                "UPDATE plans SET approved = 1 WHERE project_id = ? AND number = ?",
-                (project_id, number),
+                "UPDATE plans SET state = 'accepted' WHERE session_id = ? AND number = ?",
+                (session_id, number),
             )
-        self.on_change(None)
+        self.on_change(session_id)
+
+    def reject_plan(self, session_id: str) -> int:
+        """every version since the last accepted one; that one counts again. returns how many"""
+        with self._lock:
+            done = self._db.execute(
+                "UPDATE plans SET state = 'rejected' WHERE session_id = ?1 AND state = 'draft' AND "
+                "number > (SELECT coalesce(max(number), 0) FROM plans "
+                "WHERE session_id = ?1 AND state = 'accepted')",
+                (session_id,),
+            )
+        self.on_change(session_id)
+        return done.rowcount
 
     # ---- sessions and their agents
 
@@ -262,12 +284,10 @@ class Store:
         name: str,
         branch: str,
         card_id: str | None = None,
-        kind: str = "work",
     ) -> dict[str, Any]:
         session_id = new_id()
         self._insert("sessions", {
             "id": session_id, "project_id": project_id, "card_id": card_id, "name": name,
-            "kind": kind,
             "vm": f"sb-{session_id}", "branch": branch, "created_at": now(),
         })  # fmt: skip
         self.on_change(session_id)

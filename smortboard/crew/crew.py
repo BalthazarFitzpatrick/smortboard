@@ -26,7 +26,6 @@ from smortboard.store.api import NotFound, Store
 RESTARTS = 2
 # how often to look whether a branch the user merges by hand has arrived in the base
 MERGE_LOOK_SECONDS = 60
-PARTNERS = 2
 _WORDS = re.compile(r"[^a-z0-9]+")
 
 
@@ -127,12 +126,22 @@ class Crew:
             made = self.store.add_session(
                 card["project_id"], name, f"card/{name}-{card_id}", card_id
             )
-            self._bring(made["id"], teams.default(self.store))
+            self._bring(made["id"], self._team_for(card))
             self.store.add_message(
                 made["id"], "sys", "smortboard",
                 "nothing runs yet. say go, or what to watch out for, and the card starts.",
             )  # fmt: skip
             return self.store.session(made["id"])
+
+    def _team_for(self, card: dict[str, Any]) -> dict[str, Any]:
+        """the team that was put together where the card was planned, else the usual one"""
+        if card["planned_in"]:
+            session = self.store.session(card["planned_in"])
+            agents = self.store.agents(session["id"])
+            # one agent alone is what every session begins with, so nobody chose that
+            if len(agents) > 1 and any(agent["builds"] for agent in agents):
+                return teams.of_session(self.store, session)
+        return teams.default(self.store)
 
     def new_session(self, project_id: str) -> dict[str, Any]:
         with self._lock:
@@ -149,40 +158,75 @@ class Crew:
             )
             return self.store.session(made["id"])
 
-    # ---- the plan of a project
+    # ---- plan mode: a session where nothing gets built, until its plan is accepted or rejected
 
-    def open_plan(self, project_id: str) -> dict[str, Any]:
-        """the one session that talks about the plan. it stays, however often the plan changes"""
-        with self._lock:
-            self.store.project(project_id)
-            for session in self.store.sessions(project_id):
-                if session["kind"] == "plan":
-                    return session
-            made = self.store.add_session(project_id, "plan", f"plan/{project_id}", kind="plan")
-            self.store.set_session(made["id"], phase="plan")
-            self._add(made["id"], teams.member(teams.ready_labs()[0], "plans"))
-            self._tell(made["id"], "nothing runs yet. say what you want to have, roughly is fine.")
-            return self.store.session(made["id"])
+    def _resting(self, session_id: str) -> None:
+        """inside the lock: nobody is in the middle of a turn"""
+        if session_id in self._threads:
+            raise Refused("they are still at it. wait a moment, or stop them first.")
 
-    def approve(self, project_id: str, number: int, start: bool) -> None:
-        """the board becomes what the plan says. only cards that have not started change"""
+    def _switch(self, session_id: str, mode: str) -> None:
+        for agent in self.store.agents(session_id):
+            if agent["builds"]:
+                # its thread belongs to the other copy of the code; it reads the record instead
+                self.store.set_agent(agent["id"], thread=None, totals={})
+        kept = self.store.session(session_id)["data"]
+        data = {**kept, "hold": None, "waiting": [], "ready": False, "shown": None}
+        self.store.set_session(session_id, mode=mode, state="idle", data=data)
+
+    def _plan(self, session_id: str) -> None:
         with self._lock:
+            session = self.store.session(session_id)
+            if session["card_id"]:
+                raise Refused("this session builds one card. plan in a session of its own")
+            if session["mode"] == "plan":
+                return
+            if not any(agent["plans"] for agent in self.store.agents(session_id)):
+                raise Refused("nobody here plans yet. make at least one agent a planner")
+            self._resting(session_id)
+            self._switch(session_id, "plan")
+        self._tell(session_id, "plan mode. nothing is built until you accept a plan.")
+
+    def _accept(self, session_id: str, number: str) -> None:
+        """its cards go on the board and start, each once what it waits for is merged. only cards
+        that have not started change"""
+        with self._lock:
+            session = self.store.session(session_id)
+            if session["mode"] != "plan":
+                raise Refused("there is no plan to accept here")
+            self._resting(session_id)
             with plans.writing:
-                rows = self._put_on_board(project_id, number, start)
-            session = self.open_plan(project_id)
+                rows = self._put_on_board(session_id, int(number))
+            self._switch(session_id, "work")
         did = ", ".join(f"{row['title']} ({row['what']})" for row in rows) or "no card changed"
-        self._tell(session["id"], f"approved: {did}" + (". they start now" if start else ""))
-        self.start_ready(project_id)
-        with contextlib.suppress(Refused):
-            # its container would only wait; the next word opens a new one
-            self.end(session["id"])
+        self._tell(session_id, f"plan {number} accepted: {did}. the cards start by themselves")
+        self.start_ready(session["project_id"])
 
-    def _put_on_board(self, project_id: str, number: int, start: bool) -> list[dict[str, Any]]:
-        plan = plans.current(self.store, project_id)
-        if not plan["number"] or plan["number"] != number:
+    def _reject(self, session_id: str) -> None:
+        with self._lock:
+            if self.store.session(session_id)["mode"] != "plan":
+                raise Refused("there is no plan to reject here")
+            self._resting(session_id)
+            gone = self.store.reject_plan(session_id)
+            self._switch(session_id, "work")
+        what = "the plan was rejected. it stays in the history" if gone else "plan mode is off"
+        self._tell(session_id, f"{what}. nothing was built.")
+
+    def _needs_planner(self, session_id: str, without: str) -> None:
+        if self.store.session(session_id)["mode"] == "plan" and not any(
+            agent["plans"] for agent in self.store.agents(session_id) if agent["name"] != without
+        ):
+            raise Refused("someone has to plan while plan mode is on")
+
+    def _put_on_board(self, session_id: str, number: int) -> list[dict[str, Any]]:
+        project_id = self.store.session(session_id)["project_id"]
+        plan = plans.current(self.store, session_id)
+        if not plan["cards"]:
+            raise Refused("the plan has no card yet, so there is nothing to build")
+        if plan["number"] != number:
             raise Refused("the plan was changed meanwhile. look at it again")
-        board = plans.on_board(self.store, project_id)
-        rows = plans.difference(self.store, project_id)
+        board = plans.on_board(self.store, session_id)
+        rows = plans.difference(self.store, session_id)
         if any(self._starting(card) for card in board.values()):
             raise Refused("a card of this plan is just starting. try again in a moment")
         planned = {row["key"]: row for row in plan["cards"]}
@@ -192,7 +236,9 @@ class Crew:
                 continue
             card = planned[row["key"]]
             if row["what"] == "new":
-                made = self.store.add_card(project_id, card["title"], card["body"], card["key"])
+                made = self.store.add_card(
+                    project_id, card["title"], card["body"], card["key"], session_id
+                )
                 board[card["key"]] = made
             else:
                 self.store.set_card(
@@ -201,9 +247,8 @@ class Crew:
         for key, card in planned.items():
             if not plans.started(self.store, board[key]):
                 waits = [board[other]["id"] for other in card["after"]]
-                values = {"starts": 1} if start else {}
-                self.store.set_card(board[key]["id"], waits_for=waits, **values)
-        self.store.approve_plan(project_id, number)
+                self.store.set_card(board[key]["id"], waits_for=waits, starts=1)
+        self.store.accept_plan(session_id, number)
         return rows
 
     def _starting(self, card: dict[str, Any]) -> bool:
@@ -213,7 +258,7 @@ class Crew:
         return fresh and bool(session) and self._busy(session["id"])
 
     def start_ready(self, project_id: str) -> None:
-        """starts what was approved to start and waits for nothing any more"""
+        """starts what an accepted plan put on the board and waits for nothing any more"""
         project = self.store.project(project_id)
         cards = {card["id"]: card for card in self.store.cards(project_id)}
         look_again = False
@@ -249,7 +294,7 @@ class Crew:
             card = self.store.card(card_id)
             session = self.open_card(card_id)
             if set(card["waits_for"]) - {other["id"] for other in before}:
-                # a new plan was approved during the look; that looked again itself
+                # a new plan was accepted during the look; that looked again itself
                 return
             if not card["starts"] or plans.started(self.store, card) or self._busy(session["id"]):
                 return
@@ -258,7 +303,7 @@ class Crew:
             self.store.set_card(card_id, starts=0)
             merged = ", ".join(f"`{other['title']}`" for other in before)
             why = f", now that {merged} is merged" if before else ""
-            self._tell(session["id"], f"this starts by itself, as approved in the plan{why}")
+            self._tell(session["id"], f"this starts by itself, as accepted in the plan{why}")
             self._wake(session["id"])
 
     def _bring(self, session_id: str, team: dict[str, Any]) -> None:
@@ -338,15 +383,12 @@ class Crew:
         known = {
             "hire": self._hire, "fire": self._fire, "model": self._model, "effort": self._effort,
             "job": self._job, "skill": self._skill, "stop": self._stop, "team": self._team,
-            "save": self._save, "plan": self._plan, "review": self._review,
+            "save": self._save, "planning": self._planning, "review": self._review,
+            "plan": self._plan, "accept": self._accept, "reject": self._reject,
             "end": lambda sid: self.end(sid),
         }  # fmt: skip
         if name not in known:
             raise Refused(f"there is no command {name}. these are all: {', '.join(known)}")
-        if self.store.session(session_id)["kind"] == "plan" and name in ("job", "team", "save"):
-            raise Refused(
-                "nobody builds here, so there is no team. /hire brings in a second partner"
-            )
         try:
             known[name](session_id, *words)
         except TypeError as exc:
@@ -373,15 +415,17 @@ class Crew:
         found = catalog.find_model(LABS[lab], model)
         if found is None:
             raise Refused(f"{lab} has no model {model}")
-        if job not in teams.JOBS or job == "builds":
+        if job not in teams.JOBS or teams.JOBS[job]["builds"]:
             raise Refused("a new agent plans, reviews or does both. /job hands the building over")
-        planning = self.store.session(session_id)["kind"] == "plan"
-        job, most = ("plans", PARTNERS) if planning else (job, teams.MOST)
-        if len(self.store.agents(session_id)) >= most:
-            raise Refused(f"{most} agents are enough here. send one home first.")
+        here = len(self.store.agents(session_id))
+        if here >= teams.MOST:
+            raise Refused(f"{teams.MOST} agents are enough here. send one home first.")
         self._fits(LABS[lab], found, effort)
         row = {"lab": LABS[lab], "model": found["id"], "job": job}
         made = self._add(session_id, {**row, "effort": effort or found["default_effort"]})
+        if here == 1 and not self.store.session(session_id)["card_id"]:
+            # the dials for one agent leave a second one nothing to do on the cards planned here
+            self.store.set_session(session_id, planning="medium", reviewing="medium")
         self._tell(session_id, f"{made['name']} joined: {lab} {found['label']}")
 
     @staticmethod
@@ -396,6 +440,7 @@ class Crew:
             raise Refused("the last agent stays. end the session instead.")
         if agent["builds"]:
             raise Refused(f"{name} builds. hand that over first: /job <agent> builds")
+        self._needs_planner(session_id, name)
         self.store.set_agent(agent["id"], gone=1)
         if self._runner is not None:
             self._runner.stop(self.store.session(session_id)["vm"], agent["id"])
@@ -424,16 +469,19 @@ class Crew:
             raise Refused(f"a job is one of {', '.join(teams.JOBS)}")
         if teams.job_of(agent) == job:
             return
-        if agent["builds"]:
+        ticks = teams.JOBS[job]
+        if agent["builds"] and not ticks["builds"]:
             raise Refused("someone has to build. give that job to another agent instead")
-        if job == "builds":
+        if not ticks["plans"]:
+            self._needs_planner(session_id, name)
+        if ticks["builds"] and not agent["builds"]:
             # one builder at any time: the old one goes on beside the new one
             for other in self.store.agents(session_id):
                 if other["builds"]:
                     self.store.set_agent(other["id"], **teams.JOBS["both"])
                     self._tell(session_id, f"{other['name']} plans and reviews from its next turn")
-        self.store.set_agent(agent["id"], **teams.JOBS[job])
-        does = "plans and reviews" if job == "both" else job
+        self.store.set_agent(agent["id"], **ticks)
+        does = " and ".join(word for word, on in ticks.items() if on)
         self._tell(session_id, f"{name} {does} from its next turn")
 
     def _skill(self, session_id: str, name: str, skill: str) -> None:
@@ -465,6 +513,9 @@ class Crew:
         with self._lock:
             if session_id in self._threads:
                 raise Refused("it is working. stop it first.")
+            planning = self.store.session(session_id)["mode"] == "plan"
+            if planning and not any(teams.JOBS[row["job"]]["plans"] for row in found["agents"]):
+                raise Refused(f"nobody in {name} plans, and plan mode is on")
             self._bring(session_id, found)
         self._tell(session_id, f"the team is now {name}")
 
@@ -472,7 +523,7 @@ class Crew:
         teams.save(self.store, name, teams.of_session(self.store, self.store.session(session_id)))
         self._tell(session_id, f"saved this team as {name}")
 
-    def _plan(self, session_id: str, level: str) -> None:
+    def _planning(self, session_id: str, level: str) -> None:
         session = self.store.session(session_id)
         if not session["card_id"] or session["phase"] != "new":
             raise Refused("how much they plan is a choice before a card starts")

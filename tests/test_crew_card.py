@@ -368,7 +368,7 @@ def test_a_message_in_checking_starts_another_round(desk):
 
 def test_planning_low_builds_right_away(desk):
     board = desk()
-    board.crew.command(board.sid, "plan", ["low"])
+    board.crew.command(board.sid, "planning", ["low"])
     board.say("go")
     assert not board.tasks("plan")
     assert board.card["status"] == "checking"

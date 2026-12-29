@@ -24,9 +24,7 @@ const cardById = (p, id) => p.cards.find(card => card.id === id);
 const sessionOf = (p, cardId) => p.sessions.find(session => session.card_id === cardId);
 // a card nobody started and a session that ended stay out of the lists, unless one is open
 const quiet = s => s.ended || (s.card_id && s.phase === 'new' && s.state === 'idle');
-// the plan always comes first, also when it has not begun: then as the button that begins it
-const planOf = p => p.sessions.find(s => s.kind === 'plan');
-const shown = (p = project()) => [planOf(p), ...p.sessions.filter(s => s.kind !== 'plan' && (!quiet(s) || s.id === look(p).open))].filter(Boolean);
+const shown = (p = project()) => p.sessions.filter(s => !quiet(s) || s.id === look(p).open);
 const session = (p = project()) => p.sessions.find(s => s.id === look(p).open) || null;
 const agentOf = s => (s && s.agents.find(a => a.name === look().agent[s.id])) || null;
 const waiting = p => p.sessions.filter(s => s.state === 'waiting').length;
@@ -37,7 +35,7 @@ function settleLooks() {
   for (const p of board.projects) {
     const l = look(p), order = cardsInOrder(p);
     if (l.card !== 'new' && !cardById(p, l.card)) l.card = order[0]?.id || null;
-    if (!session(p)) l.open = (p.sessions.find(s => !quiet(s) && s.kind !== 'plan') || planOf(p))?.id || null;
+    if (!session(p)) l.open = p.sessions.find(s => !quiet(s))?.id || null;
   }
 }
 

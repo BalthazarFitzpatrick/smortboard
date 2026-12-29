@@ -365,77 +365,92 @@ def test_the_kit_lists_everything_and_switches_it(page, api, tmp_path):
     page.shot("kit-end")
 
 
-def test_a_plan_is_talked_through_edited_approved_and_becomes_cards(page, api):
+def test_a_plan_is_made_in_a_session_shown_accepted_and_kept(page, api):
     shop, _, _ = seed(api, page)
+    made = api.crew.new_session(shop["id"])
+    api.crew.command(made["id"], "job", ["builder", "builds"])
+    api.crew.command(made["id"], "hire", ["claude", "haiku-5.5", "", "reviews"])
     rows = [
         {"key": "report", "title": "a report per day", "body": "totals per day\ndone when: a test",
          "after": [], "drop": False},
         {"key": "mail", "title": "send it every morning", "body": "by mail", "after": ["report"],
          "drop": False},
     ]  # fmt: skip
+    better = {**rows[1], "title": "mail it every morning"}
 
     def talk(agent, task, workdir):
-        said = {"to": "user", "text": "i would start with the report. who reads it?"}
         first = "there is none yet" in task
-        return {"messages": [{**said, "needs_an_answer": True}],
-                "text": "goal: the shop knows what it sold" if first else "",
-                "cards": rows if first else []}  # fmt: skip
+        text = "goal: the shop knows what it sold\n" + "\n".join(f"point {n}" for n in range(40))
+        return {"messages": [], "text": text if first else "", "ready": True,
+                "cards": rows if first else [better]}  # fmt: skip
 
     api.script.answer = talk
-    page.press(".", "ArrowLeft")
-    page.press("ArrowUp")
-    page.focus("newplan")
+    page.until(f"project().sessions.some(s => s.id === '{made['id']}')")
+    page.tab.evaluate(f"showSession('{made['id']}'); drawAll()")
+    width = page.tab.evaluate("document.querySelector('.crew').offsetWidth")
+    page.press("/")
+    page.tab.keyboard.type("plan")
+    page.see(".commands .on", "plan mode")
     page.press("Enter")
-    page.see(".head", "nothing is written yet")
-    width = "document.querySelector('.crew').offsetWidth"
-    page.see(".plan", "the plan shows up here")
-    page.shot("plan-empty")
-    assert page.tab.evaluate(width) < 250
+    # nobody is a planner yet, so it asks for one first
+    page.see(".menu", "who plans?")
+    page.press("1")
+    page.see(".session.edge-pulse .head", "plan mode")
+    page.see(".member.resting", "reviewer")
     page.focus("chat")
     page.tab.keyboard.type("i want a daily report")
     page.press("Enter")
-    page.see(".plan .slip", "send it every morning")
-    # the plan gets a page's width, the agents above it stay as narrow as in any session
-    assert page.tab.evaluate(width) > 290
-    assert page.tab.evaluate("document.querySelector('.crew .member').offsetWidth") < 250
-    page.see(".log .ask", "who reads it")
-    page.press("Escape", "ArrowRight", "ArrowDown", "ArrowDown")
-    page.focus("plan")
+    page.see(".decide", "plan 1 is ready")
+    page.see(".log", "send it every morning (after 1)")
+    assert page.tab.evaluate("document.querySelector('.crew').offsetWidth") == width
+    assert page.tab.locator(".floor-current .chat textarea").count() == 1
     page.shot("plan")
+    page.press("Escape", "ArrowUp")
+    page.focus("plan:accept")
+    top = "document.querySelector('.floor-current .log').scrollTop"
+    before = page.tab.evaluate(top)
+    page.press("ArrowUp")
+    page.until(f"{top} < {before}")
+    page.press("ArrowRight", "Enter")
+    page.tab.keyboard.type("say mail in the title")
     page.press("Enter")
-    page.see(".pop", "the plan")
-    page.tab.locator("[name=text]").fill("goal: everyone knows what the shop sold")
-    page.press("Control+Enter")
-    page.see(".planned", "everyone knows")
+    page.see(".decide", "plan 2 is ready")
+    page.press("Escape", "ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown")
+    page.focus("ver:2")
+    page.press("Enter")
+    page.see(".pop", "mail it every morning changed")
+    page.shot("plan-version")
+    page.press("Escape", "ArrowDown", "Enter")
+    page.see(".pop", "plan 1")
+    scrolled = "document.querySelector('.pop').scrollTop"
     page.press("ArrowDown")
-    page.until("look().focus.startsWith('pc:')")
-    page.press("/")
-    page.see(".commands .on", "edit")
-    page.tab.keyboard.type("drop")
-    page.see(".commands .on", "drop")
-    page.press("Escape", "ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
-    page.tab.locator("[name=title]").fill("mail it every morning")
-    page.shot("plan-card")
-    page.press("Control+Enter")
-    page.see(".plan .slip", "mail it every morning")
-    page.press("ArrowDown")
-    page.focus("approve")
-    page.press("Space", "a")
-    page.see(".pop", "approve the plan")
-    page.shot("approve")
-    page.press("Enter")
-    page.see("[data-card]", "waits for a report per day")
-    page.shot("planned-board")
-    titles = [card["title"] for card in api.store.cards(shop["id"]) if card["plan_key"]]
-    assert titles == ["a report per day", "mail it every morning"]
-    page.tab.keyboard.type("/plan")
-    page.press("Enter")
-    page.see(".head", "the board says the same")
+    page.until(f"{scrolled} > 0")
+    page.press("Escape", "ArrowLeft")
     page.focus("chat")
-    page.press("ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown")
-    page.until("look().focus.startsWith('pc:')")
-    page.press("Space", "d")
-    page.see(".pop", "drop from the plan")
+    api.crew.start_ready = lambda project_id: None
+    page.press("ArrowUp", "Enter")
+    page.see("[data-card]", "mail it every morning")
+    page.see(".version.accepted", "accepted")
+    page.shot("planned-board")
+    assert page.tab.locator(".session.edge-pulse").count() == 0
+    page.press("Space", "p")
+    page.see(".session.edge-pulse")
+    page.press("Space", "x")
+    page.see(".log", "plan mode is off")
+
+
+def test_who_plans_is_ticked_where_the_team_is_put_together(page, api):
+    shop, _, _ = seed(api, page)
+    made = api.crew.new_session(shop["id"])
+    api.crew.command(made["id"], "hire", ["claude", "haiku-5.5"])
+    page.until(f"project().sessions.find(s => s.id === '{made['id']}')?.agents.length === 2")
+    page.tab.evaluate(f"showSession('{made['id']}'); drawAll()")
+    page.press("Space", "t")
+    page.see(".pop", "builder in plan mode")
+    page.press("ArrowDown", "ArrowRight", "ArrowDown", "ArrowRight")
+    page.shot("team-plans")
+    page.press("Enter")
+    page.until("session().agents.map(a => a.job).join() === 'builds,reviews'")
 
 
 def test_a_change_elsewhere_keeps_the_line_and_the_dialog(page, api):
@@ -648,20 +663,14 @@ def test_the_recipe_for_a_team_works_as_written(page, api):
     ]
 
 
-def test_a_session_and_a_plan_talk_can_be_deleted(page, api):
+def test_a_session_can_be_deleted(page, api):
     shop, _, _ = seed(api, page)
     made = api.crew.new_session(shop["id"])
-    api.crew.open_plan(shop["id"])
     page.until(f"project().sessions.some(s => s.id === '{made['id']}')")
-    for name in (made["name"], "plan"):
-        page.tab.evaluate(
-            "name => { look().session = true; look().board = false;"
-            " look().open = project().sessions.find(s => s.name === name).id; drawAll(); }",
-            name,
-        )
-        page.focus("chat")
-        page.press("Space", "d")
-        page.see(".menu", f"delete {name}")
-        page.press("y")
-        page.until(f"!project().sessions.some(s => s.name === '{name}')")
+    page.tab.evaluate(f"showSession('{made['id']}'); drawAll()")
+    page.focus("chat")
+    page.press("Space", "d")
+    page.see(".menu", f"delete {made['name']}")
+    page.press("y")
+    page.until(f"!project().sessions.some(s => s.id === '{made['id']}')")
     assert [s["card_id"] is None for s in api.store.sessions(shop["id"])] == [False]
