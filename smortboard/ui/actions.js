@@ -63,7 +63,9 @@ function sessionActions(s) {
     {key: 'v', name: 'who talks', about: 'to whom, and how often', run: () => openPop({kind: 'talk'})},
     card && {key: 'i', name: 'its card', about: 'text, steps, branch', run: () => openCardPop(card)},
     {key: 'u', name: 'push', title: `branch ${s.branch} to origin`, about: s.push ? 'now, and auto on' : 'to origin now', list: [['push now', `${s.branch} to origin`, () => command('push')], [s.push ? 'auto push off' : 'auto push on', s.push ? 'stop after each turn' : 'after every turn', () => command('push', s.push ? 'off' : 'on')]], run: () => command('push')},
-    {key: 's', name: 'stop', title: 'everyone', about: 'everyone, until you write', run: () => command('stop')},
+    s.stopped
+      ? {key: 's', name: 'resume', title: 'everyone', about: 'carry on where it stopped', run: () => command('resume')}
+      : {key: 's', name: 'stop', title: 'everyone', about: 'everyone, until you write', run: () => command('stop')},
     card && rejecting(card),
     !s.ended && {key: 'q', name: 'end', about: 'its container goes, the talk stays', run: endSession},
     !card && {key: 'd', name: 'delete', about: 'the talk goes too', run: deleteSession},
@@ -107,6 +109,9 @@ function places() {
   const order = [p, ...board.projects.filter(x => x !== p)];
   return [
     ['settings', 'accounts, limits, merging', openSettings],
+    anyRunning()
+      ? ['pause the board', 'stop every session at work', () => pauseBoard()]
+      : ['resume the board', 'carry on every stopped session', () => resumeBoard()],
     ['help', 'recipes, step by step', openHelp],
     ['add an account', 'settings', addAccount],
     ['servers, skills and hooks', 'settings', openKit],

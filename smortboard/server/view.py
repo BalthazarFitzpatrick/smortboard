@@ -39,6 +39,7 @@ def _session(store: Store, session: dict[str, Any]) -> dict[str, Any]:
         "hold": session["data"].get("hold"),
         "at_once": bool(session["data"].get("at_once")),
         "push": bool(session["data"].get("push")),
+        "stopped": any(agent["stopped"] for agent in store.agents(session["id"])),
         "plans": store.plans(session["id"]),
         # the number of a plan that is ready and waits for a yes or no
         "proposed": plans.offered(store, session),
