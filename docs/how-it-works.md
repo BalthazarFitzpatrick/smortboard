@@ -158,6 +158,7 @@ a few keys, the same everywhere. the bottom line shows them.
 | arrows | move through what is open. they stop at the edge |
 | `enter` | go in: a card's session, a message, the thing itself |
 | `space` | what you can do with whatever is picked, a letter for each. `space` `a` accepts a card |
+| `space` `s` | in a session, stop everyone, or carry on if stopped. on the board, `/` then pause or resume every session |
 | `esc` | one step back |
 | any letter | goes into the line at the bottom |
 
