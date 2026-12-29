@@ -7,6 +7,7 @@ import time
 import pytest
 
 from smortboard import kit, profiles
+from tests.fakes import git
 from tests.test_api import KEY, Client
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -275,6 +276,24 @@ def test_one_line_writes_finds_and_addresses(page, api):
     page.press("Escape", "Escape")
 
 
+def test_a_project_can_work_from_another_branch(page, api):
+    seed(api, page)
+    page.tab.keyboard.type("/settings")
+    page.press("Enter")
+    page.tab.locator("[data-press]", has_text="shop: works from").click()
+    page.see(".pop", "goes back to it")
+    page.press("ControlOrMeta+a")
+    page.tab.keyboard.type("next")
+    page.press("Enter")
+    page.see(".menu", "there is no branch next yet")
+    page.shot("no-branch")
+    page.errors.clear()
+    page.press("y")
+    page.see(".pop [data-press]", "next")
+    assert git(api.repo, "rev-parse", "next") == git(api.repo, "rev-parse", "development")
+    page.shot("works-from")
+
+
 def test_accounts_live_in_the_settings(page, api):
     seed(api, page)
     page.press("/")
@@ -404,7 +423,7 @@ def test_a_plan_is_made_in_a_session_shown_accepted_and_kept(page, api):
     # nobody is a planner yet, so it asks for one first
     page.see(".menu", "who plans?")
     page.press("1")
-    page.see(".session.edge-pulse .head", "plan mode")
+    page.see(".chat.edge-pulse .head", "plan mode")
     page.see(".member.resting", "reviewer")
     page.focus("chat")
     page.tab.keyboard.type("i want a daily report")
@@ -441,9 +460,9 @@ def test_a_plan_is_made_in_a_session_shown_accepted_and_kept(page, api):
     page.see("[data-card]", "mail it every morning")
     page.see(".version.accepted", "accepted")
     page.shot("planned-board")
-    assert page.tab.locator(".session.edge-pulse").count() == 0
+    assert page.tab.locator(".chat.edge-pulse").count() == 0
     page.press("Space", "p")
-    page.see(".session.edge-pulse")
+    page.see(".chat.edge-pulse")
     page.press("Space", "x")
     page.see(".log", "plan mode is off")
 
@@ -484,6 +503,18 @@ def test_an_agent_gets_another_name(page, api):
     page.press("ArrowUp", "ArrowUp")
     page.see(".log .name-tag", "scout")
     assert page.tab.locator(".floor-current .log .name-tag", has_text="partner").count() == 0
+
+
+def test_a_session_gets_another_name(page, api):
+    shop, _, session = seed(api, page)
+    page.press(".")
+    page.focus("chat")
+    page.press("Space", "n")
+    page.press("ControlOrMeta+a")
+    page.tab.keyboard.type("the rust port")
+    page.press("Enter")
+    page.see(".rail", "the rust port")
+    assert api.store.session(session["id"])["branch"] == session["branch"]
 
 
 def test_a_change_elsewhere_keeps_the_line_and_the_dialog(page, api):

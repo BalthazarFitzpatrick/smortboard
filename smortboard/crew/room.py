@@ -117,6 +117,11 @@ class Room:
                 self._space = self._open_vm()
             return self._space
 
+    def forget_space(self) -> None:
+        """the next turn opens the container again, with the base the project has by then"""
+        with self._vm_lock:
+            self._space = None
+
     def forget_lost_vm(self) -> None:
         """somebody may have removed the vm; the next turn then makes a new one"""
         with self._vm_lock:

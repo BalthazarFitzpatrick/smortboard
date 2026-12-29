@@ -47,7 +47,7 @@ async function call(verb, path, body) {
   }
   const reply = await fetch('/api' + path, options);
   const answer = await reply.json();
-  if (!reply.ok) throw new Error(answer.error || `the server said ${reply.status}`);
+  if (!reply.ok) throw Object.assign(new Error(answer.error || `the server said ${reply.status}`), {answer});
   return answer;
 }
 

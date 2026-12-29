@@ -26,6 +26,14 @@ class BridgeRefused(RuntimeError):
     pass
 
 
+class NoBranch(BridgeRefused):
+    """the branch a project works from does not exist; `start` is what it could be made from"""
+
+    def __init__(self, text: str, branch: str, start: str = "", push: bool = False) -> None:
+        super().__init__(text)
+        self.branch, self.start, self.push = branch, start, push
+
+
 class Rewritten(BridgeRefused):
     """the vm's branch no longer holds commits that were already delivered"""
 
@@ -83,11 +91,37 @@ def base_ref(repo: str | Path, base: str) -> str:
         if git(repo, "show-ref", "-q", "--verify", remote).returncode == 0:
             return remote
         if fetched.returncode != 0:
-            raise BridgeRefused(f"origin has no branch {base}: {fetched.stderr.strip()[-300:]}")
+            said = fetched.stderr.strip()[-300:]
+            if "couldn't find remote ref" in said:
+                raise NoBranch(
+                    f"there is no branch {base} on origin, and this project works from it. pick "
+                    "another one in the settings, or have it created there",
+                    base,
+                )
+            raise BridgeRefused(f"origin could not be read for {base}: {said}")
     local = f"refs/heads/{base}"
     if git(repo, "show-ref", "-q", "--verify", local).returncode != 0:
-        raise BridgeRefused(f"{repo} has no branch {base}")
+        raise NoBranch(f"{repo} has no branch {base}", base)
     return local
+
+
+def make_branch(repo: str | Path, name: str, start: str) -> None:
+    """a new branch at `start`, on origin when there is one. nothing is checked out, and what is
+    there already is never moved"""
+    if name in OFF_LIMITS:
+        raise BridgeRefused(f"{name} is off limits; smortboard never creates it")
+    if git(repo, "check-ref-format", "--branch", name).returncode != 0:
+        raise BridgeRefused(f"{name} cannot be the name of a branch")
+    # one that only this computer has is the one that is meant
+    ref = f"refs/heads/{name}"
+    here = git(repo, "show-ref", "-q", "--verify", ref).returncode == 0
+    ref = ref if here else base_ref(repo, start)
+    sha = git(repo, "rev-parse", f"{ref}^{{commit}}").stdout.strip()
+    to = ("push", "-q", "origin") if has_remote(repo) else ("fetch", "-q", ".")
+    with _locks[str(repo)]:
+        made = git(repo, *to, f"{sha}:refs/heads/{name}")
+    if made.returncode != 0:
+        raise BridgeRefused(f"creating {name} failed: {made.stderr.strip()[-400:]}")
 
 
 def local_base(repo: str | Path, base: str) -> str:

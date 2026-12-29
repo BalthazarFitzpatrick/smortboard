@@ -12,7 +12,7 @@ from smortboard.crew.crew import Crew
 from smortboard.server import access
 from smortboard.server.app import build_server
 from smortboard.store import Store
-from tests.fakes import FolderDriver, Script, deliver, make_repo
+from tests.fakes import FolderDriver, Script, deliver, git, make_repo
 
 KEY = "k" * 43
 
@@ -69,6 +69,44 @@ def test_a_project_is_proposed_from_its_repo(api, project):
     assert project["test_command"] == "uv run pytest -q"
     assert api("POST", "/api/projects", {"path": str(api.repo)})[0] == 400
     assert api("POST", "/api/projects", {"path": str(api.repo.parent)})[0] == 400
+
+
+def test_a_branch_that_is_not_there_is_refused_before_a_session_finds_out(api, tmp_path):
+    git(tmp_path, "init", "-q", "--bare", "far.git")
+    git(api.repo, "remote", "add", "origin", str(tmp_path / "far.git"))
+    git(api.repo, "push", "-q", "origin", "development")
+    status, said = api("POST", "/api/projects", {"path": str(api.repo), "base": "rust"})
+    assert status == 409 and "no branch rust on origin" in said["error"]
+    status, row = api("POST", "/api/projects", {"path": str(api.repo)})
+    assert status == 200
+    assert api("PATCH", f"/api/projects/{row['id']}", {"base": "rust"})[0] == 409
+    git(api.repo, "push", "-q", "origin", "development:rust")
+    assert api("PATCH", f"/api/projects/{row['id']}", {"base": "rust"})[1]["base"] == "rust"
+
+
+@pytest.mark.parametrize("far", [True, False])
+def test_a_missing_branch_is_created_and_pushed_when_you_say_so(api, tmp_path, far):
+    before = git(api.repo, "rev-parse", "HEAD")
+    if far:
+        git(tmp_path, "init", "-q", "--bare", "far.git")
+        git(api.repo, "remote", "add", "origin", str(tmp_path / "far.git"))
+        git(api.repo, "push", "-q", "origin", "development")
+        # a commit only this computer has stays here
+        git(api.repo, "commit", "-q", "--allow-empty", "-m", "mine")
+    add = {"path": str(api.repo), "base": "rust"}
+    status, said = api("POST", "/api/projects", add)
+    assert (status, said["missing"], said["start"], said["push"]) == (
+        409,
+        "rust",
+        "development",
+        far,
+    )
+    assert api("POST", "/api/projects", {**add, "base": "main", "create": True})[0] == 409
+    assert api("POST", "/api/projects", {**add, "base": "a b", "create": True})[0] == 409
+    assert api("POST", "/api/projects", {**add, "create": True})[1]["base"] == "rust"
+    where = tmp_path / "far.git" if far else api.repo
+    assert git(where, "rev-parse", "refs/heads/rust") == before
+    assert git(api.repo, "branch", "--show-current") == "development"
 
 
 def test_a_card_can_be_changed_until_it_starts(api, project):
