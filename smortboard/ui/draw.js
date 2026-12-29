@@ -217,15 +217,23 @@ function lineOf(m) {
 // a question to the user shows everywhere, or a session needs you and nothing says why
 const concerns = (m, name) => m.kind === 'ask' || m.author === name || m.target === name || (m.kind === 'you' && m.target === 'everyone');
 
+const toUser = m => m.kind === 'you' || m.target === 'you';
+function logHead(name) {
+  const lines = [];
+  if (name) lines.push(`only what ${esc(name)} said, did and heard, and every question to you. what you type here goes to ${esc(name)} alone.`);
+  if (quietChat) lines.push('focus: only what is said to you. /focus shows every step again.');
+  return lines.map(line => `<p class="dim">${line}</p>`).join('');
+}
+
 function drawLog(p, el, s) {
-  const log = $('.log', el), name = look(p).agent[s.id] || '', of = `${s.id} ${name}`, all = talks[s.id] || [];
+  const log = $('.log', el), name = look(p).agent[s.id] || '', of = `${s.id} ${name} ${quietChat}`, all = talks[s.id] || [];
   const atEnd = log.scrollTop + log.clientHeight > log.scrollHeight - 40;
   if (log._of !== of) {
     log._of = of;
     log._last = 0;
-    log.innerHTML = name ? `<p class="dim">only what ${esc(name)} said, did and heard, and every question to you. what you type here goes to ${esc(name)} alone.</p>` : '';
+    log.innerHTML = logHead(name);
   }
-  const more = all.filter(m => m.id > log._last && (!name || concerns(m, name)));
+  const more = all.filter(m => m.id > log._last && (!name || concerns(m, name)) && (!quietChat || toUser(m)));
   const first = !log._last;
   if (all.length) log._last = all[all.length - 1].id;
   if (more.length) log.insertAdjacentHTML('beforeend', more.map(lineOf).join(''));

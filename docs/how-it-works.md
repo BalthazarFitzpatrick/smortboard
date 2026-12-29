@@ -175,6 +175,10 @@ type on after `/` and it narrows down, in one go if you like: `/effort builder l
 `/hire codex`. `@builder /` shows only what you can do with the builder. what you wrote and did not
 send waits in its session.
 
+`/focus` cuts the chat down to what is said to you: your own messages, what an agent addresses to you,
+finished plans and questions. steps and the talk among the agents are hidden, not lost: `/focus` again
+shows them. it counts for every session in this browser.
+
 ## naming, ending and deleting a session
 
 `space` `n` on a session gives it another name. its branch and container keep theirs.

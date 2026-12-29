@@ -58,6 +58,7 @@ function sessionActions(s) {
     card && s.phase === 'new' && {key: 'p', name: 'planning', about: s.planning, ...level('planning', 'planning')},
     card && {key: 'r', name: 'review', about: s.reviewing, ...level('review', 'reviewing')},
     {key: 'n', name: 'rename', about: 'this session', run: () => openPop({kind: 'title', name: s.name})},
+    {key: 'f', name: 'focus', title: 'only what is said to you', about: quietChat ? 'off, show every step again' : 'only what is said to you', run: () => setFocus(!quietChat)},
     {key: 'v', name: 'who talks', about: 'to whom, and how often', run: () => openPop({kind: 'talk'})},
     card && {key: 'i', name: 'its card', about: 'text, steps, branch', run: () => openCardPop(card)},
     {key: 's', name: 'stop', title: 'everyone', about: 'everyone, until you write', run: () => command('stop')},
