@@ -53,6 +53,35 @@ def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+# the columns beside agents.name that hold an agent's name, all in tables with a session_id
+_NAMED = (
+    ("messages", "author"), ("messages", "target"), ("objections", "author"),
+    ("objections", "closed_by"), ("plans", "author"),
+)  # fmt: skip
+
+
+def _renamed(data: dict[str, Any], old: str, new: str) -> dict[str, Any]:
+    """what a session remembers by an agent's name, under the new one. `renamed` says who had which
+    name before, since the agents' own threads still use it"""
+
+    def keys(by_name: dict[str, Any]) -> dict[str, Any]:
+        return {new if key == old else key: value for key, value in by_name.items()}
+
+    data = dict(data)
+    for part in ("waiting", "asking"):
+        if part in data:
+            data[part] = [new if one == old else one for one in data[part]]
+    for part in ("plan_seen", "reviews"):
+        if data.get(part):
+            data[part] = keys(data[part])
+    for part in ("talk", "review"):
+        if (data.get(part) or {}).get("done"):
+            data[part] = {**data[part], "done": keys(data[part]["done"])}
+    before = {was: new if now == old else now for was, now in data.get("renamed", {}).items()}
+    data["renamed"] = {was: now for was, now in {**before, old: new}.items() if was != now}
+    return data
+
+
 def new_id() -> str:
     return secrets.token_hex(4)
 
@@ -309,7 +338,7 @@ class Store:
 
     def add_agent(self, session_id: str, called: str, **values: Any) -> dict[str, Any]:
         """a second partner is partner-2; a name is never reused, the transcript keeps the old one"""
-        taken = {agent["name"] for agent in self.agents(session_id, everyone=True)}
+        taken = self.names_taken(session_id)
         name, number = called, 2
         while name in taken:
             name, number = f"{called}-{number}", number + 1
@@ -320,6 +349,35 @@ class Store:
         })  # fmt: skip
         self.on_change(session_id)
         return self.agent(agent_id)
+
+    def names_taken(self, session_id: str) -> set[str]:
+        """also of those who left, and what somebody here was called before"""
+        before = self.session(session_id)["data"].get("renamed", {})
+        return {agent["name"] for agent in self.agents(session_id, everyone=True)} | set(before)
+
+    def rename_agent(self, agent_id: str, name: str) -> None:
+        """everywhere at once, as the record, the objections and the plans know an agent by its name.
+        nobody may be at work in the session"""
+        with self._lock:
+            row = self.agent(agent_id)
+            old, session_id = row["name"], row["session_id"]
+            data = _renamed(self.session(session_id)["data"], old, name)
+            self._db.execute("BEGIN")
+            try:
+                self._db.execute("UPDATE agents SET name = ? WHERE id = ?", (name, agent_id))
+                for table, column in _NAMED:
+                    self._db.execute(
+                        f"UPDATE {table} SET {column} = ? WHERE session_id = ? AND {column} = ?",
+                        (name, session_id, old),
+                    )
+                self._db.execute(
+                    "UPDATE sessions SET data = ? WHERE id = ?", (json.dumps(data), session_id)
+                )
+                self._db.execute("COMMIT")
+            except sqlite3.Error:
+                self._db.execute("ROLLBACK")
+                raise
+        self.on_change(session_id)
 
     def set_agent(self, agent_id: str, **values: Any) -> dict[str, Any]:
         row = self._update("agents", agent_id, values)

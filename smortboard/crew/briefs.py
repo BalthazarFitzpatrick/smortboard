@@ -58,10 +58,17 @@ def job(agent: dict[str, Any]) -> str:
 
 
 def system(
-    agent: dict[str, Any], crew: list[dict[str, Any]], names: dict[str, str], planning: bool = False
+    agent: dict[str, Any],
+    crew: list[dict[str, Any]],
+    names: dict[str, str],
+    planning: bool = False,
+    renamed: dict[str, str] | None = None,
 ) -> str:
     listed = ", ".join(f"{a['name']} ({names.get(a['lab'], a['lab'])}, {job(a)})" for a in crew)
     parts = [COMMON.format(name=agent["name"], crew=listed)]
+    if renamed:
+        was = ", ".join(f"{old} is now {new}" for old, new in renamed.items())
+        parts.append(f"the user gave out new names: {was}. use only the new ones.")
     if planning:
         parts.append(PARTNER if agent["plans"] else ASKED)
     elif agent["builds"]:

@@ -31,7 +31,7 @@ _CALLED = {
 }
 # name: agents beside the builder, planning, reviewing
 _PREMADE = {"solo": (0, "low", "low"), "pair": (1, "medium", "medium"), "trio": (2, "high", "high")}
-_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
 
 
 def ready_labs() -> list[str]:
@@ -104,7 +104,7 @@ def of_session(store: Store, session: dict[str, Any]) -> dict[str, Any]:
 def save(store: Store, name: str, team: dict[str, Any]) -> None:
     if name in _PREMADE:
         raise ValueError(f"{name} comes with smortboard. save yours under another name")
-    if not _NAME.fullmatch(name):
+    if not NAME.fullmatch(name):
         raise ValueError("a team's name is up to 24 small letters, digits and dashes")
     store.save_team(name, team)
 

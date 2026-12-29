@@ -178,3 +178,57 @@ def test_the_session_of_a_card_goes_only_with_its_card(table):
     card = store.add_card(store.session(sid)["project_id"], "a card")
     with pytest.raises(Refused, match="reject the card"):
         crew.delete(crew.open_card(card["id"])["id"])
+
+
+@pytest.mark.posix_only
+def test_a_new_name_is_used_everywhere_and_costs_no_thread(table):
+    def answer(agent, task, workdir):
+        return reply(("everyone", f"i work in {workdir}", False))
+
+    crew, store, sid, script, _ = table(answer)
+    crew.command(sid, "hire", ["claude", "haiku-5.5"])
+    crew.say(sid, "hello", "partner")
+    crew.join()
+    before = store.agents(sid)[1]
+    store.add_objection(sid, "partner", "wrong", "a.py:1", 1)
+    done = {"partner": 1, "builder": 2}
+    data = {"waiting": ["partner"], "plan_seen": done, "review": {"done": done, "round": 1}}
+    store.set_session(sid, data={**store.session(sid)["data"], **data})
+    crew.command(sid, "rename", ["partner", "Scout"])
+    after = store.agents(sid)[1]
+    assert (after["name"], after["thread"]) == ("scout", before["thread"])
+    assert "partner" not in {m[k] for m in store.messages(sid) for k in ("author", "target")}
+    assert store.objections(sid)[0]["author"] == "scout"
+    data = store.session(sid)["data"]
+    assert data["waiting"] == ["scout"] and data["renamed"] == {"partner": "scout"}
+    assert data["plan_seen"] == data["review"]["done"] == {"scout": 1, "builder": 2}
+    # it goes on in the same copy of the code, or its lab would not find its thread again
+    crew.say(sid, "and now?", "scout")
+    crew.join()
+    places = [
+        m["text"] for m in store.messages(sid) if m["author"] == "scout" and m["kind"] == "say"
+    ]
+    assert len(places) == 2 and places[0] == places[1]
+    # a new one never gets a name somebody here used to have, and one can go back to its own
+    crew.command(sid, "hire", ["claude", "haiku-5.5"])
+    assert store.agents(sid)[2]["name"] == "partner-2"
+    with pytest.raises(Refused, match="somebody else"):
+        crew.command(sid, "rename", ["builder", "partner"])
+    crew.command(sid, "rename", ["scout", "partner"])
+    assert store.session(sid)["data"]["renamed"] == {"scout": "partner"}
+
+
+@pytest.mark.parametrize("name", ["you", "everyone", "two words", "", "x" * 25, "builder"])
+def test_a_name_that_would_confuse_the_talk_is_refused(table, name):
+    crew, store, sid, *_ = table(None)
+    crew.command(sid, "hire", ["claude", "haiku-5.5"])
+    with pytest.raises(Refused):
+        crew.command(sid, "rename", ["partner", name])
+    assert store.agents(sid)[1]["name"] == "partner"
+
+
+def test_the_agents_are_told_who_got_a_new_name():
+    from smortboard.crew import briefs
+
+    agent = {"name": "scout", "lab": "anthropic", "builds": 1, "plans": 0, "reviews": 0}
+    assert "partner is now scout" in briefs.system(agent, [agent], {}, False, {"partner": "scout"})

@@ -59,7 +59,7 @@ function closePop() {
 }
 
 // a form someone writes in, and those among them where enter makes a new line
-const FORM = /^(write|look|name|account)$/, LONG = /^write$/;
+const FORM = /^(write|look|name|called|account)$/, LONG = /^write$/;
 const frame = (title, body, acts, wide) => `<div class="pop ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<.*/, ''))}"><h2>${title}</h2>${body}<div class="acts">${acts}</div></div>`;
 const yes = text => `<button class="toggle prime" data-pop="yes">enter: ${text}</button>`;
 const saveLong = '<button class="toggle prime" data-pop="yes">ctrl enter: save</button>';
@@ -94,6 +94,7 @@ const DRAW = {
   account: () => frame(pop.renew ? `a new login for ${esc(pop.lab)} ${esc(pop.name)}` : `add a ${esc(pop.lab)} account`, `${pop.renew ? '' : '<label>a name for it<input class="field" name="name" maxlength="40" autofocus autocomplete="off" placeholder="work, private"></label>'}<label>${LOGIN[pop.lab]}<input class="field" name="token" type="password" autocomplete="off" ${pop.renew ? 'autofocus' : ''}></label><p class="dim">it is kept in a file on this computer that only you can read. agents get a placeholder.</p>`, yes(pop.renew ? 'renew it' : 'add it') + no),
   team: () => frame(`the team of ${esc(session().name)}`, `<div class="dim">change one agent with space, then save them as a team of your own</div><hr>${choices()}`, yes('apply') + '<button class="toggle" data-do="KeyS">s: save as a team</button>' + (ownTeam() ? '<button class="toggle" data-do="Delete">del: forget it</button>' : '') + no, true),
   name: () => frame('save these agents as a team', `<label>its name, for every project<input class="field" name="name" maxlength="24" autofocus placeholder="small letters, digits and dashes"></label>`, yes('save') + no),
+  called: () => frame(`a new name for ${esc(pop.name)}`, `<label>its name in this session<input class="field" name="name" maxlength="24" autofocus autocomplete="off" value="${esc(pop.name)}" placeholder="small letters, digits and dashes"></label>`, yes('rename') + no),
   talk: () => frame(`who talks to whom <span class="dim">in ${esc(session().name)}</span>`, `<hr>${talkMap(session())}`, no, true),
   card: () => cardPop(cardById(project(), pop.id)),
   write: () => frame(pop.id ? 'change the card' : `a new card for ${esc(project().name)}`, `<label>what should be done<input class="field" name="title" maxlength="200" autofocus value="${esc(pop.title)}"></label><label>what matters: why, limits, when it is done<textarea class="field" name="body">${esc(pop.body)}</textarea></label>`, saveLong + no, true),
@@ -243,6 +244,16 @@ async function applyTeam(v) {
   for (const a of flipped(v)) if (!await command('job', a.name, FLIP[a.job])) return false;
   return true;
 }
+// the pick and the focus go along, and the talk is read again, as its lines carry the new name too
+async function rename(s, from, to) {
+  const mine = look();
+  if (!await command('rename', from, to)) return false;
+  if (mine.agent[s.id] === from) mine.agent[s.id] = to;
+  if (mine.focus === `tab:${from}`) mine.focus = `tab:${to}`;
+  delete talks[s.id];
+  await refresh();
+  return true;
+}
 const field = name => $(`[name=${name}]`, veil).value.trim();
 async function confirmPop() {
   const p = pop, v = p.values;
@@ -255,6 +266,8 @@ async function confirmPop() {
     await applyTeam(v);
   } else if (p.kind === 'name') {
     if (await command('save', field('name'))) closePop();
+  } else if (p.kind === 'called') {
+    await rename(session(), p.name, field('name').toLowerCase()) && closePop();
   } else if (p.kind === 'card') {
     closePop();
     openCardSession(cardById(project(), p.id));
