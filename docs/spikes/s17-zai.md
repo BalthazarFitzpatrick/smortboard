@@ -27,3 +27,6 @@ without a person in front of the screen.
 | several at once | three in one container at the same time, no trouble |
 
 it reports the tokens of each step, but no limits.
+
+sbx lets a container reach only well known hosts, and `api.z.ai` is not one of them. so smortboard opens
+it for the containers that hold a z.ai account, and does the same for an mcp server that has a key.
