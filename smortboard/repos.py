@@ -8,6 +8,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from smortboard.engine import git_bridge
+
 # a fresh checkout has nothing installed, so each command installs first; caches make it quick
 PYTHON_COMMAND = "uv run pytest -q"
 NPM_COMMAND = "npm ci && npm test"
@@ -145,3 +147,17 @@ def look_at(path: str) -> dict:
         "base": base,
         "test_command": found.command if found.has_tests else None,
     }
+
+
+def ready_base(path: str, base: str, create: bool = False) -> None:
+    """the branch a project works from is there, or made now when the user said so"""
+    try:
+        git_bridge.base_ref(path, base)
+    except git_bridge.NoBranch as missing:
+        here = git_bridge.git(path, "show-ref", "-q", "--verify", f"refs/heads/{base}")
+        missing.start = base if here.returncode == 0 else detect_default_branch(path)
+        missing.push = git_bridge.has_remote(path)
+        if not create:
+            raise
+        git_bridge.make_branch(path, base, missing.start)
+        git_bridge.base_ref(path, base)

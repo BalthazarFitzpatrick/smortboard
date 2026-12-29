@@ -163,7 +163,9 @@ type on after `/` and it narrows down, in one go if you like: `/effort builder l
 `/hire codex`. `@builder /` shows only what you can do with the builder. what you wrote and did not
 send waits in its session.
 
-## ending and deleting a session
+## naming, ending and deleting a session
+
+`space` `n` on a session gives it another name. its branch and container keep theirs.
 
 `space` on a session. **end** removes its container and keeps the talk. **delete** removes both, and its
 plans, for a session without a card; cards that are on the board stay. commits stay on their branch in both
@@ -178,7 +180,9 @@ skills and tools, and what to set before you walk away. left and right turn the 
 
 `/settings`. the accounts come first: `space` on one uses it for new agents, renews its login or
 removes it. **add an account** asks for a name and the login, which goes into a file on this computer
-that only you can read. below: does a finished card wait for you (per project), the team for a new
+that only you can read. below, per project: the branch work
+starts from and goes back to, and does a finished card wait for you. a branch
+that does not exist yet can be created there, from `development` or the repo's main branch, and pushed. then the team for a new
 card, what happens at a usage limit, how many sessions work at once, and the kit.
 
 ## security

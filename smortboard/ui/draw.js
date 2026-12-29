@@ -164,7 +164,7 @@ function drawSession(p, el, here) {
     put($('.head', el), '<span class="dim">no session yet. begin a new one, or open a card.</span>');
     put($('.crew', el), '');
     $('.decide', el).hidden = true;
-    $('.session', el).classList.remove('edge-pulse');
+    $('.chat', el).classList.remove('edge-pulse');
     if ($('.log', el)._of) { $('.log', el)._of = ''; $('.log', el).replaceChildren(); }
     return;
   }
@@ -184,7 +184,7 @@ function drawHead(p, el, s) {
 
 function drawCrew(p, el, s) {
   const picked = look(p).agent[s.id] || '';
-  $('.session', el).classList.toggle('edge-pulse', s.mode === 'plan');
+  $('.chat', el).classList.toggle('edge-pulse', s.mode === 'plan');
   const open = s.proposed && openPlan(s);
   $('.decide', el).hidden = !open;
   put($('.decide', el), open ? `<span>plan ${open.number} is ready</span>` + [['AcceptPlan', 'accept', 'prime'], ['Revise', 'revise', ''], ['RejectPlan', 'reject', '']].map(([run, name, look]) => `<button class="toggle ${look} focus-glow focus-glow-soft" data-do="${run}" data-k="plan:${name}" data-r="decide">${name}</button>`).join('') : '');

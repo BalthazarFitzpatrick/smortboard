@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from smortboard import profiles, skills
+from smortboard import profiles, repos, skills
 from smortboard.crew import plan as plans
 from smortboard.crew import teams
 from smortboard.crew.card import CardRun, only_go
@@ -114,6 +114,17 @@ class Crew:
                     self._leaving,
                 )  # fmt: skip
             return self._rooms[session_id]
+
+    def work_from(self, project_id: str, base: str, create: bool = False) -> dict[str, Any]:
+        """another branch for a project to start from and go back to"""
+        repos.ready_base(self.store.project(project_id)["path"], base, create)
+        with self._lock:
+            ids = {session["id"] for session in self.store.sessions(project_id)}
+            if ids & self._threads.keys():
+                raise Refused("a session of this project is working. stop it first.")
+            for session_id in ids & self._rooms.keys():
+                self._rooms[session_id].forget_space()
+            return self.store.set_project(project_id, base=base)
 
     # ---- sessions
 
@@ -387,7 +398,7 @@ class Crew:
         """the fixed list. nothing else is passed on, and never to a lab's own command line"""
         known = {
             "hire": self._hire, "fire": self._fire, "model": self._model, "effort": self._effort,
-            "job": self._job, "rename": self._rename, "skill": self._skill, "stop": self._stop, "team": self._team,
+            "job": self._job, "rename": self._rename, "name": self._name, "skill": self._skill, "stop": self._stop, "team": self._team,
             "save": self._save, "planning": self._planning, "review": self._review,
             "plan": self._plan, "accept": self._accept, "reject": self._reject,
             "end": lambda sid: self.end(sid),
@@ -505,6 +516,14 @@ class Crew:
             self._resting(session_id)
             self.store.rename_agent(agent["id"], new)
         self._tell(session_id, f"{name} is now called {new}")
+
+    def _name(self, session_id: str, name: str) -> None:
+        """what the session is called. its branch and container keep theirs"""
+        name = " ".join(name.split())
+        if not 0 < len(name) <= 40:
+            raise Refused("a session's name has 1 to 40 letters")
+        if name != self.store.session(session_id)["name"]:
+            self.store.set_session(session_id, name=name)
 
     def _skill(self, session_id: str, name: str, skill: str) -> None:
         self._agent(session_id, name)
@@ -848,4 +867,6 @@ def _plain(exc: Exception) -> str:
         return "sbx is not installed, so there are no containers. see `smortboard check`"
     if isinstance(exc, VmError):
         return f"the container did not work: {str(exc)[-300:]}"
+    if isinstance(exc, BridgeRefused):
+        return str(exc)[-400:]
     return f"{type(exc).__name__}: {str(exc)[-300:]}"

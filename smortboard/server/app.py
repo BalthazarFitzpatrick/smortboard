@@ -14,7 +14,7 @@ from smortboard.checks import run_checks
 from smortboard.crew import plan as plans
 from smortboard.crew import teams
 from smortboard.crew.crew import Crew, Refused
-from smortboard.engine.git_bridge import BridgeRefused
+from smortboard.engine.git_bridge import BridgeRefused, NoBranch
 from smortboard.labs.registry import LABS
 from smortboard.server import access
 from smortboard.server.assets import AssetNotFound, content_type_for, resolve_asset
@@ -89,11 +89,16 @@ class Api:
         found = repos.look_at(body["path"])
         test = body.get("test_command", found["test_command"])
         name, base = body.get("name") or found["name"], body.get("base") or found["base"]
+        # said now, or the first session finds out
+        repos.ready_base(found["path"], base, body.get("create") is True)
         return self.store.add_project(name, found["path"], base, test)
 
     def edit_project(self, body, query, project_id):
         if "merge" in body and body["merge"] not in ("ask", "free"):
             raise ValueError("merging is ask or free")
+        if "base" in body:
+            base = str(body["base"]).strip()
+            self.crew.work_from(project_id, base, body.get("create") is True)
         return self.store.set_project(project_id, **_only(body, "name", "test_command", "merge"))
 
     def remove_project(self, body, query, project_id):
@@ -300,6 +305,9 @@ def build_server(
                 status, answer = 404, {"error": str(exc)}
             except BadBody as exc:
                 status, answer = exc.status, {"error": str(exc)}
+            except NoBranch as exc:
+                status, answer = 409, {"error": str(exc), "missing": exc.branch}
+                answer |= {"start": exc.start, "push": exc.push}
             except (Refused, BridgeRefused, profiles.ProfileError) as exc:
                 status, answer = 409, {"error": str(exc)}
             except KeyError as exc:

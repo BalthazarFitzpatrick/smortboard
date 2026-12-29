@@ -3,6 +3,7 @@
   --todo: var(--text-dim); --doing: var(--kingfisher-milk); --attention-state: var(--vanilla);
   --checking: var(--kingfisher); --accepted: var(--lichen); --rejected: var(--stone-red-lift);
   --line: 2px solid var(--grey-border);
+  --gap: 12px; --side-strip-left: 104px; --side-strip-right: 146px; --side-handle: 38px;
 }
 body { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; line-height: 1.5; }
 [hidden] { display: none !important; }
@@ -23,7 +24,7 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .stage.edge-pulse { position: absolute; --ambient-pulse-reach: 0px; }
 .stage.edge-pulse::before, .stage.edge-pulse::after { z-index: 8; }
 .floors-overview .stage { pointer-events: none; }
-.top { display: flex; gap: 10px; align-items: center; padding: 6px 12px; border-bottom: var(--line); z-index: 3; background: var(--bg); }
+.top { display: flex; gap: 10px; align-items: center; padding: 6px 12px; z-index: 3; background: var(--bg); }
 .top .title { background: var(--accent-on); color: var(--accent-on-text); padding: 4px 14px; border: 0; }
 .crumb { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; }
 .need { display: flex; gap: 12px; white-space: nowrap; color: var(--vanilla); }
@@ -37,7 +38,15 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .note dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; margin: 12px 0 0; }
 .note dt { text-align: right; } .note dd { margin: 0; }
 
-/* the strips */
+/* the strips. what is on them floats with the same gap as everything else, no line beside it */
+.side-panel .side-strip { border: 0; }
+.side-summary { padding: var(--gap); }
+.side-left .side-summary { width: calc(var(--side-strip-left) - 2px); }
+.side-right .side-summary { width: calc(var(--side-strip-right) - 2px); }
+.side-left .side-body { margin-right: var(--gap); }
+.side-handle { padding: var(--gap) 0; }
+.side-left .side-handle { padding-right: var(--gap); }
+.side-right .side-handle { padding-left: var(--gap); }
 .strip-head { flex: none; display: flex; gap: 6px; align-items: center; padding: 2px 0; white-space: nowrap; }
 .lane, .box { flex: none; width: 100%; aspect-ratio: 1; border: 2px solid var(--c); color: var(--c); line-height: 1.25; overflow: hidden; }
 .lane { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; }
@@ -57,7 +66,7 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .slip .f { display: flex; justify-content: space-between; gap: 6px; border-top: var(--line); margin-top: 8px; padding-top: 6px; color: var(--c, var(--text-dim)); }
 
 /* the session: list, chat and roster float on the panel, all with the same gap */
-.session { --gap: 12px; height: 100%; display: grid; gap: var(--gap); padding: var(--gap); grid-template-columns: fit-content(22%) minmax(0, 1fr) 252px; }
+.session { height: 100%; display: grid; gap: var(--gap); padding: var(--gap); grid-template-columns: fit-content(22%) minmax(0, 1fr) 252px; }
 .rail, .chat, .crew { border: var(--line); background: var(--bg); }
 /* its own frame lights up, not a second one inside it */
 .chat.focus-glow:focus { border-color: var(--cream); --focus-ring-width: 0px; }
@@ -72,20 +81,21 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 /* a wide surface does not grow: the panel would cut its sides off, and its text would shimmer */
 .chat, .say, .head .about { --focus-lift: 1 !important; --focus-light-saturate: 1 !important; --focus-light-brightness: 1 !important; }
 .chat { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; overflow: hidden; outline: 0; }
-.head { display: flex; gap: 4px 14px; align-items: center; padding: 10px 12px; border-bottom: var(--line); }
+.head { display: flex; gap: 4px 14px; align-items: center; padding: 12px 12px 4px; }
 .head .about { flex: 1; padding: 2px 8px; }
 .head .line { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .head .its { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.log { overflow: auto; padding: 12px 14px; }
+.log { overflow: auto; padding: 12px 14px; mask-image: linear-gradient(transparent, #000 12px); }
 .log > * { margin: 0 0 9px; max-width: 100ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .log .tool { color: var(--text-dim); padding-left: 16px; margin-bottom: 3px; }
 .log .you { color: var(--accent-on); }
 .log .ask { background: var(--vanilla); color: var(--text-on-fill); padding: 6px 10px; }
 .log .ask a { color: inherit; }
-.log .sys { color: var(--text-dim); text-align: center; border-top: var(--line); padding-top: 7px; margin-top: 12px; }
+.log .sys { color: var(--text-dim); text-align: center; }
 .log .block { border-left: 4px solid var(--grey-border); padding-left: 10px; }
-.say { display: flex; gap: 8px; align-items: flex-start; border-top: var(--line); padding: 8px 14px; opacity: 0.6; line-height: 21px; }
-.say:focus-within { opacity: 1; }
+.say { display: flex; gap: 8px; align-items: flex-start; border: var(--line); padding: 6px 12px; opacity: 0.6; line-height: 21px; }
+.say:focus-within { opacity: 1; border-color: var(--cream); }
+.say.focus-glow:focus-within { --focus-ring-width: 0px; }
 .say textarea { flex: 1; font: inherit; line-height: inherit; color: var(--accent-on); background: none; border: 0; padding: 0; resize: none; max-height: 30vh; box-shadow: none; transform: none; filter: none; }
 .crew { padding: 12px; overflow: auto; }
 .member { position: relative; display: flex; gap: 9px; align-items: center; width: 100%; padding: 3px 8px 10px; margin-bottom: 7px; background: var(--panel-row); border-color: var(--grey-border); }
@@ -98,10 +108,12 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .member.high .fill i { background: var(--vanilla); } .member.high .context { color: var(--vanilla); }
 
 .tasks { margin-top: 14px; padding: 0 8px; }
-/* plan mode: the frame breathes, and who does not plan steps back */
-.session.edge-pulse { --ambient-pulse-reach: 0px; --ambient-pulse-color: var(--cream); --ambient-pulse-min: 0.25; --ambient-pulse-max: 0.7; }
+/* plan mode: only the chat's own frame breathes, and who does not plan steps back. no second line,
+   and the light ends before the message line */
+.chat.edge-pulse { border-color: color-mix(in srgb, var(--cream) 60%, var(--grey-border)); --ambient-pulse-reach: 0px; --ambient-pulse-width: 0px; --ambient-pulse-blur: 10px; --ambient-pulse-spread: 0px; --ambient-pulse-color: var(--cream); --ambient-pulse-min: 0.25; --ambient-pulse-max: 0.75; }
+.chat.edge-pulse::before, .chat.edge-pulse::after { z-index: 1; }
 .member.resting { opacity: 0.55; }
-.decide { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; border-top: var(--line); padding: 8px 14px; color: var(--vanilla); }
+.decide { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 0 12px 12px; color: var(--vanilla); }
 .decide span { margin-right: auto; }
 .versions { margin-top: 14px; }
 .versions > .dim { padding: 0 8px 4px; }
@@ -113,15 +125,15 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .part { margin-top: 12px; }
 
 /* the command menu over the message line */
-.prompt { position: relative; }
-.commands { position: absolute; left: 6px; right: 6px; bottom: calc(100% + 6px); max-width: 620px; max-height: min(420px, 50vh); overflow: auto; background: var(--bg); border: 2px solid var(--cream); padding: 6px; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.5); z-index: 3; }
+.prompt { position: relative; margin: 0 var(--gap) var(--gap); }
+.commands { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); max-width: 620px; max-height: min(420px, 50vh); overflow: auto; background: var(--bg); border: 2px solid var(--cream); padding: 6px; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.5); z-index: 3; }
 .commands button { display: grid; grid-template-columns: minmax(auto, max-content) minmax(0, 1fr); gap: 16px; width: 100%; padding: 2px 8px; min-height: 28px; }
 .commands button .dim { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .commands .on, .menu .on { background: var(--accent-on); color: var(--accent-on-text); }
 .commands .on .dim, .menu .on .dim, .menu .on kbd { color: var(--text-on-accent-dim); }
 .commands .cap { padding: 2px 10px 6px; }
 
-#foot { grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 7px 12px; border-top: var(--line); min-height: 40px; align-items: center; z-index: 5; background: var(--bg); }
+#foot { grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 7px 12px; min-height: 40px; align-items: center; z-index: 5; background: var(--bg); }
 #foot .flash { color: var(--vanilla); }
 #start { grid-row: 1; display: grid; place-items: center; overflow: auto; padding: 20px; }
 
@@ -146,8 +158,7 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .opt.plain { width: 100%; }
 .opt.plain > div { align-items: center; padding-top: 5px; }
 .fresh { width: 100%; border-style: dashed; color: var(--text-dim); }
-.note .prompt { margin-top: 14px; border: var(--line); }
-.note .say { border-top: 0; }
+.note .prompt { margin: 14px 0 0; }
 .opt.on { border-color: var(--cream); }
 .opt > span { padding-top: 5px; color: var(--text-dim); }
 .opt > div { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -161,17 +172,17 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .net text { fill: var(--text); }
 
 @media (max-width: 900px) {
+  :root { --gap: 8px; }
   .session, .side-pair .session { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
   .rail { display: flex; gap: 6px; padding: 8px; }
   .rail .toggle, .rail .dim { display: none; }
   .entry { width: auto; margin: 0; flex: none; }
-  .session { --gap: 8px; }
   .commands { max-height: 40vh; }
   .crew { max-height: 30vh; }
   .top, .accounts { flex-wrap: wrap; }
 }
 @media (max-width: 600px) {
-  :root { --side-strip-left: 56px; --side-strip-right: 100px; }
+  :root { --gap: 6px; --side-strip-left: 56px; --side-strip-right: 100px; --side-handle: 34px; }
   .crumb, .strip-head .long { display: none; }
   .lane span { font-size: 8px; }
   .board { grid-template-columns: repeat(6, 190px); }
