@@ -4,6 +4,8 @@ codex refuses a schema with an optional property, so every property is required 
 string or list means "nothing"
 """
 
+import copy
+import difflib
 from typing import Any
 
 MAX_OBJECTIONS = 3
@@ -68,6 +70,32 @@ def talk_form(names: list[str]) -> dict[str, Any]:
 def planning_form(names: list[str]) -> dict[str, Any]:
     card = form(key=TEXT, title=TEXT, body=TEXT, after=many(TEXT), drop=BOOL)
     return form(**talk_form(names)["properties"], text=TEXT, cards=many(card), ready=BOOL)
+
+
+# left out, each of these can only mean "no" or "nothing". whether a finding blocks is not among them
+_UNSAID: dict[str, Any] = {
+    "needs_an_answer": False,
+    "drop": False,
+    "ready": False,
+    "after": [],
+    "cards": [],
+}
+
+
+def fill_in(value: Any, schema: dict[str, Any]) -> None:
+    """a misspelled field gets its name back, an unsaid one its value. z.ai's tool only asks for the
+    form, and glm wrote needs_answer for needs_an_answer, also when told"""
+    if schema["type"] == "array" and isinstance(value, list):
+        for item in value:
+            fill_in(item, schema["items"])
+    if schema["type"] == "object" and isinstance(value, dict):
+        for key, inner in schema["properties"].items():
+            strange = [name for name in value if name not in schema["properties"]]
+            if key not in value and (near := difflib.get_close_matches(key, strange, 1, 0.8)):
+                value[key] = value.pop(near[0])
+            if key not in value and key in _UNSAID:
+                value[key] = copy.copy(_UNSAID[key])
+            fill_in(value.get(key), inner)
 
 
 def misfit(value: Any, schema: dict[str, Any], where: str = "the reply") -> str | None:

@@ -438,3 +438,26 @@ def test_zai_without_a_network_is_given_up(lab):
     with pytest.raises(TurnFailed) as failed:
         lab.run(agent)
     assert failed.value.reason == "API_UNREACHABLE" and time.monotonic() - began < 15
+
+
+def test_a_field_that_can_only_mean_no_may_be_left_out(lab):
+    agent = lab.agent("zai")
+    asks = {"to": "codex", "text": "well?", "needs_answer": True}
+    said = {"messages": [{"to": "user", "text": "hello"}, asks], "text": ""}
+    lab.answers(zai(zai_text(json.dumps(said))))
+    home = str(lab.home / "repo")
+    form = forms.planning_form(["codex"])
+    given = lab.runner.run(lab.session, agent, "talk", form, home, {})
+    # nor is a misspelled one lost, as glm wrote it
+    assert given["messages"] == [
+        {"to": "user", "text": "hello", "needs_an_answer": False},
+        {"to": "codex", "text": "well?", "needs_an_answer": True},
+    ]
+    assert (given["cards"], given["ready"]) == ([], False)
+    # what a message says, or whether a finding blocks, is never guessed
+    for form, half, missing in (
+        (forms.talk_form([]), {"messages": [{"to": "user"}]}, "text"),
+        (forms.REVIEW, {"summary": "", "verdicts": [], "findings": [{"file": "a"}]}, "blocking"),
+    ):
+        forms.fill_in(half, form)
+        assert missing in forms.misfit(half, form)
