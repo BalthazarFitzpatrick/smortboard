@@ -85,6 +85,27 @@ class Crew:
         for project in self.store.projects():
             self.start_ready(project["id"])
 
+    def pause_all(self) -> int:
+        """stop every session at work on the whole board. returns how many were stopped"""
+        stopped = 0
+        for session in self.store.sessions():
+            if session["ended"]:
+                continue
+            if any(not agent["stopped"] for agent in self.store.agents(session["id"])):
+                self._stop(session["id"])
+                stopped += 1
+        return stopped
+
+    def resume_all(self) -> int:
+        """carry on every stopped session on the board. returns how many were resumed"""
+        resumed = 0
+        for session in self.store.sessions():
+            if session["ended"] or not self._stopped(session["id"]):
+                continue
+            self._resume(session["id"])
+            resumed += 1
+        return resumed
+
     def _go_on_after_restart(self, session: dict[str, Any]) -> None:
         said, _ = self.store.talk(session["id"])
         before = session["data"].get("restart") or {}
@@ -429,7 +450,7 @@ class Crew:
         """the fixed list. nothing else is passed on, and never to a lab's own command line"""
         known = {
             "hire": self._hire, "fire": self._fire, "model": self._model, "effort": self._effort,
-            "job": self._job, "rename": self._rename, "name": self._name, "skill": self._skill, "stop": self._stop, "team": self._team,
+            "job": self._job, "rename": self._rename, "name": self._name, "skill": self._skill, "stop": self._stop, "resume": self._resume, "team": self._team,
             "save": self._save, "planning": self._planning, "review": self._review,
             "plan": self._plan, "accept": self._accept, "reject": self._reject,
             "repair": self._repair, "turns": self._turns, "push": self._push,
@@ -632,6 +653,16 @@ class Crew:
                 self._runner.stop(session["vm"], agent["id"])
         if name:
             self._tell(session_id, f"{name} stopped. say something to it and it carries on.")
+
+    def _resume(self, session_id: str) -> None:
+        """clear a stop and carry on, the same as writing to it but without a message"""
+        agents = self.store.agents(session_id)
+        if not any(agent["stopped"] for agent in agents):
+            raise Refused("nothing here is stopped")
+        for agent in agents:
+            self.store.set_agent(agent["id"], stopped=0)
+        self._tell(session_id, "carrying on.")
+        self._wake(session_id)
 
     def _team(self, session_id: str, name: str) -> None:
         found = teams.listed(self.store).get(name)

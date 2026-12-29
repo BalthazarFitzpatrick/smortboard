@@ -74,6 +74,8 @@ class Api:
             ("GET", f"/api/sessions/{_ID}/messages", self.messages),
             ("POST", f"/api/sessions/{_ID}/say", self.say),
             ("POST", f"/api/sessions/{_ID}/command", self.command),
+            ("POST", "/api/board/pause", lambda b, q: {"stopped": crew.pause_all()}),
+            ("POST", "/api/board/resume", lambda b, q: {"resumed": crew.resume_all()}),
             ("GET", rf"/api/sessions/{_ID}/plans/(\d+)", self.show_plan),
             ("POST", "/api/settings", self.set_setting),
             ("POST", "/api/accounts", self.add_account),
