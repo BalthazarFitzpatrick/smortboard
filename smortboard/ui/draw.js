@@ -8,6 +8,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const kilo = n => n < 1000 ? `${n}` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}m`;
 const tag = name => `<span class="name-tag">${esc(name)}</span>`;
 const key = (k, text) => `<span><kbd>${k}</kbd> ${text}</span>`;
+// these two take the mouse as well: nothing on an open panel closes it
+const slideKey = (k, text, run) => `<button class="plain" data-do="${run}"><kbd>${k}</kbd> ${text}</button>`;
 
 // one plain sign per lab, drawn here. not their logos
 const SIGNS = {
@@ -54,8 +56,8 @@ const FLOOR = `<div class="stage">
       <dt><kbd>/</kbd></dt><dd>do or find anything. <span class="cream">/help</span> has recipes, step by step</dd>
       <dt><kbd>@</kbd></dt><dd>write to one agent. to all of them: just write</dd></dl>${LINE}</div></div>
     <div class="side-panel side-left"><div class="side-body"><div class="boarding"><div class="board" data-zone="board"></div>${LINE}</div></div>
-      <div class="side-strip"><button class="side-handle" data-do="Comma" aria-label="slide the board back"><kbd>,</kbd><span>←</span></button><div class="side-summary"></div></div></div>
-    <div class="side-panel side-right"><div class="side-strip"><button class="side-handle" data-do="Period" aria-label="slide the session back"><kbd>.</kbd><span>→</span></button><div class="side-summary"></div></div>
+      <div class="side-strip"><div class="side-summary"></div></div></div>
+    <div class="side-panel side-right"><div class="side-strip"><div class="side-summary"></div></div>
       <div class="side-body"><div class="session">
         <div class="rail" data-zone="rail"></div>
         <div class="chat focus-glow focus-glow-soft" data-zone="mid" data-k="chat" tabindex="-1">
@@ -286,7 +288,8 @@ function focusNow() {
 
 function drawFoot() {
   const p = project();
-  foot.innerHTML = (online ? '' : '<span class="flash">no connection to smortboard. is it still running?</span>') + (flashText ? `<span class="flash">${esc(flashText)}</span>` : '') + (p ? footKeys(p) : '');
+  // left alone when nothing changed: a redraw between press and release would swallow the click
+  put(foot, (online ? '' : '<span class="flash">no connection to smortboard. is it still running?</span>') + (flashText ? `<span class="flash">${esc(flashText)}</span>` : '') + (p ? footKeys(p) : ''));
 }
 // controls that enter presses; on anything else in a session it starts a message
 const PRESS = /^(cardof|talk|new|plan:.*|ver:.*)$/;
@@ -294,7 +297,7 @@ function footKeys(p) {
   if (floors.isOverview()) return key('↑ ↓', 'pick a project') + key('enter', 'go in') + key('space', 'what i can do here') + key('esc', 'back');
   if (typing && lineList()) return key('↑ ↓', 'choose') + key('enter', 'take it') + key('esc', 'back');
   if (typing) return (talking() ? key('enter', 'send') + key('shift enter', 'new line') : '') + key('esc', 'stop writing');
-  const on = look().focus, shut = isShut(), panels = key(',', 'board') + key('.', 'session') + key('shift ↑ ↓', 'project');
+  const on = look().focus, shut = isShut(), panels = slideKey(',', 'board', 'Comma') + slideKey('.', 'session', 'Period') + key('shift ↑ ↓', 'project');
   if (shut) return panels + key('/', 'do or find anything');
   const verb = on === 'card:new' ? 'write one' : inBoard() ? 'its session' : /^ver:/.test(on) ? 'read it' : PRESS.test(on) || !session() ? 'press' : 'write';
   return key('← ↑ ↓ →', 'move') + key('enter', verb) + key('space', 'what i can do here') + key('/', 'do or find anything') + (talking() ? key('@', 'someone') : '') + key('esc', 'back') + panels;
