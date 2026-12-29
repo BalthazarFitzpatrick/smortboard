@@ -8,6 +8,7 @@ import pytest
 
 from smortboard.crew import teams
 from smortboard.crew.crew import Refused
+from smortboard.crew.turns import TurnFailed
 from tests.fakes import git, make_repo
 
 
@@ -353,3 +354,64 @@ def test_a_repo_on_a_server_needs_no_login_in_the_container(table, tmp_path):
     crew.join()
     assert store.session(new)["state"] == "idle" and len(script.turns) == 1
     assert "needs-a-login" in git(store.session(new)["workdir"], "remote", "get-url", "origin")
+
+
+@pytest.mark.posix_only
+@pytest.mark.parametrize("mode", ["work", "plan"])
+def test_turn_based_off_lets_all_answer_before_they_react(table, mode):
+    together, rounds = threading.Barrier(3, timeout=10), {}
+
+    def answer(agent, task, workdir):
+        name = agent["name"]
+        rounds[name] = rounds.get(name, 0) + 1
+        if rounds[name] == 1:
+            # breaks unless all three are at it at the same time
+            together.wait()
+            assert "at this very moment" in task and "read theirs right after" in task
+            return reply(("user", f"{name} thinks so", name == "partner"))
+        assert "at this very moment" not in task
+        return reply() if mode == "work" else {**reply(), "text": "", "cards": [], "ready": False}
+
+    crew, store, sid, script, _ = table(answer)
+    crew.command(sid, "hire", ["codex", "gpt-6.2-sol"])
+    crew.command(sid, "hire", ["codex", "gpt-6.2-sol"])
+    if mode == "plan":
+        crew.command(sid, "job", ["builder", "builds-plans"])
+        crew.command(sid, "plan", [])
+    crew.command(sid, "turns", ["off"])
+    crew.say(sid, "what do you think?")
+    crew.join()
+    assert set(rounds.values()) == {2} and len(script.turns) == 6
+    assert sorted(m["author"] for m in store.messages(sid) if m["kind"] == "say") == [
+        "builder", "partner-2",
+    ]  # fmt: skip
+    # the partner asked something, and its second turn does not take that back
+    assert store.session(sid)["state"] == "waiting"
+    assert store.session(sid)["data"]["asking"] == ["partner"]
+    with pytest.raises(Refused, match="on or off"):
+        crew.command(sid, "turns", ["maybe"])
+
+
+@pytest.mark.posix_only
+def test_one_that_fails_does_not_cost_the_answers_of_the_others(table):
+    down = [True]
+
+    def answer(agent, task, workdir):
+        if agent["name"] == "partner" and down[0]:
+            raise TurnFailed(agent, "CRASH", "no")
+        return reply(("user", "fine", False)) if "at this very moment" in task else reply()
+
+    crew, store, sid, script, _ = table(answer)
+    crew.command(sid, "hire", ["codex", "gpt-6.2-sol"])
+    crew.command(sid, "turns", ["off"])
+    crew.say(sid, "well?")
+    crew.join()
+    assert [m["author"] for m in store.messages(sid) if m["kind"] == "say"] == ["builder"]
+    data = store.session(sid)["data"]
+    assert (data["hold"], data["waiting"]) == ("CRASH", ["partner", "builder"])
+    down[0] = False
+    crew.command(sid, "turns", ["on"])
+    crew.say(sid, "go", "partner")
+    crew.join()
+    assert [turn[0] for turn in script.turns[-2:]] == ["partner", "builder"]
+    assert store.session(sid)["state"] == "idle"

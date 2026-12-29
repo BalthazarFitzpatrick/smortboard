@@ -334,6 +334,22 @@ def test_a_question_shows_whoever_is_picked(page, api):
     page.see(".log .ask", "the container broke")
 
 
+def test_turn_based_is_a_switch_on_a_session_without_a_card(page, api):
+    shop, _, _ = seed(api, page)
+    made = api.crew.new_session(shop["id"])
+    page.until(f"board.projects[0].sessions.some(s => s.id === '{made['id']}')")
+    page.tab.evaluate(f"look().open = '{made['id']}'; drawAll()")
+    page.press(".", "Space")
+    page.see(".menu", "on, one after another")
+    page.shot("turns")
+    page.press("b")
+    page.until("session().at_once && !pop")
+    page.press("Space")
+    page.see(".menu", "off, all answer at once")
+    page.press("b")
+    page.until("!session().at_once")
+
+
 def test_focus_shows_only_what_is_said_to_the_user(page, api):
     _, _, session = seed(api, page)
     api.store.add_message(session["id"], "say", "builder", "it is done", "you")

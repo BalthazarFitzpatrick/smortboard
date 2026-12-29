@@ -218,6 +218,17 @@ TALK = """answer with zero or more messages. `to` is an agent's name, everyone, 
 {how}"""
 TOGETHER = "you work on one thing together: build on what the others said, or say what is wrong."
 
+AT_ONCE = """the others answer the user at this very moment and you cannot see what they say. give your own
+view, to the user. you read theirs right after and can react then, so ask them nothing now."""
+
+# in a round where all answer at once nobody changes the plan, or it would be written several times
+PLAN_LATER = """
+
+the plan as it stands is below. you can change it in your next turn, not in this one.
+<plan>
+{plan}
+</plan>"""
+
 PLANNING = """{talk}
 
 besides talking you write the plan: one text, and the cards that come out of it. the user reads
