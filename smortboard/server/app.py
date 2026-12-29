@@ -64,6 +64,7 @@ class Api:
             ("POST", f"/api/projects/{_ID}/approve", self.approve_plan),
             ("PATCH", f"/api/cards/{_ID}", self.edit_card),
             ("DELETE", f"/api/cards/{_ID}", self.remove_card),
+            ("DELETE", f"/api/sessions/{_ID}", lambda b, q, i: self.crew.delete(i)),
             ("POST", f"/api/cards/{_ID}/open", lambda b, q, i: crew.open_card(i)),
             ("POST", f"/api/cards/{_ID}/accept", lambda b, q, i: crew.accept(i)),
             ("POST", f"/api/cards/{_ID}/reject", lambda b, q, i: crew.reject(i)),

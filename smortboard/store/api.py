@@ -159,6 +159,12 @@ class Store:
         self.on_change(None)
         return row
 
+    def remove_session(self, session_id: str) -> None:
+        self.session(session_id)
+        with self._lock:
+            self._db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        self.on_change(None)
+
     def remove_project(self, project_id: str) -> None:
         self.project(project_id)
         with self._lock:

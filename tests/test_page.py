@@ -136,7 +136,7 @@ def test_first_project_first_card_first_message(page, api):
     page.shot("fresh")
     page.tab.keyboard.type("/new ses")
     page.press("Enter")
-    page.see(".head", "session-2")
+    page.see(".head", "session-1")
     page.focus("chat")
     page.tab.keyboard.type("hi there")
     page.press("Enter")
@@ -493,7 +493,7 @@ def test_unsent_text_stays_with_its_session(page, api):
     page.press("Escape", "ArrowLeft", "ArrowDown")
     page.focus("new")
     page.press("Enter")
-    page.see(".head", "session-2")
+    page.see(".head", "session-1")
     assert line.input_value() == ""
     page.press("ArrowLeft", "ArrowUp")
     page.see(".head", "a card in attention")
@@ -646,3 +646,22 @@ def test_the_recipe_for_a_team_works_as_written(page, api):
         ("anthropic", "claude-opus-5-6", "both"),
         ("anthropic", "claude-sonnet-5-6", "reviews"),
     ]
+
+
+def test_a_session_and_a_plan_talk_can_be_deleted(page, api):
+    shop, _, _ = seed(api, page)
+    made = api.crew.new_session(shop["id"])
+    api.crew.open_plan(shop["id"])
+    page.until(f"project().sessions.some(s => s.id === '{made['id']}')")
+    for name in (made["name"], "plan"):
+        page.tab.evaluate(
+            "name => { look().session = true; look().board = false;"
+            " look().open = project().sessions.find(s => s.name === name).id; drawAll(); }",
+            name,
+        )
+        page.focus("chat")
+        page.press("Space", "d")
+        page.see(".menu", f"delete {name}")
+        page.press("y")
+        page.until(f"!project().sessions.some(s => s.name === '{name}')")
+    assert [s["card_id"] is None for s in api.store.sessions(shop["id"])] == [False]
