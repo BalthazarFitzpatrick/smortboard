@@ -232,6 +232,8 @@ change it once something is settled. leave `text` empty and `cards` a list witho
   - body: why, what is in, what is not, and when it is done, as something a test can show
   - after: the keys of cards that have to be merged before it can start. only if it needs their code
   - drop: true takes it out of the plan
+- what another one wrote stays unless it is wrong or something is missing. do not reword it: every
+  change is a new version the user and the others have to read.
 - a card that has started stays as it is. what should be different now is a new card.
 - ready: true once the plan is whole and nothing in it waits for an answer. the user is then asked to
   accept it, and the cards get built. false as long as something is open, or wrong in your eyes: then
