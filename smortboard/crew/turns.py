@@ -31,8 +31,10 @@ _LAUNCH = (
     'grep -qaE "claude|codex|opencode" "/proc/$old/cmdline" 2>/dev/null && kill -TERM "$old"; '
     'echo $$ > "$f"; exec "$@"'
 )
+# paused first, or it could start one more child between the two kills, and that one would live on
 _KILL = (
-    'p=$(cat "$HOME/.smortboard/$1.pid" 2>/dev/null) && pkill -TERM -P "$p"; kill -TERM "$p"; true'
+    'p=$(cat "$HOME/.smortboard/$1.pid" 2>/dev/null) || exit 0; kill -STOP "$p"; '
+    'pkill -TERM -P "$p"; kill -TERM "$p"; kill -CONT "$p"; true'
 )
 
 Check = Callable[[dict[str, Any]], str | None]

@@ -179,6 +179,13 @@ send waits in its session.
 finished plans and questions. steps and the talk among the agents are hidden, not lost: `/focus` again
 shows them. it counts for every session in this browser.
 
+## one after another, or all at once
+
+a message to everyone is answered turn by turn: each one reads what the others said first. `space` `b` on
+a session without a card, or `/turn based`, turns that off. then all answer at the same time, without
+seeing each other, and after that each gets one more turn to react and to change the plan. you get
+separate opinions sooner, for about twice the turns. it counts from your next message, in that session.
+
 ## naming, ending and deleting a session
 
 `space` `n` on a session gives it another name. its branch and container keep theirs.

@@ -432,7 +432,7 @@ class Crew:
             "job": self._job, "rename": self._rename, "name": self._name, "skill": self._skill, "stop": self._stop, "team": self._team,
             "save": self._save, "planning": self._planning, "review": self._review,
             "plan": self._plan, "accept": self._accept, "reject": self._reject,
-            "repair": self._repair,
+            "repair": self._repair, "turns": self._turns,
             "end": lambda sid: self.end(sid),
         }  # fmt: skip
         if name not in known:
@@ -456,6 +456,16 @@ class Crew:
         room.save(hold=None)
         self.store.set_session(session_id, state="idle")
         self._get_ready(session_id)
+
+    def _turns(self, session_id: str, based: str) -> None:
+        """turn based or not: what happens with a message to everyone in a session without a card"""
+        if based not in ("on", "off"):
+            raise Refused("turn based is on or off")
+        if self.store.session(session_id)["card_id"]:
+            raise Refused("a card has its own order: build, test, review")
+        self.room(session_id).save(at_once=based == "off")
+        how = "one after another" if based == "on" else "all at once, then they react in turn"
+        self._tell(session_id, f"turn based is {based}. a message to everyone is answered {how}.")
 
     def _tell(self, session_id: str, text: str) -> None:
         self.store.add_message(session_id, "sys", "smortboard", text)
