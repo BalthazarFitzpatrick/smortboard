@@ -56,10 +56,13 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .slip .t { color: var(--cream); line-height: 1.35; overflow-wrap: anywhere; }
 .slip .f { display: flex; justify-content: space-between; gap: 6px; border-top: var(--line); margin-top: 8px; padding-top: 6px; color: var(--c, var(--text-dim)); }
 
-/* the session: list, chat, roster */
-.session { height: 100%; display: grid; grid-template-columns: fit-content(22%) minmax(0, 1fr) 244px; }
-.side-pair .session { grid-template-columns: fit-content(22%) minmax(0, 1fr) 228px; }
-.rail { border-right: var(--line); padding: 12px; overflow: auto; }
+/* the session: list, chat and roster float on the panel, all with the same gap */
+.session { --gap: 12px; height: 100%; display: grid; gap: var(--gap); padding: var(--gap); grid-template-columns: fit-content(22%) minmax(0, 1fr) 252px; }
+.rail, .chat, .crew { border: var(--line); background: var(--bg); }
+/* its own frame lights up, not a second one inside it */
+.chat.focus-glow:focus { border-color: var(--cream); --focus-ring-width: 0px; }
+.side-pair .session { grid-template-columns: fit-content(22%) minmax(0, 1fr) 236px; }
+.rail { padding: 12px; overflow: auto; }
 .rail .toggle { width: 100%; margin-top: 8px; }
 .entry { display: flex; gap: 8px; align-items: center; width: 100%; margin-bottom: 6px; }
 .entry span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -84,7 +87,7 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .say { display: flex; gap: 8px; align-items: flex-start; border-top: var(--line); padding: 8px 14px; opacity: 0.6; line-height: 21px; }
 .say:focus-within { opacity: 1; }
 .say textarea { flex: 1; font: inherit; line-height: inherit; color: var(--accent-on); background: none; border: 0; padding: 0; resize: none; max-height: 30vh; box-shadow: none; transform: none; filter: none; }
-.crew { border-left: var(--line); padding: 12px 9px; overflow: auto; }
+.crew { padding: 12px; overflow: auto; }
 .member { position: relative; display: flex; gap: 9px; align-items: center; width: 100%; padding: 3px 8px 10px; margin-bottom: 7px; background: var(--panel-row); border-color: var(--grey-border); }
 .member.all { padding: 4px 8px; }
 .member.on { border-color: var(--cream); }
@@ -159,10 +162,12 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 
 @media (max-width: 900px) {
   .session, .side-pair .session { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-  .rail { display: flex; gap: 6px; border: 0; border-bottom: var(--line); padding: 8px; }
+  .rail { display: flex; gap: 6px; padding: 8px; }
   .rail .toggle, .rail .dim { display: none; }
   .entry { width: auto; margin: 0; flex: none; }
-  .crew { border: 0; border-top: var(--line); max-height: 30vh; }
+  .session { --gap: 8px; }
+  .commands { max-height: 40vh; }
+  .crew { max-height: 30vh; }
   .top, .accounts { flex-wrap: wrap; }
 }
 @media (max-width: 600px) {
