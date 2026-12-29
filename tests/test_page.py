@@ -188,6 +188,24 @@ def test_arrows_walk_the_open_panels_in_screen_order(page, api):
     assert set(page.tab.evaluate(gaps)) == {12}
 
 
+def test_a_panel_open_alone_stands_whole_and_two_run_off_the_sides(page, api):
+    seed(api, page)
+    edges = """(() => {
+      const box = q => document.querySelector('.floor-current ' + q).getBoundingClientRect();
+      const [left, right] = [box('.side-left'), box('.side-right')];
+      return [left.left, right.left - left.right, innerWidth - right.right].map(Math.round);
+    })()"""
+    page.press(",")
+    page.see(".side-left.side-open")
+    page.until(f"{edges}.slice(0, 2).join() === '12,12'")
+    page.press(".")
+    page.see(".side-pair")
+    page.until(f"{edges}.join() === '-2,12,-2'")
+    page.press(",")
+    page.until("!look().board && look().session")
+    page.until(f"{edges}.slice(1).join() === '12,12'")
+
+
 def test_question_command_menu_and_dialogs(page, api):
     seed(api, page)
     page.press(".")
@@ -649,7 +667,8 @@ def test_a_panel_closed_by_mouse_leaves_the_keys_alive(page, api):
     seed(api, page)
     page.press(",", ".", "Enter")
     page.tab.keyboard.type("draft")
-    page.tab.locator(".floor-current .side-right .side-handle").click()
+    page.press("Escape")
+    page.tab.locator("#foot [data-do=Period]").click()
     page.until("!typing && look().focus.startsWith('card:')")
     before = page.tab.evaluate("look().card")
     page.press("ArrowRight")
