@@ -28,7 +28,7 @@ _STEP = re.compile(r"\bstep (\d+) done\b")
 _LAUNCH = (
     'f="$HOME/.smortboard/$SMORTBOARD_AGENT.pid"; mkdir -p "$HOME/.smortboard"; '
     'old=$(cat "$f" 2>/dev/null); [ -n "$old" ] && '
-    'grep -qaE "claude|codex" "/proc/$old/cmdline" 2>/dev/null && kill -TERM "$old"; '
+    'grep -qaE "claude|codex|opencode" "/proc/$old/cmdline" 2>/dev/null && kill -TERM "$old"; '
     'echo $$ > "$f"; exec "$@"'
 )
 _KILL = (
@@ -282,8 +282,8 @@ class TurnRunner:
                         on_step(int(number))
                 elif event.kind == "limits":
                     self._windows(agent, event.data["windows"])
-                elif event.kind == "bad_login":
-                    # it would only retry the dead login for another minute and a half
+                elif event.kind in ("bad_login", "give_up"):
+                    # it would only go on trying, a dead login for another minute and a half
                     self._kill(session["vm"], agent["id"], proc)
 
     def _line(self, session: dict[str, Any], agent: dict[str, Any], text: str) -> None:

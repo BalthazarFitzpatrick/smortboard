@@ -165,6 +165,15 @@ def test_a_repo_skill_that_is_a_link_out_of_the_repo_is_not_there(home, tmp_path
     assert skills.listed(home.path) == [] and skills.read(home.path, "private") is None
 
 
+def test_smortboards_own_folder_has_skills_for_every_project(home):
+    ours = kit.user_file().parent / "skills"
+    skill(ours, "port", ">-\n  for all\n  of them")
+    skill(ours, "report", "for all")
+    skill(home.repo / ".claude/skills", "report", "of the repo")
+    found = {row["name"]: row["about"] for row in skills.listed(home.path)}
+    assert found == {"port": "for all", "report": "of the repo"}
+
+
 # ---- the script inside the vm
 
 

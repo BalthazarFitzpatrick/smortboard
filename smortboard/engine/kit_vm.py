@@ -55,6 +55,9 @@ _INDEX = (
     # a broken index would fail for good, and be copied to the others
     "|| { rm -rf .codegraph; exit 1; }"
 )
+_PLUGIN = json.dumps(
+    {"name": "smortboard", "version": "1.0.0", "type": "module", "main": "index.js"}
+)
 _NO_TELEMETRY = {"CODEGRAPH_TELEMETRY": "0", "DO_NOT_TRACK": "1"}
 
 
@@ -133,6 +136,10 @@ class KitVm:
             self._put(f"{root}/settings.json", settings)
             if codex_home:
                 self._put(f"{codex_home}/hooks.json", settings)
+            # opencode takes no command as a hook, only a plugin in a folder of its own
+            self._put(f"{root}/opencode/package.json", _PLUGIN)
+            plugin = Path(kit_hook.__file__).with_name("kit_plugin.js")
+            self._put(f"{root}/opencode/index.js", plugin.read_text(encoding="utf-8"))
         return TurnKit(root, tuple(servers), bool(rules))
 
     def _put(self, path: str, text: str) -> None:

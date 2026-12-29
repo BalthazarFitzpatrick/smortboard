@@ -47,15 +47,18 @@ def member(lab: str, job: str) -> dict[str, Any]:
 
 
 def _premade() -> dict[str, dict[str, Any]]:
-    """the last lab builds and the others take turns beside it, so two labs check each other"""
+    """codex builds where there is one, else the last lab. the others take turns beside it, the
+    builder's own lab last, so different labs check each other"""
     labs = ready_labs()
+    first = "openai" if "openai" in labs else labs[-1]
+    beside = [*(lab for lab in labs if lab != first), first]
     return {
         name: {
             "planning": planning,
             "reviewing": reviewing,
             "agents": [
-                member(labs[-1], "builds"),
-                *(member(labs[i % len(labs)], "both") for i in range(others)),
+                member(first, "builds"),
+                *(member(beside[i % len(beside)], "both") for i in range(others)),
             ],
         }
         for name, (others, planning, reviewing) in _PREMADE.items()

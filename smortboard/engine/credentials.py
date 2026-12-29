@@ -17,6 +17,7 @@ from typing import Any
 from smortboard import profiles
 from smortboard.engine.cred_helper import jwt_claims
 from smortboard.engine.vm import SecretSpec
+from smortboard.labs import opencode
 
 # far enough out that codex never refreshes on its own: the host does that instead
 PLACEHOLDER_LIFE = 10 * 365 * 86400
@@ -62,6 +63,8 @@ def deliver(lab: str, name: str, now: float | None = None) -> Delivery:
         return _claude(name, path)
     if lab == "openai" and kind == "auth_json":
         return _chatgpt(name, path, time.time() if now is None else now)
+    if lab == "zai":
+        return _zai(name, path)
     raise CredentialUnsupported(f"{lab} {kind} credentials cannot run in a vm yet")
 
 
@@ -73,6 +76,15 @@ def _claude(name: str, path: Path) -> Delivery:
     )
     env = {"CLAUDE_CODE_OAUTH_TOKEN": secret.placeholder}
     return Delivery(lab="anthropic", profile=name, secret=secret, env=env)
+
+
+def _zai(name: str, path: Path) -> Delivery:
+    secret = SecretSpec(
+        placeholder=f"sbx-cs-{secrets.token_hex(16)}",
+        hosts=(opencode.HOST,),
+        command=helper_command("oauth", path),
+    )
+    return Delivery("zai", name, secret, {opencode.KEY_ENV: secret.placeholder})
 
 
 def _chatgpt(name: str, path: Path, now: float) -> Delivery:

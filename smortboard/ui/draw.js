@@ -13,6 +13,7 @@ const key = (k, text) => `<span><kbd>${k}</kbd> ${text}</span>`;
 const SIGNS = {
   claude: '<path d="M9 1v16M1 9h16M3.3 3.3l11.4 11.4M14.7 3.3L3.3 14.7"/>',
   codex: '<path d="M9 1.5l6.5 3.75v7.5L9 16.5l-6.5-3.75v-7.5z"/>',
+  zai: '<path d="M3 3h12L3 15h12"/>',
 };
 const sign = lab => `<svg class="sign" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" role="img" aria-label="${esc(lab)}">${SIGNS[lab] || '<path d="M3 3h12v12H3z"/>'}</svg>`;
 

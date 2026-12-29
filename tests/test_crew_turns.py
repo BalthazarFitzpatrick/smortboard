@@ -14,6 +14,7 @@ from smortboard.crew import room as rooms
 from smortboard.crew.room import Room
 from smortboard.crew.turns import TurnFailed, TurnRunner
 from smortboard.engine.vm import VmSpec
+from smortboard.labs.base import TurnKit
 from smortboard.store import Store
 from tests.fakes import FolderDriver, deliver, make_repo
 
@@ -23,6 +24,7 @@ SCHEMA = forms.form(word=forms.TEXT)
 # each run keeps its prompt and argv, then prints the next prepared answer
 TOOL = """#!/bin/sh
 n=$(ls "$HOME" | grep -c "^prompt-"); cat > "$HOME/prompt-$n"; printf '%s\\n' "$@" > "$HOME/argv-$n"
+printf %s "$OPENCODE_CONFIG_CONTENT" > "$HOME/settings-$n"
 . "$HOME/answer-$n"
 """
 
@@ -31,7 +33,7 @@ class Lab:
     def __init__(self, tmp_path) -> None:
         tools = tmp_path / "bin"
         tools.mkdir()
-        for name in ("claude", "codex"):
+        for name in ("claude", "codex", "opencode"):
             (tools / name).write_text(TOOL)
             (tools / name).chmod(0o755)
         repo = make_repo(tmp_path / "repo")
@@ -358,3 +360,79 @@ def test_a_stop_while_the_kit_is_prepared_counts(lab, room, monkeypatch):
     monkeypatch.setattr(room, "_extras", slow)
     with pytest.raises(rooms.Hold, match="stopped"):
         room.turn(agent, "t", SCHEMA)
+
+
+# ---- z.ai, whose tool prints what opencode 2.7.0 printed (s17)
+
+
+def zai(*parts, thread="ses_1", tokens=None):
+    used = tokens or {"input": 60, "output": 20, "reasoning": 5, "cache": {"read": 40, "write": 0}}
+    end = {"type": "step_finish", "part": {"reason": "stop", "tokens": used}}
+    rows = [{**row, "sessionID": thread} for row in (*parts, end)]
+    return "".join(f"cat <<'X'\n{json.dumps(row)}\nX\n" for row in rows)
+
+
+def zai_text(text):
+    return {"type": "text", "part": {"text": text}}
+
+
+def zai_tool(tool, **given):
+    return {"type": "tool_use", "part": {"tool": tool, "state": {"input": given}}}
+
+
+def zai_error(kind, message="no"):
+    return {"type": "error", "error": {"type": kind, "message": message}}
+
+
+def test_zai_reply_tools_and_tokens(lab):
+    agent = lab.agent("zai")
+    tools = (zai_tool("shell", command="ls"), zai_tool("codegraph_codegraph_explore", query="x"))
+    ready = TurnKit("/kit", ({"name": "codegraph", "command": ["codegraph"], "env": {}},), True)
+    lab.answers(zai(zai_text("looking"), *tools, zai_text('```json\n{"word": "x"}\n```')))
+    assert lab.run(agent, kit=ready) == {"word": "x"}
+    said = [m["text"] for m in lab.store.messages(lab.session["id"])]
+    assert said == ["looking", "ran ls", "used mcp__codegraph__codegraph_explore"]
+    row = lab.store.agent(agent["id"])
+    assert (row["tokens"], row["thread"]) == (85, "ses_1")
+    assert lab.argv(0)[-1] == "zai-coding-plan/m#low"
+    given = json.loads((lab.home / "settings-0").read_text())
+    assert given["plugins"] == [{"package": "/kit/opencode", "options": {"servers": ["codegraph"]}}]
+    assert {"action": "codegraph_*", "resource": "*", "effect": "allow"} in given["permissions"]
+    assert '"word"' in given["agents"]["smortboard"]["system"]
+
+
+def test_zai_continues_only_a_session_that_is_still_there(lab):
+    agent = lab.agent("zai")
+    base = lab.home / ".local/share/opencode"
+    base.mkdir(parents=True)
+    (base / "opencode.db-wal").write_bytes(b"\0ses_1\0")
+    lab.answers(*[zai(zai_text('{"word": "x"}'))] * 3)
+    lab.say("you", "you", "first order")
+    lab.run(agent)
+    lab.run(agent)
+    assert lab.argv(1)[-2:] == ["--session", "ses_1"] and "first order" not in lab.prompt(1)
+    (base / "opencode.db-wal").unlink()
+    lab.run(agent)
+    assert "--session" not in lab.argv(2) and "first order" in lab.prompt(2)
+
+
+@pytest.mark.parametrize(
+    ("kind", "reason"),
+    [("provider.auth", "BAD_LOGIN"), ("provider.quota", "USAGE_LIMIT"), ("provider.x", "CRASH")],
+)
+def test_zai_errors_come_with_exit_code_0(lab, kind, reason):
+    agent = lab.agent("zai")
+    lab.answers(zai(zai_error(kind)), zai(zai_error(kind)))
+    with pytest.raises(TurnFailed) as failed:
+        lab.run(agent)
+    assert failed.value.reason == reason
+
+
+def test_zai_without_a_network_is_given_up(lab):
+    agent = lab.agent("zai")
+    wait = {"type": "retry", "attempt": 6, "error": {"type": "provider.transport", "message": "no"}}
+    lab.answers(zai(wait) + "sleep 20\n")
+    began = time.monotonic()
+    with pytest.raises(TurnFailed) as failed:
+        lab.run(agent)
+    assert failed.value.reason == "API_UNREACHABLE" and time.monotonic() - began < 15

@@ -113,3 +113,11 @@ def test_unsupported_kinds_are_refused():
     profiles.add_profile("k1", "fake-api-key-value", lab="openai", kind="api_key")
     with pytest.raises(CredentialUnsupported):
         deliver("openai", "k1")
+
+
+def test_zai_gets_a_placeholder_for_its_own_host_only():
+    profiles.add_login("z1", " fake-zai-key \n", "zai")
+    delivery = deliver("zai", "z1")
+    assert delivery.secret.hosts == ("api.z.ai",)
+    assert delivery.env == {"SMORTBOARD_ZAI_KEY": delivery.secret.placeholder}
+    assert "fake-zai-key" not in repr(delivery)

@@ -31,5 +31,13 @@
    {"id": "gpt-6-sol", "label": "gpt-6 sol", "tier": "standard", "effort_levels": ["none", "low", "medium", "high", "xhigh", "max"], "default_effort": "medium"},
    {"id": "gpt-6-luna", "label": "gpt-6 luna", "tier": "light", "effort_levels": ["none", "low", "medium", "high", "xhigh", "max"], "default_effort": "medium"}
   ]
+ },
+ "zai": {
+  "adapter": "opencode",
+  "models": [
+   {"id": "glm-5.4", "label": "glm 5.4", "tier": "standard", "prefer_for": ["builder", "partner"], "effort_levels": ["low", "high", "max"], "default_effort": "high"},
+   {"id": "glm-5.3", "label": "glm 5.3", "tier": "standard", "effort_levels": ["low", "high", "max"], "default_effort": "high"},
+   {"id": "glm-5.3-flash", "label": "glm 5.3 flash", "tier": "light", "effort_levels": ["low", "high", "max"], "default_effort": "low"}
+  ]
  }
 }
