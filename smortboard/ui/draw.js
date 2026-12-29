@@ -288,7 +288,8 @@ function focusNow() {
 
 function drawFoot() {
   const p = project();
-  foot.innerHTML = (online ? '' : '<span class="flash">no connection to smortboard. is it still running?</span>') + (flashText ? `<span class="flash">${esc(flashText)}</span>` : '') + (p ? footKeys(p) : '');
+  // left alone when nothing changed: a redraw between press and release would swallow the click
+  put(foot, (online ? '' : '<span class="flash">no connection to smortboard. is it still running?</span>') + (flashText ? `<span class="flash">${esc(flashText)}</span>` : '') + (p ? footKeys(p) : ''));
 }
 // controls that enter presses; on anything else in a session it starts a message
 const PRESS = /^(cardof|talk|new|plan:.*|ver:.*)$/;
