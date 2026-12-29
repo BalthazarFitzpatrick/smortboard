@@ -198,7 +198,8 @@ def test_mistakes_get_an_answer(api, project):
 
 def test_a_project_leaves_the_board_and_not_the_disk(api, project):
     api("POST", f"/api/projects/{project['id']}/sessions")
-    assert api("DELETE", f"/api/projects/{project['id']}")[0] == 200
+    status, said = api("DELETE", f"/api/projects/{project['id']}")
+    assert status == 200, said
     assert api("GET", "/api/state")[1]["projects"] == []
     assert (api.repo / "a.py").exists()
 

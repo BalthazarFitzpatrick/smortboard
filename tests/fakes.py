@@ -75,7 +75,12 @@ class FolderDriver:
         return self.sources[name]
 
     def remove(self, name) -> None:
-        shutil.rmtree(self.vms.pop(name))
+        home = self.vms.pop(name)
+        for path in home.rglob("*"):
+            # git keeps its objects read only, and windows does not delete those
+            if path.is_file() and not path.is_symlink():
+                path.chmod(0o600)
+        shutil.rmtree(home)
 
     def set_secret(self, name, secret) -> None:
         self.secrets[name].append(secret)
