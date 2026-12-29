@@ -10,8 +10,8 @@ gets built. the frame of the session breathes until it is off again.
 - **who plans.** at least one agent has to be a planner, all of them can be. tick it in the team window
   (`space` `t`) or on an agent (`space` `l`). a session that builds a card has its own planning, so plan
   mode runs in the others.
-- **the plan is ready** once every planner has read the last version and nothing is open. then it stands in
-  the chat, with three choices under it, `↑` from the line:
+- **the plan is ready** once the planners have looked at each other's changes, twice at most, and nothing is
+  open. then it stands in the chat, with three choices under it, `↑` from the line:
   - **accept** puts its cards on the board and they start by themselves, each once the ones it waits for
     are merged. without github that is once their work is in the base, looked at every minute.
   - **revise** is just writing what should be different.

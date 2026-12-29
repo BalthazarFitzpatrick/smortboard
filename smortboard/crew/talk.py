@@ -22,22 +22,25 @@ def talk(room: Room) -> str:
     if planning:
         plan.follow_base(room)
     left = TURNS_EACH * max(1, len(room.agents()))
-    asked = False
+    # who asked the user something and has no answer yet. saved, or a limit or a restart forgets it
+    asking = set(room.data.get("asking", []))
     looks: Counter[str] = Counter()
     while True:
         crew = {a["name"]: a for a in room.agents()}
         for order in room.orders():
-            asked, left = False, TURNS_EACH * len(crew)
+            left = TURNS_EACH * len(crew)
+            asking = set() if order["target"] == "everyone" else asking - {order["target"]}
             looks.clear()
             # to everyone in plan mode means to those who plan; the others answer when asked by name
             everyone = [name for name, a in crew.items() if a["plans"] or not planning]
             targets = everyone if order["target"] == "everyone" else [order["target"]]
             waiting.extend(n for n in targets if n in crew and n not in waiting)
-        if planning and not waiting and not asked and room.data.get("ready"):
+        asking &= crew.keys()
+        if planning and not waiting and not asking and room.data.get("ready"):
             # before you get to see it, everyone who plans has read what the last one made of it
             waiting.extend(n for n in plan.not_seen(room) if looks[n] < LOOKS)
             looks.update(waiting)
-        room.save(waiting=list(waiting))
+        room.save(waiting=list(waiting), asking=sorted(asking))
         if not waiting:
             break
         name = waiting[0]
@@ -53,14 +56,16 @@ def talk(room: Room) -> str:
         except Left:
             continue
         waiting.popleft()
+        asks = any(m["to"] == "user" and m["needs_an_answer"] for m in said)
+        asking = asking | {name} if asks else asking - {name}
         for message in said:
-            asked = asked or (message["to"] == "user" and message["needs_an_answer"])
             if message["to"] in crew and message["to"] != name and message["to"] not in waiting:
                 waiting.append(message["to"])
     if planning:
-        return "waiting" if asked or plan.propose(room) else "idle"
+        # with someone still in line they were cut off, so the plan is not finished
+        return "waiting" if asking or (not waiting and plan.propose(room)) else "idle"
     _bring_home(room)
-    return "waiting" if asked else "idle"
+    return "waiting" if asking else "idle"
 
 
 def _turn(room: Room, agent: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:

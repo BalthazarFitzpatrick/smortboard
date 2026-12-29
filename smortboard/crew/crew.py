@@ -171,7 +171,8 @@ class Crew:
                 # its thread belongs to the other copy of the code; it reads the record instead
                 self.store.set_agent(agent["id"], thread=None, totals={})
         kept = self.store.session(session_id)["data"]
-        data = {**kept, "hold": None, "waiting": [], "ready": False, "shown": None}
+        data = {**kept, "hold": None, "waiting": [], "asking": [], "ready": False}
+        data["shown"] = None
         self.store.set_session(session_id, mode=mode, state="idle", data=data)
 
     def _plan(self, session_id: str) -> None:
@@ -207,8 +208,10 @@ class Crew:
             if self.store.session(session_id)["mode"] != "plan":
                 raise Refused("there is no plan to reject here")
             self._resting(session_id)
-            gone = self.store.reject_plan(session_id)
-            self._switch(session_id, "work")
+            with plans.writing:
+                gone = self.store.reject_plan(session_id)
+                self._switch(session_id, "work")
+                plans.back_to_board(self.store, session_id)
         what = "the plan was rejected. it stays in the history" if gone else "plan mode is off"
         self._tell(session_id, f"{what}. nothing was built.")
 

@@ -304,6 +304,18 @@ def follow_board(store: Store, card: Row, before: Row | None = None) -> None:
         edit(store, session_id, store.plan(session_id)["number"], change)
 
 
+def back_to_board(store: Store, session_id: str) -> None:
+    """after a reject: the last accepted plan, with what the user changed on the board since then"""
+    plan = current(store, session_id)
+    if not plan["number"]:
+        return
+    with writing:
+        board = on_board(store, session_id)
+        keys = {card["id"]: key for key, card in board.items()}
+        rows = [_as_planned(board[r["key"]], keys) for r in plan["cards"] if r["key"] in board]
+        save(store, session_id, "you", plan["number"], plan["text"], rows)
+
+
 # ---- the talk about it
 
 
@@ -359,7 +371,9 @@ def turn(room: Room, agent: Row, names: list[str]) -> list[Row]:
     if lost:
         room.say(agent, "note", _lost_text(lost))
     seen = {**room.data.get("plan_seen", {}), agent["name"]: after["number"]}
-    room.save(plan_seen=seen, ready=reply["ready"])
+    # who takes it back takes the offer back too
+    shown = room.data.get("shown") if reply["ready"] else None
+    room.save(plan_seen=seen, ready=reply["ready"], shown=shown)
     return reply["messages"]
 
 
@@ -369,14 +383,26 @@ def not_seen(room: Room) -> list[str]:
     return [a["name"] for a in room.agents() if a["plans"] and seen.get(a["name"]) != number]
 
 
+def offered(store: Store, session: Row) -> int | None:
+    """the version that waits for the user's yes or no. what they changed on the board since it was
+    shown is in it"""
+    shown = session["data"].get("shown")
+    if session["mode"] != "plan" or not shown:
+        return None
+    rows = store.plans(session["id"])
+    later = [row for row in rows if row["number"] > shown]
+    if rows[0]["state"] != "draft" or any(row["author"] != "you" for row in later):
+        return None
+    return rows[0]["number"]
+
+
 def propose(room: Room) -> bool:
     """shows the finished plan to the user, each version once. true while one waits for their word"""
     plan = current(room.store, room.id)
-    if not plan["cards"]:
+    # one that was accepted is no news, also when somebody calls it ready again
+    if not room.data.get("ready") or not plan["cards"] or plan["state"] != "draft":
         return False
-    if room.data.get("shown") != plan["number"]:
-        if not room.data.get("ready"):
-            return False
+    if not offered(room.store, room.session):
         author = plan["author"] if plan["author"] != "you" else "smortboard"
         data = {"number": plan["number"]}
         room.store.add_message(room.id, "plan", author, shown_text(plan), "you", data)

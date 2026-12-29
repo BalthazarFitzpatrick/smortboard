@@ -51,9 +51,17 @@ def test_an_old_database_keeps_its_plan_and_cards(tmp_path):
             '[{"key": "a", "title": "the a", "body": "", "after": []}]', 1);
         INSERT INTO plans VALUES ('p', 2, 'planner', 'now', 'better goal', '[]', 0);
     """)
+    # its talk was deleted, its plan was not
+    old.executescript("""
+        INSERT INTO projects VALUES ('q', 'docs', '/docs', 'development', NULL, 'ask', 2, 'now');
+        INSERT INTO plans VALUES ('q', 1, 'planner', 'now', 'kept', '[]', 1);
+    """)
     old.close()
     with Store(tmp_path / "old.db") as new:
-        assert (new.session("s")["mode"], new.session("s")["phase"]) == ("work", "new")
+        # the last version was still open
+        assert (new.session("s")["mode"], new.session("s")["phase"]) == ("plan", "new")
+        [kept] = new.sessions("q")
+        assert (kept["mode"], new.plan(kept["id"])["text"]) == ("work", "kept")
         assert [(v["number"], v["state"]) for v in new.plans("s")] == [
             (2, "draft"),
             (1, "accepted"),
@@ -417,6 +425,80 @@ def test_a_rejected_plan_builds_nothing_and_the_last_accepted_one_counts_again(t
     assert (made["number"], [r["key"] for r in made["cards"]]) == (4, ["a", "d"])
     seen = plans.version(board.store, board.sid, 4)
     assert [(r["key"], r["what"]) for r in seen["cards"]] == [("a", ""), ("d", "new")]
+
+
+def test_what_you_changed_on_the_board_survives_a_reject(tmp_path):
+    board = Planned(tmp_path, card("a"), card("b"))
+    board.accept(start=False)
+    board.replan()
+    board.edit(card=card("c"))
+    before = board.cards["a"]
+    plans.follow_board(board.store, board.store.set_card(before["id"], body="my edit"), before)
+    gone = board.cards["b"]
+    board.store.remove_card(gone["id"])
+    plans.follow_board(board.store, gone)
+    board.crew.command(board.sid, "reject", [])
+    assert board.plan["cards"] == [card("a", "my edit")]
+    assert plans.difference(board.store, board.sid) == []
+
+
+def test_an_open_question_holds_the_plan_back_whoever_you_write_to(tmp_path):
+    def talk(agent, task, workdir, n):
+        if n == 1:
+            return reply("which one?", cards=[card("a")], ask=True)
+
+    board = Planned(tmp_path, talk=talk)
+    board.crew.command(board.sid, "hire", ["claude", "haiku-5.5", "", "reviews"])
+    board.crew.say(board.sid, "plan it", "builder")
+    board.crew.join()
+    board.crew.say(board.sid, "what do you think?", "reviewer")
+    board.crew.join()
+    assert offer(board) is None and board.session["state"] == "waiting"
+
+
+def offer(board):
+    return plans.offered(board.store, board.session)
+
+
+def test_the_offer_stands_until_a_planner_takes_it_back(tmp_path):
+    def talk(agent, task, workdir, n):
+        if n == 2:
+            return reply("no, wait")
+
+    board = Planned(tmp_path, card("a"), talk=talk)
+    assert offer(board) == 1
+    # your own change is part of what you accept
+    board.edit(card=card("a", "mine"))
+    assert offer(board) == 2
+    board.say("is that right?")
+    assert offer(board) is None
+
+
+def test_an_accepted_plan_is_not_offered_again(tmp_path):
+    def talk(agent, task, workdir, n):
+        if n == 2:
+            return {**reply("it works like this"), "ready": True}
+
+    board = Planned(tmp_path, card("a"), talk=talk)
+    board.accept(start=False)
+    board.replan()
+    board.say("how does a work?")
+    assert board.session["state"] == "idle" and offer(board) is None
+
+
+def test_planners_who_never_agree_offer_nothing(tmp_path, monkeypatch):
+    from smortboard.crew import talk as talks
+
+    monkeypatch.setattr(talks, "LOOKS", 99)
+
+    def talk(agent, task, workdir, n):
+        # n counts per agent, so the name keeps the versions apart
+        return reply(text=f"version {n} of {agent['name']}", cards=[card("a")])
+
+    board = Planned(tmp_path, talk=talk)
+    board.crew.command(board.sid, "hire", ["claude", "haiku-5.5"])
+    board.say("plan it")
+    assert offer(board) is None and "talked enough" in str(board.store.messages(board.sid))
 
 
 def test_nothing_gets_built_in_plan_mode_and_the_talks_own_work_is_left_alone(tmp_path):
