@@ -62,6 +62,7 @@ function sessionActions(s) {
     {key: 'f', name: 'focus', title: 'only what is said to you', about: quietChat ? 'off, show every step again' : 'only what is said to you', run: () => setFocus(!quietChat)},
     {key: 'v', name: 'who talks', about: 'to whom, and how often', run: () => openPop({kind: 'talk'})},
     card && {key: 'i', name: 'its card', about: 'text, steps, branch', run: () => openCardPop(card)},
+    {key: 'u', name: 'push', title: `branch ${s.branch} to origin`, about: s.push ? 'now, and auto on' : 'to origin now', list: [['push now', `${s.branch} to origin`, () => command('push')], [s.push ? 'auto push off' : 'auto push on', s.push ? 'stop after each turn' : 'after every turn', () => command('push', s.push ? 'off' : 'on')]], run: () => command('push')},
     {key: 's', name: 'stop', title: 'everyone', about: 'everyone, until you write', run: () => command('stop')},
     card && rejecting(card),
     !s.ended && {key: 'q', name: 'end', about: 'its container goes, the talk stays', run: endSession},

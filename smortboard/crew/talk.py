@@ -140,3 +140,9 @@ def _bring_home(room: Room) -> None:
         return
     room.save(home=sha)
     room.note(f"the commits are on branch {session['branch']} in your repo")
+    if room.data.get("push") and git_bridge.has_remote(room.project["path"]):
+        try:
+            git_bridge.push(room.project["path"], session["branch"])
+            room.note(f"pushed {session['branch']} to origin")
+        except BridgeRefused as exc:
+            room.note(f"the push to origin failed: {exc}")
