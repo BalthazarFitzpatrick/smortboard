@@ -24,6 +24,7 @@ from smortboard.store.api import NotFound, Store
 
 # restarts in a row without a word from anybody, before it asks instead of trying once more
 RESTARTS = 2
+AGAIN = "say go to try again."
 # how often to look whether a branch the user merges by hand has arrived in the base
 MERGE_LOOK_SECONDS = 60
 # whom a message can come from or go to besides the agents
@@ -62,6 +63,8 @@ class Crew:
         self._jobs: dict[str, list[Callable[[], None]]] = {}
         self._timers: dict[str, threading.Timer] = {}
         self._leaving = threading.Event()
+        # sessions whose container is being made ahead of their first message
+        self._opening: set[str] = set()
         for session in self.store.sessions():
             for agent in self.store.agents(session["id"]):
                 if agent["busy"]:
@@ -169,7 +172,33 @@ class Crew:
             self.store.add_message(
                 made["id"], "sys", "smortboard", "nothing runs yet. say what this is about."
             )
-            return self.store.session(made["id"])
+        self._get_ready(made["id"])
+        return self.store.session(made["id"])
+
+    def _get_ready(self, session_id: str) -> None:
+        with self._lock:
+            self._opening.add(session_id)
+        name = f"ready-{session_id}"
+        threading.Thread(target=self._open, args=(session_id,), name=name, daemon=True).start()
+
+    def _open(self, session_id: str) -> None:
+        """what is wrong is said before anybody has written a word"""
+        try:
+            room = self.room(session_id)
+            if room.get_ready():
+                room.note("the container is ready")
+        except NotFound:
+            pass  # deleted meanwhile
+        except Exception as exc:
+            hold = exc if isinstance(exc, Hold) else Hold("CRASH", f"{_plain(exc)}. {AGAIN}")
+            with contextlib.suppress(NotFound):
+                # a message that came meanwhile tries again by itself, and says so if it fails too
+                over = self._leaving.is_set() or self.store.session(session_id)["ended"]
+                if not over and not self._busy(session_id):
+                    self._hold(session_id, hold)
+        finally:
+            with self._lock:
+                self._opening.discard(session_id)
 
     # ---- plan mode: a session where nothing gets built, until its plan is accepted or rejected
 
@@ -350,8 +379,10 @@ class Crew:
             # taken, so that nothing starts in a container that is on its way out
             self._threads[session_id] = False
         try:
+            with self._lock:
+                opening = session_id in self._opening
             session = self.store.session(session_id)
-            if session["workdir"]:
+            if session["workdir"] or opening:
                 self.room(session_id).close()
             data = {**self.store.session(session_id)["data"], "hold": None, "wake_at": None}
             self.store.set_session(session_id, ended=1, state="done", data=data)
@@ -418,7 +449,13 @@ class Crew:
         project = self.store.project(self.store.session(session_id)["project_id"])
         git_bridge.repair_folder(project["path"])
         self._tell(session_id, "core.bare is off, the repo can be copied again")
-        self._wake(session_id)
+        room = self.room(session_id)
+        # somebody still owes an answer, or it was only the start that went wrong
+        if room.orders(take=False) or room.data.get("waiting") or room.session["card_id"]:
+            return self._wake(session_id)
+        room.save(hold=None)
+        self.store.set_session(session_id, state="idle")
+        self._get_ready(session_id)
 
     def _tell(self, session_id: str, text: str) -> None:
         self.store.add_message(session_id, "sys", "smortboard", text)
@@ -660,7 +697,7 @@ class Crew:
             except Exception as exc:  # a thread that dies silently would leave it "working" forever
                 if self._leaving.is_set():
                     return self._left(session_id)
-                self._hold(session_id, Hold("CRASH", f"{_plain(exc)}. say go to try again."))
+                self._hold(session_id, Hold("CRASH", f"{_plain(exc)}. {AGAIN}"))
             with self._lock:
                 if self._threads.get(session_id):
                     self._threads[session_id] = False
@@ -838,9 +875,9 @@ class Crew:
     def join(self, timeout: float = 30.0) -> None:
         """waits until no session is at work; the tests use it"""
         end = time.monotonic() + timeout
-        while self._threads and time.monotonic() < end:
+        while (self._threads or self._opening) and time.monotonic() < end:
             time.sleep(0.01)
-        if self._threads:
+        if self._threads or self._opening:
             raise TimeoutError("a session is still at work")
 
 

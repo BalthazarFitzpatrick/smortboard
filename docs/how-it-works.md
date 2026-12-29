@@ -187,6 +187,10 @@ card, what happens at a usage limit, how many sessions work at once, and the kit
 
 ## what a repo needs
 
+a session gets its container as soon as it is opened, a card's when the card starts. so what is wrong
+with a repo is said before you write. inside, the newest state is read from the repo on this computer,
+never from github, because no container has a login there.
+
 a container copies the main folder of a repo, so that folder needs its files checked out. a normal
 clone with worktrees beside it is what works best. smortboard looks when a project is added and
 again before a container starts:

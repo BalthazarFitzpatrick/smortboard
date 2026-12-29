@@ -135,8 +135,8 @@ class Room:
 
     def close(self) -> None:
         """the container goes, the transcript stays; the next message would make a new one"""
-        session, project = self.session, self.project
         with self._vm_lock:
+            session, project = self.session, self.project
             # no workdir means it never had a container, so sbx is not even needed
             if session["workdir"] and session["vm"] in {vm.name for vm in self.driver.list()}:
                 # exec starts a stopped vm; its git cannot be read while it is down
@@ -153,9 +153,23 @@ class Room:
             if put:
                 self.note(f"its last commits are on branch {put}")
             self._space = self._kit = None
-        self.store.set_session(self.id, ended=1, state="done", workdir=None)
+            self.store.set_session(self.id, ended=1, state="done", workdir=None)
+
+    def get_ready(self) -> bool:
+        """the container ahead of the first message. the branch waits for that message, so that it
+        starts from what the base is by then"""
+        with self._vm_lock:
+            if self._space or self.session["ended"]:
+                return False
+            self._enter_vm().fetch_base()
+            return True
 
     def _open_vm(self) -> Workspace:
+        space = self._enter_vm()
+        space.prepare(*git_bridge.identity(self.project["path"]))
+        return space
+
+    def _enter_vm(self) -> Workspace:
         session, project = self.session, self.project
         base = git_bridge.base_ref(project["path"], project["base"])
         vm = session["vm"]
@@ -178,9 +192,7 @@ class Room:
         where = self.driver.exec(vm, ["sh", "-c", 'echo "$WORKSPACE_DIR"'], check=True)
         workdir = where.stdout.strip() or str(Path(project["path"]).resolve())
         self.store.set_session(self.id, workdir=workdir)
-        space = Workspace(self.driver, vm, workdir, session["branch"], base)
-        space.prepare(*git_bridge.identity(project["path"]))
-        return space
+        return Workspace(self.driver, vm, workdir, session["branch"], base)
 
     @staticmethod
     def _check_folder(path: str) -> None:

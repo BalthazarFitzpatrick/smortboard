@@ -1,6 +1,8 @@
 """sessions without a card, and the fixed list of commands"""
 
 import sqlite3
+import threading
+import time
 
 import pytest
 
@@ -237,6 +239,7 @@ def test_the_agents_are_told_who_got_a_new_name():
 @pytest.mark.posix_only
 def test_a_repo_no_container_can_copy_is_repaired_on_the_way(table):
     crew, store, sid, script, repo = table(lambda *_: reply())
+    crew.end(sid)
     git(repo, "config", "core.bare", "true")
     crew.say(sid, "go")
     crew.join()
@@ -246,3 +249,82 @@ def test_a_repo_no_container_can_copy_is_repaired_on_the_way(table):
     crew.join()
     assert [turn[0] for turn in script.turns] == ["builder"]
     assert store.session(sid)["state"] == "idle"
+
+
+def _open(crew, store, sid):
+    return crew.new_session(store.session(sid)["project_id"])["id"]
+
+
+@pytest.mark.posix_only
+def test_a_session_has_its_container_before_the_first_message(table):
+    crew, store, sid, script, repo = table(lambda *_: reply())
+    assert store.session(sid)["vm"] in crew.driver.vms and not script.turns
+    assert store.session(sid)["state"] == "idle"
+    # the work still starts from what the base is when somebody writes
+    git(repo, "commit", "-q", "--allow-empty", "-m", "later")
+    crew.say(sid, "go")
+    crew.join()
+    copy = store.session(sid)["workdir"]
+    assert git(copy, "log", "-1", "--format=%s") == "later"
+    assert [m["text"] for m in store.messages(sid)].count("starting the container") == 1
+
+
+@pytest.mark.posix_only
+def test_what_is_wrong_with_a_repo_is_said_when_a_session_opens(table):
+    crew, store, sid, script, repo = table(lambda *_: reply())
+    git(repo, "config", "core.bare", "true")
+    new = _open(crew, store, sid)
+    crew.join()
+    assert store.session(new)["state"] == "waiting"
+    assert "/repair" in store.messages(new)[-1]["text"]
+    crew.command(new, "repair", [])
+    crew.join()
+    assert store.session(new)["state"] == "idle" and store.session(new)["vm"] in crew.driver.vms
+    assert store.session(new)["data"]["hold"] is None and not script.turns
+
+
+@pytest.mark.posix_only
+def test_a_session_deleted_while_its_container_is_made_leaves_none(table):
+    crew, store, sid, *_ = table(lambda *_: reply())
+    make, started = crew.driver.create, threading.Event()
+
+    def slow(*args):
+        started.set()
+        time.sleep(0.3)
+        make(*args)
+
+    crew.driver.create = slow
+    new = _open(crew, store, sid)
+    vm = store.session(new)["vm"]
+    assert started.wait(5)
+    crew.delete(new)
+    crew.join()
+    assert vm not in crew.driver.vms
+    assert new not in {s["id"] for s in store.sessions()}
+
+
+@pytest.mark.posix_only
+def test_a_message_during_the_start_waits_for_that_container(table):
+    crew, store, sid, script, _ = table(lambda *_: reply())
+    make = crew.driver.create
+    crew.driver.create = lambda *args: (time.sleep(0.3), make(*args))
+    new = _open(crew, store, sid)
+    crew.say(new, "go")
+    crew.join()
+    assert len(script.turns) == 1 and store.session(new)["state"] == "idle"
+    assert [m["text"] for m in store.messages(new)].count("starting the container") == 1
+
+
+@pytest.mark.posix_only
+def test_a_repo_on_a_server_needs_no_login_in_the_container(table, tmp_path):
+    """in the vm `origin` is the server, which no vm has a login for"""
+    crew, store, sid, script, repo = table(lambda *_: reply())
+    git(tmp_path, "init", "-q", "--bare", "far.git")
+    git(repo, "remote", "add", "origin", str(tmp_path / "far.git"))
+    git(repo, "push", "-q", "origin", "development")
+    new = _open(crew, store, sid)
+    crew.join()
+    crew.say(new, "go")
+    crew.join()
+    assert store.session(new)["state"] == "idle" and len(script.turns) == 1
+    assert "needs-a-login" in git(store.session(new)["workdir"], "remote", "get-url", "origin")
