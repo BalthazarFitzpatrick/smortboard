@@ -64,6 +64,7 @@ def table(tmp_path):
         crew = Crew(store, lambda: driver, deliver, script, sleep=lambda seconds: None)
         project = store.add_project("shop", str(repo), "development")
         session = crew.new_session(project["id"])
+        crew.join()
         made.append((crew, store))
         return crew, store, session["id"], script, repo
 

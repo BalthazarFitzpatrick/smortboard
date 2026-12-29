@@ -34,7 +34,7 @@ class FolderDriver:
     """the same seam as SbxDriver; a clone in a folder stands in for the vm's own copy"""
 
     def __init__(self, root: Path, path: str | None = None) -> None:
-        self.root, self.vms, self.secrets = root, {}, {}
+        self.root, self.vms, self.secrets, self.sources = root, {}, {}, {}
         self.path = path or os.environ["PATH"]
 
     def create(self, spec, secrets=()) -> None:
@@ -44,6 +44,10 @@ class FolderDriver:
         remote = f"sandbox-{spec.name}"
         subprocess.run(["git", "-C", str(spec.workspace), "remote", "remove", remote], check=False)
         git(spec.workspace, "remote", "add", remote, str(home / "repo"))
+        # as in a real one: the clone gets the remote of the host's repo, and no login for it
+        if "origin" in git(spec.workspace, "remote").split():
+            git(home / "repo", "remote", "set-url", "origin", str(self.root / "needs-a-login"))
+        self.sources[spec.name] = str(spec.workspace)
         self.vms[spec.name] = home
         self.secrets[spec.name] = list(secrets)
 
@@ -66,6 +70,9 @@ class FolderDriver:
 
     def list(self):
         return [VmInfo(name, "running", {}) for name in self.vms]
+
+    def source(self, name) -> str:
+        return self.sources[name]
 
     def remove(self, name) -> None:
         shutil.rmtree(self.vms.pop(name))

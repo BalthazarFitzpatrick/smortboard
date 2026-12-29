@@ -43,7 +43,8 @@ class Workspace:
         return done
 
     def fetch_base(self) -> None:
-        self.sh('git fetch -q origin "+$1:$2"', self.base, BASE_REF)
+        # not `origin`: in the vm that is the host's own remote, and nobody is logged in to it there
+        self.sh('git fetch -q "$1" "+$2:$3"', self.driver.source(self.vm), self.base, BASE_REF)
 
     def prepare(self, name: str, email: str) -> None:
         """the branch: this vm's own, else the newest the host has of it, else a new one from base"""
@@ -52,15 +53,16 @@ class Workspace:
         self.sh(
             # a clone starts on whatever the user has checked out, which can be an old state of this
             '[ "$(git config smortboard.branch)" = "$1" ] && exec git checkout -q "$1"; '
-            'git checkout -q --detach; git fetch -q origin "refs/heads/$1:refs/heads/$1" 2>/dev/null; '
+            'git checkout -q --detach; git fetch -q "$3" "refs/heads/$1:refs/heads/$1" 2>/dev/null; '
             # the copy made after its last turn, unless the branch already has all of that
-            'if git fetch -q origin "refs/smortboard/$1" 2>/dev/null; then '
+            'if git fetch -q "$3" "refs/smortboard/$1" 2>/dev/null; then '
             'git merge-base --is-ancestor FETCH_HEAD "refs/heads/$1" 2>/dev/null '
             '|| git update-ref "refs/heads/$1" FETCH_HEAD; fi; '
             'if git show-ref -q --verify "refs/heads/$1"; then git checkout -q "$1"; '
             'else git checkout -q -b "$1" "$2"; fi && git config smortboard.branch "$1"',
             self.branch,
             BASE_REF,
+            self.driver.source(self.vm),
         )
 
     def head(self) -> str:

@@ -703,7 +703,9 @@ class CardRun:
                 base = project["base"]
                 url = git_bridge.open_pull(repo, branch, base, card["title"], self.body())
         except Rewritten as exc:
-            return self._send_back("NOT_SHIPPED", briefs.REWRITTEN.format(branch=branch), str(exc))
+            source = self.room.driver.source(session["vm"])
+            text = briefs.REWRITTEN.format(branch=branch, source=source)
+            return self._send_back("NOT_SHIPPED", text, str(exc))
         except BridgeRefused as exc:
             raise Hold("NOT_SHIPPED", f"{exc}. fix that, then say go.") from exc
         self.store.set_card(card["id"], sha=sha, pr_url=url, branch=branch)

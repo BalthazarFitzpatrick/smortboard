@@ -175,7 +175,7 @@ merge it yourself with `git merge refs/smortboard/base`, keep both sides' intent
 REWRITTEN = """the branch was rewritten: commits that were already delivered are no longer in it, by an
 amend, a rebase or a reset. bring them back without undoing the newer work:
 
-git fetch origin {branch} && git merge FETCH_HEAD
+git fetch {source} {branch} && git merge FETCH_HEAD
 
 solve conflicts in favour of the newer work, commit, and never rewrite the branch again."""
 
