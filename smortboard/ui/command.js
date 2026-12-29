@@ -125,6 +125,10 @@ function endSession() {
   const s = session();
   ask(`end ${s.name}`, 'its container is removed. the transcript and its branch stay.', 'end it', () => command('end'));
 }
+function deleteSession() {
+  const s = session(), stays = s.kind === 'plan' ? 'the plan and its cards stay.' : 'what was committed stays on its branch.';
+  ask(`delete ${s.name}`, `its container and everything said in it are deleted. ${stays}`, 'delete', () => act('DELETE', `/sessions/${s.id}`));
+}
 
 async function send() {
   const s = session(), text = input().value.trim();

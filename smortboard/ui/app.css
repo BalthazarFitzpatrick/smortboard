@@ -95,9 +95,11 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .member.high .fill i { background: var(--vanilla); } .member.high .context { color: var(--vanilla); }
 
 .tasks { margin-top: 14px; padding: 0 8px; }
-/* the plan needs a page's width beside the talk */
+/* a plan needs a page's width beside the talk, the agents above it do not */
 .planning, .side-pair .planning { grid-template-columns: fit-content(14%) minmax(0, 1fr) minmax(300px, 46%); }
+.planning .member { max-width: 244px; }
 .plan { margin-top: 14px; }
+.plan p { margin: 0 0 8px; padding: 0 8px; }
 .plan .planned { display: block; width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 10px; margin-bottom: 12px; border-color: var(--grey-border); }
 .plan .planned, .plan .slip { --focus-lift: 1 !important; --focus-light-saturate: 1 !important; --focus-light-brightness: 1 !important; }
 .plan .brief { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 4px; }
