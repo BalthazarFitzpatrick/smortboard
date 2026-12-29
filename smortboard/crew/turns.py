@@ -205,6 +205,7 @@ class TurnRunner:
             raise TurnFailed(agent, result.reason, result.text, result.resets_at)
         if result.reply is None:
             return "it is not in the form"
+        forms.fill_in(result.reply, schema)
         return forms.misfit(result.reply, schema) or (check(result.reply) if check else None)
 
     def _attempt(
