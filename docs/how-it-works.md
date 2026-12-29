@@ -119,6 +119,18 @@ need = "mcp__codegraph__*"      # sent back once when it was not used, then only
   tried again after ten minutes.
 - not yet: servers that need a login in the browser.
 
+## the models on offer
+
+once a day, when a container is opened, smortboard asks each lab's own tool in it which models it has and
+which efforts they take. that runs no turn and uses nothing of your limits. z.ai has no list of its own,
+so its models come from [models.dev](https://models.dev), which opencode is built from.
+
+- a new model shows up in the lists by itself. new sessions keep starting with the ones named in
+  `smortboard/labs/catalog.json`.
+- a lab that does not answer keeps its last list. a model a lab stops naming stays in ours.
+- a very new model can need a newer tool than the one in the container.
+- your own `catalog.json` in the config folder goes on top of all that.
+
 ## what survives
 
 - **a restart.** sessions go on by themselves where they were. one you stopped, or that waits for you,

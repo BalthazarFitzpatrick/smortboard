@@ -21,6 +21,7 @@ from smortboard.engine.git_bridge import BridgeRefused
 from smortboard.engine.kit_vm import KitVm
 from smortboard.engine.vm import VmDriver, VmError, VmSpec
 from smortboard.engine.workspace import BASE_REF, Workspace, WorkspaceError
+from smortboard.labs import models
 from smortboard.labs.base import AUTH, CRASH, LIMIT, UNREACHABLE
 from smortboard.labs.registry import NAMES
 from smortboard.store.api import Store
@@ -192,6 +193,8 @@ class Room:
         where = self.driver.exec(vm, ["sh", "-c", 'echo "$WORKSPACE_DIR"'], check=True)
         workdir = where.stdout.strip() or str(Path(project["path"]).resolve())
         self.store.set_session(self.id, workdir=workdir)
+        accounts = self.data.get("accounts", [])
+        models.refresh_soon(self.driver, vm, accounts, lambda: self.store.on_change(None))
         return Workspace(self.driver, vm, workdir, session["branch"], base)
 
     @staticmethod

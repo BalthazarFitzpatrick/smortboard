@@ -1,4 +1,4 @@
-"""packaged model choices, extended by operator data without writing on reads"""
+"""packaged model choices, with what the labs list now and then operator data on top"""
 
 import json
 import math
@@ -7,6 +7,8 @@ import re
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
+
+from smortboard.labs import models as live
 
 _LAB = re.compile(r"[a-z][a-z0-9_-]{0,49}\Z")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}\Z")
@@ -77,11 +79,48 @@ def _validate(catalog: Any) -> None:
                         raise ValueError(f"invalid price for {lab}/{name}: {key}")
 
 
+def _with_listed(catalog: dict[str, Any], listed: dict[str, Any]) -> dict[str, Any]:
+    """what a lab lists decides efforts and order. our own names, tiers and preferences stay, and so
+    do models it leaves out, since a tool may list only the newest"""
+    for lab in catalog.keys() & listed.keys():
+        known = {row["id"]: row for row in catalog[lab]["models"]}
+        tiers = {_family(row["label"]): row["tier"] for row in known.values()}
+        rows = {}
+        for row in listed[lab]["models"]:
+            old = known.get(row["id"], {})
+            levels = [level for level in row["effort_levels"] if level in EFFORT_LEVELS]
+            default = old.get("default_effort") or row["default_effort"]
+            rows[row["id"]] = {
+                "label": row["label"],
+                "tier": tiers.get(_family(row["label"]), "standard"),
+                **old,
+                "id": row["id"],
+                "effort_levels": levels,
+                "default_effort": default if default in levels else None,
+            }
+        # the dialogs start with the first one, and they are for partners
+        both = {**rows, **{name: row for name, row in known.items() if name not in rows}}
+        catalog[lab]["models"] = sorted(
+            both.values(),
+            key=lambda row: ("partner" not in row.get("prefer_for", []), "prefer_for" not in row),
+        )
+    return catalog
+
+
+def _family(label: str) -> str:
+    """astra for gpt-6.3 astra, opus for opus 5.6"""
+    return (re.findall(r"[a-z]+", label) or [""])[-1]
+
+
 def load_catalog(override_path: str | Path | None = None) -> dict[str, Any]:
     """merge overrides by lab/model; missing override files have no side effects"""
-    catalog = json.loads(
-        files("smortboard.labs").joinpath("catalog.json").read_text(encoding="utf-8")
-    )
+    packaged = files("smortboard.labs").joinpath("catalog.json").read_text(encoding="utf-8")
+    try:
+        catalog = _with_listed(json.loads(packaged), live.read_listed())
+        _validate(catalog)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        # a list a lab gave must never keep the board from starting
+        catalog = json.loads(packaged)
     config_root = (
         Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
         if os.name == "nt"

@@ -399,6 +399,8 @@ def test_zai_reply_tools_and_tokens(lab):
     assert given["plugins"] == [{"package": "/kit/opencode", "options": {"servers": ["codegraph"]}}]
     assert {"action": "codegraph_*", "resource": "*", "effect": "allow"} in given["permissions"]
     assert '"word"' in given["agents"]["smortboard"]["system"]
+    # opencode refuses a model it did not ship with, unless the settings name it
+    assert given["providers"]["zai-coding-plan"]["models"] == {"m": {"name": "m"}}
 
 
 def test_zai_continues_only_a_session_that_is_still_there(lab):

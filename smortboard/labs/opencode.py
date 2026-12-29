@@ -15,6 +15,8 @@ PROVIDER, HOST = "zai-coding-plan", "api.z.ai"
 KEY_ENV = "SMORTBOARD_ZAI_KEY"
 # all three models of the plan have the same size
 CONTEXT = 1_000_000
+# what opencode 2.7.0 knows by itself; it refuses any other model that is not named in the settings
+_SHIPPED = ("glm-5.4", "glm-5.3", "glm-5.3-flash")
 _OFF = ("PROJECT_CONFIG", "MODELS_FETCH", "AUTOUPDATE", "CLAUDE_CODE_PROMPT")
 # opencode starts an unknown session as a new, empty one and does not say so
 _KNOWN = (
@@ -35,6 +37,12 @@ _TOOLS = {
 _ALLOWED = ("shell", "read", "edit", "grep", "glob", "webfetch", "skill", "external_directory")
 _REASONS = {"provider.auth": AUTH, "provider.quota": LIMIT, "provider.transport": UNREACHABLE}
 _LIMIT = re.compile(r"\b429\b|usage limit|rate limit|quota", re.IGNORECASE)
+# z.ai documents no list of its own. this is the one opencode itself is built from
+_LIST = (
+    "curl -fsS --max-time 40 https://models.dev/api.json | node -e "
+    '\'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify('
+    f'Object.values(JSON.parse(s)["{PROVIDER}"].models))))\''
+)
 # it tries again on its own, each time later; after this many the turn is given up
 RETRIES = 6
 
@@ -74,6 +82,7 @@ class OpenCode:
         # the last rule that fits wins. `edit` would also bring tools for more working copies
         rules = [("*", "deny"), *((name, "allow") for name in _ALLOWED), ("*worktree*", "deny")]
         rules += [(f"{name}_*", "allow") for name in self._servers]
+        named = {} if turn.model in _SHIPPED else {turn.model: {"name": turn.model}}
         found: dict[str, Any] = {
             "update": "disable",
             "snapshot": False,
@@ -84,7 +93,8 @@ class OpenCode:
                     "settings": {
                         "baseURL": f"https://{HOST}/api/coding/paas/v4",
                         "apiKey": f"{{env:{KEY_ENV}}}",
-                    }
+                    },
+                    "models": named,
                 }
             },
             "default_agent": "smortboard",
@@ -167,6 +177,26 @@ class OpenCode:
 
     def read_probe(self, text: str, result: Result) -> list[Window]:
         return []
+
+    def list_models(self) -> list[str]:
+        return ["sh", "-c", _LIST]
+
+    def read_models(self, text: str) -> list[dict[str, Any]]:
+        found = []
+        for row in json.loads(text):
+            options = row.get("reasoning_options") or []
+            levels = next((x["values"] for x in options if x.get("type") == "effort"), [])
+            label = row["name"].lower().replace("-", " ")
+            default = "high" if "high" in levels else None
+            found.append(
+                {
+                    "id": row["id"],
+                    "label": label,
+                    "effort_levels": levels,
+                    "default_effort": default,
+                }
+            )
+        return found
 
 
 def _reply(text: str) -> dict[str, Any] | None:
