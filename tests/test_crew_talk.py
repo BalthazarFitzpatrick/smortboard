@@ -415,3 +415,48 @@ def test_one_that_fails_does_not_cost_the_answers_of_the_others(table):
     crew.join()
     assert [turn[0] for turn in script.turns[-2:]] == ["partner", "builder"]
     assert store.session(sid)["state"] == "idle"
+
+
+@pytest.mark.posix_only
+def test_push_sends_the_branch_to_origin(table, monkeypatch):
+    pushed = []
+    monkeypatch.setattr("smortboard.engine.git_bridge.has_remote", lambda repo: True)
+    monkeypatch.setattr(
+        "smortboard.engine.git_bridge.push", lambda repo, branch: pushed.append(branch)
+    )
+    crew, store, sid, *_ = table(None)
+    crew.command(sid, "push", [])
+    assert pushed == [store.session(sid)["branch"]]
+    assert "pushed" in store.messages(sid)[-1]["text"]
+
+
+def test_push_is_refused_without_an_origin(table, monkeypatch):
+    monkeypatch.setattr("smortboard.engine.git_bridge.has_remote", lambda repo: False)
+    crew, store, sid, *_ = table(None)
+    with pytest.raises(Refused, match="no origin"):
+        crew.command(sid, "push", [])
+
+
+@pytest.mark.posix_only
+def test_auto_push_sends_the_branch_after_a_turn(table):
+    def answer(agent, task, workdir):
+        with open(f"{workdir}/new.txt", "w") as handle:
+            handle.write("x")
+        git(workdir, "add", "-A")
+        git(workdir, "commit", "-q", "-m", "added new")
+        return reply()
+
+    crew, store, sid, script, repo = table(answer)
+    from pathlib import Path
+
+    bare = Path(repo).parent / "origin.git"
+    bare.mkdir()
+    git(bare, "init", "-q", "--bare")
+    git(repo, "remote", "add", "origin", str(bare))
+    git(repo, "push", "-q", "origin", "development")
+    branch = store.session(sid)["branch"]
+    crew.command(sid, "push", ["on"])
+    crew.say(sid, "add a file")
+    crew.join()
+    # the committed branch reached origin by itself
+    assert git(bare, "rev-parse", branch) == git(repo, "rev-parse", branch)

@@ -137,6 +137,10 @@ so its models come from [models.dev](https://models.dev), which opencode is buil
   stays as it is. after two restarts without any progress it asks.
 - **a lost container.** what the builder committed is copied into your repo after every turn, out of
   sight under `refs/smortboard/`, and a new container starts from there.
+
+those copies stay on your computer. to put the work on origin, `space` `u` in a session pushes its
+branch there now, or turns on auto push so every turn home goes up by itself. a card's branch is
+pushed anyway when its pull request opens. smortboard never pushes `main`, `master` or `trunk`.
 - **a lost or full conversation.** the record belongs to smortboard. an agent starts over from it and
   from its own handover notes: whole when it is short, else a summary and the latest messages. the summary is only
   a shortcut, the full transcript always stays.
