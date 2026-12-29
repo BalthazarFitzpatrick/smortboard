@@ -151,6 +151,12 @@ def test_what_cannot_be_done_is_said_in_words(table, name, words, says):
         crew.command(sid, name, words)
 
 
+def test_with_three_labs_codex_builds_and_the_others_look_at_it(monkeypatch):
+    monkeypatch.setattr(teams, "ready_labs", lambda: ["anthropic", "openai", "zai"])
+    labs = [agent["lab"] for agent in teams._premade()["trio"]["agents"]]
+    assert labs == ["openai", "anthropic", "zai"]
+
+
 def test_a_deleted_session_takes_its_talk_and_container_but_not_its_commits(table):
     crew, store, sid, *_ = table(None)
     project = store.session(sid)["project_id"]

@@ -14,7 +14,11 @@ DEFAULT_LAB = "anthropic"
 STATE_PATH_ENV = "SMORTBOARD_PROFILES_STATE_PATH"
 _STATE_LOCK = threading.Lock()
 _NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
-_KINDS = {"anthropic": ("oauth",), "openai": ("access_token", "api_key", "auth_json")}
+_KINDS = {
+    "anthropic": ("oauth",),
+    "openai": ("access_token", "api_key", "auth_json"),
+    "zai": ("api_key",),
+}
 
 
 class ProfileError(RuntimeError):
@@ -209,8 +213,9 @@ def add_profile(
 
 def add_login(name: str, login: str, lab: str) -> None:
     """an account the way a person adds one. codex runs on its chatgpt login file, claude on the
-    token of `claude setup-token`; the first one of a lab is in use at once"""
-    add_profile(name, clean_login(login, lab), lab, "auth_json" if lab == "openai" else "oauth")
+    token of `claude setup-token`, z.ai on an api key; the first one of a lab is in use at once"""
+    kind = "auth_json" if lab == "openai" else None
+    add_profile(name, clean_login(login, lab), lab, kind)
     if active_profile(lab) is None:
         set_active(name, lab)
 

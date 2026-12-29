@@ -40,7 +40,7 @@ class Turn:
 
 @dataclass(frozen=True)
 class Event:
-    # text, tool (data has its name), limits or bad_login
+    # text, tool (data has its name), limits, or bad_login and give_up, which end the turn
     kind: str
     text: str = ""
     data: dict[str, Any] = field(default_factory=dict)

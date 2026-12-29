@@ -5,8 +5,8 @@ const kbd = text => `<kbd>${text}</kbd>`, cream = text => `<span class="cream">$
 const RECIPES = [
   ['add an account', 'an agent needs an account of its lab. one per lab is enough to start.', [
     `type ${cream('/add an account')} and pick the lab`,
-    `in a terminal, run ${cream('claude setup-token')} or ${cream('codex login')}`,
-    `paste what the page asks for: the token, or everything in ${cream('~/.codex/auth.json')}`,
+    `get the login. claude: run ${cream('claude setup-token')}. codex: run ${cream('codex login')}. z.ai: make a key on its page`,
+    `paste what the page asks for: the token, everything in ${cream('~/.codex/auth.json')}, or the key`,
     `${cream('/settings')} lists your accounts. ${kbd('space')} on one uses it for new agents, renews or removes it`]],
   ['from an idea to cards', 'talk it through first. nobody builds anything yet.', [
     `type ${cream('/plan')} and write what you want to have`,
@@ -26,7 +26,7 @@ const RECIPES = [
     `${cream('/settings')}: pick it as the team for a new card`]],
   ['skills and tools for everyone', 'every agent of every lab gets the same ones.', [
     `a skill for one project: put its folder into ${cream('.claude/skills')} in the repo and commit it`,
-    `a skill for all projects: put it into ${cream('~/.claude/skills')}`,
+    `a skill for all projects: put it into ${cream('~/.config/smortboard/skills')}, on windows ${cream('%APPDATA%\\smortboard\\skills')}. yours in ${cream('~/.claude/skills')} count too`,
     `mcp servers and hooks are a few lines in ${cream('kit.toml')}. the settings show where it is`,
     `${cream('/servers')} lists all of it, with a switch for each`,
     `agents use skills by themselves. ${kbd('space')} ${kbd('s')} on an agent runs one now`]],

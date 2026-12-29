@@ -3,6 +3,7 @@
 import subprocess
 import sys
 import uuid
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -130,6 +131,12 @@ def test_create_registers_secrets_first_and_removes_them_when_create_fails():
     ok = ScriptedRun(fail_verb="none")
     SbxDriver(run=ok).create(VmSpec(name="c1", workspace=Path("/r")), [SECRET])
     assert [call["argv"][1] for call in ok.calls] == ["secret", "create"]
+
+    other = replace(SECRET, hosts=("api.z.ai",), open_hosts=True)
+    opened = ScriptedRun(fail_verb="none")
+    SbxDriver(run=opened).create(VmSpec(name="c1", workspace=Path("/r")), [SECRET, other])
+    assert [call["argv"][1] for call in opened.calls] == ["secret", "secret", "create", "policy"]
+    assert opened.calls[-1]["argv"][-2:] == ["c1", "api.z.ai"]
 
     failing = ScriptedRun(fail_verb="create")
     with pytest.raises(VmError):

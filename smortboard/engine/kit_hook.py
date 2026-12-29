@@ -1,6 +1,7 @@
 """runs inside the container, with nothing but python's own library
 
-as a hook: claude code and codex call it before and after a tool, with the call as json on stdin
+as a hook: claude code, codex and kit_plugin.js in opencode call it before and after a tool, with
+the call as json on stdin
 as `probe`: tries to start each mcp server given on stdin and prints what went wrong per server
 """
 

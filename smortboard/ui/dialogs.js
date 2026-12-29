@@ -88,7 +88,7 @@ const DRAW = {
   kit: () => frame('what every agent gets', `<div class="dim">for every project. to add or change something, edit <span class="cream pre">${esc(pop.found.file)}</span> or .smortboard/kit.toml in the repo</div>${pop.found.problems.map(x => `<div style="color:var(--vanilla)">${esc(x)}</div>`).join('')}<hr>${choices()}`, no + '<span class="dim">↑ ↓ row, ← → on or off, from the next turn</span>', true),
   hire: () => frame(`hire an agent into ${esc(session().name)}`, `<div class="dim">it joins the same container and reads the transcript first</div><hr>${choices()}`, yes('hire') + no),
   menu: () => `<div class="pop menu" role="menu" aria-label="${esc(pop.title)}"><h2>${esc(pop.title)}</h2>${pop.body ? `<p class="pre">${esc(pop.body)}</p>` : ''}${pop.items.map((x, i) => `<button class="plain ${i === pop.row ? 'on' : ''}" data-item="${i}" role="menuitem"><kbd>${x.key || ' '}</kbd><span>${esc(x.name)}</span><span class="dim">${esc(x.about)}</span></button>`).join('')}</div>`,
-  account: () => frame(pop.renew ? `a new login for ${esc(pop.lab)} ${esc(pop.name)}` : `add a ${esc(pop.lab)} account`, `${pop.renew ? '' : '<label>a name for it<input class="field" name="name" maxlength="40" autofocus autocomplete="off" placeholder="work, private"></label>'}<label>run <span class="cream">${LOGIN[pop.lab][0]}</span> in a terminal, then paste ${LOGIN[pop.lab][1]}<input class="field" name="token" type="password" autocomplete="off" ${pop.renew ? 'autofocus' : ''}></label><p class="dim">it is kept in a file on this computer that only you can read. agents get a placeholder.</p>`, yes(pop.renew ? 'renew it' : 'add it') + no),
+  account: () => frame(pop.renew ? `a new login for ${esc(pop.lab)} ${esc(pop.name)}` : `add a ${esc(pop.lab)} account`, `${pop.renew ? '' : '<label>a name for it<input class="field" name="name" maxlength="40" autofocus autocomplete="off" placeholder="work, private"></label>'}<label>${LOGIN[pop.lab]}<input class="field" name="token" type="password" autocomplete="off" ${pop.renew ? 'autofocus' : ''}></label><p class="dim">it is kept in a file on this computer that only you can read. agents get a placeholder.</p>`, yes(pop.renew ? 'renew it' : 'add it') + no),
   team: () => frame(`the team of ${esc(session().name)}`, `<div class="dim">change one agent with space, then save them as a team of your own</div><hr>${choices()}`, yes('apply') + '<button class="toggle" data-do="KeyS">s: save as a team</button>' + (ownTeam() ? '<button class="toggle" data-do="Delete">del: forget it</button>' : '') + no, true),
   name: () => frame('save these agents as a team', `<label>its name, for every project<input class="field" name="name" maxlength="24" autofocus placeholder="small letters, digits and dashes"></label>`, yes('save') + no),
   talk: () => frame(`who talks to whom <span class="dim">in ${esc(session().name)}</span>`, `<hr>${talkMap(session())}`, no, true),
@@ -388,14 +388,15 @@ function placeMenu() {
 
 // ---- accounts, rows of the settings
 const LOGIN = {
-  claude: ['claude setup-token', 'the token it prints'],
-  codex: ['codex login', 'everything in the file ~/.codex/auth.json'],
+  claude: 'run <span class="cream">claude setup-token</span> in a terminal, then paste the token it prints',
+  codex: 'run <span class="cream">codex login</span> in a terminal, then paste everything in the file ~/.codex/auth.json',
+  zai: 'make a key at <span class="cream">z.ai/manage-apikey/apikey-list</span>, then paste it',
 };
 function settingSaid(name) {
-  if (name === 'add') return '<span class="dim">claude or codex, as many as you like</span>';
+  if (name === 'add') return '<span class="dim">claude, codex or z.ai, as many as you like</span>';
   if (name === 'kit') return '<span class="dim">what every agent gets</span>';
   const a = board.accounts.find(x => `account ${x.lab} ${x.name}` === name);
-  return (a.windows.map(w => meter(w) + `<span class="dim">resets ${clock(w.resets_at)}</span>`).join('') || '<span class="dim">limits show after its first turn</span>') + (a.active ? '<span class="cream">in use</span>' : '');
+  return (a.windows.map(w => meter(w) + `<span class="dim">resets ${clock(w.resets_at)}</span>`).join('') || `<span class="dim">${a.lab === 'zai' ? 'opencode does not report its limits' : 'limits show after its first turn'}</span>`) + (a.active ? '<span class="cream">in use</span>' : '');
 }
 function pressRow(r, next) {
   const [name, , options] = rows()[r];

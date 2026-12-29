@@ -3,11 +3,12 @@
 from smortboard.labs.base import LabAdapter
 from smortboard.labs.claude_code import ClaudeCode
 from smortboard.labs.codex import Codex
+from smortboard.labs.opencode import OpenCode
 
 # the name people type, and the lab behind it
-LABS = {"claude": "anthropic", "codex": "openai"}
+LABS = {"claude": "anthropic", "codex": "openai", "zai": "zai"}
 NAMES = {lab: name for name, lab in LABS.items()}
-_ADAPTERS = {"anthropic": ClaudeCode, "openai": Codex}
+_ADAPTERS = {"anthropic": ClaudeCode, "openai": Codex, "zai": OpenCode}
 
 
 def get_adapter(lab: str) -> LabAdapter:

@@ -1,4 +1,4 @@
-"""skills on this computer: the project's own first, then the user's
+"""skills on this computer: the project's own first, then smortboard's folder, then the user's
 
 all of them go into the container with the kit; `/skill` also hands one over as text, to run it now
 """
@@ -6,14 +6,18 @@ all of them go into the container with the kit; `/skill` also hands one over as 
 import re
 from pathlib import Path
 
+from smortboard.paths import APP, config_base
+
 HOME = Path.home()
 PLACES = (".claude/skills", ".agents/skills")
-_ABOUT = re.compile(r"^description:\s*(.+)$", re.MULTILINE)
+# the text can also start on the next line, after a > or |
+_ABOUT = re.compile(r"^description:\s*(?:[>|][+-]?\s*\n\s+)?(.+)$", re.MULTILINE)
 _NAME = re.compile(r"[A-Za-z0-9._-]+")
 
 
 def _folders(project: str) -> list[Path]:
-    return [Path(project) / place for place in PLACES] + [HOME / place for place in PLACES]
+    ours = config_base() / APP / "skills"
+    return [*(Path(project) / place for place in PLACES), ours, *(HOME / p for p in PLACES)]
 
 
 def _found(folder: Path, project: str) -> bool:

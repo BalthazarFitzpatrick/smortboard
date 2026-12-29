@@ -80,7 +80,7 @@ def _accounts(args: argparse.Namespace) -> None:
             print("no accounts yet. `smortboard accounts add claude <name>`")
         return
     if not args.lab or not args.name:
-        raise SystemExit(f"which one? smortboard accounts {args.what} <claude|codex> <name>")
+        raise SystemExit(f"which one? smortboard accounts {args.what} <{'|'.join(LABS)}> <name>")
     lab = LABS[args.lab]
     if args.what == "add":
         profiles.add_login(args.name, _login(args), lab)
@@ -100,8 +100,9 @@ def _login(args: argparse.Namespace) -> str:
         raise SystemExit(
             "codex needs its login file: run `codex login`, then add `--from ~/.codex/auth.json`"
         )
+    what = "the api key of z.ai" if args.lab == "zai" else "the token `claude setup-token` printed"
     # never echoed, and never an argument, which would end up in the shell's history
-    token = getpass.getpass("paste the token `claude setup-token` printed (it stays hidden): ")
+    token = getpass.getpass(f"paste {what} (it stays hidden): ")
     if not token.strip():
         raise SystemExit("nothing pasted")
     return token

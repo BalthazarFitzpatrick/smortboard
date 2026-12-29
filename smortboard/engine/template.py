@@ -1,8 +1,9 @@
 """the vm image a session starts from: claude code and codex side by side, no credential in it
 
 sbx ships one image per lab and a session mixes labs, so codex is copied into the claude image and
-saved as a template (steps measured in docs/spikes/s9-sbx-basics.md). node, codegraph and rust go
-in as pinned downloads, checked against the sums below, a c compiler from the image's own packages
+saved as a template (steps measured in docs/spikes/s9-sbx-basics.md). node, codegraph, rust and
+opencode go in as pinned downloads, checked against the sums below, a c compiler from the image's
+own packages
 """
 
 import subprocess
@@ -13,35 +14,39 @@ from pathlib import Path
 
 from smortboard.engine.vm import SbxDriver, VmError, VmSpec
 
-TEMPLATE = "smortboard-card:v2"
+# a new number when sessions need something new in it, so `smortboard check` asks for a build
+TEMPLATE = "smortboard-card:v3"
 _LINK = (
     "mkdir -p ~/.local/bin && f=$(find ~/.codex/packages -name codex -type f -perm -u+x | head -1)"
     ' && [ -n "$f" ] && ln -sf "$f" ~/.local/bin/codex && codex --version && claude --version'
 )
 
 _NODE, _GRAPH, _RUST, _RUSTUP = "24.24.0", "1.6.7", "1.101.0", "1.29.4"
-# by what `uname -m` says: node's name for the cpu, then the sums of node, codegraph and rustup
+_OPENCODE = "2.7.0"
+# by what `uname -m` says: node's name for the cpu, then the sums of node, codegraph, rustup, opencode
 _SUMS = {
     "aarch64": (
         "arm64",
         "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8",
         "bc1628a1c1aed58db08976fcbf7f297c9a166b6a112c09ca08c588549c4e4dec",
         "62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125",
+        "15ed34ebf68256a86b808ccbd99d32e9ab654186487c06d8199acb662edb498a",
     ),
     "x86_64": (
         "x64",
         "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
         "55910bef8053997c5ffd0224e87d6543a498f0ad7ac320458fb33df662217a16",
         "dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13",
+        "da3079ad0a80fa2c4c751ac5a14e1d6f7877f2529cbc417a039fe563e7171c60",
     ),
 }
-# $1 is an address, $2 its sha256, $3 the folder it is unpacked into
+# $1 is an address, $2 its sha256, $3 the folder it is unpacked into, $4 how many outer folders go
 _FETCH = (
     'f=$(mktemp) && curl -fsSL --retry 3 "$1" -o "$f" && echo "$2  $f" | sha256sum -c --quiet - && '
-    'sudo -n mkdir -p "$3" && sudo -n tar -xzf "$f" -C "$3" --strip-components=1 --no-same-owner; '
+    'sudo -n mkdir -p "$3" && sudo -n tar -xzf "$f" -C "$3" --strip-components="${4:-1}" --no-same-owner; '
     'code=$?; rm -f "$f"; exit $code'
 )
-_GRAPH_HOME = "/opt/codegraph"
+_GRAPH_HOME, _OPENCODE_HOME = "/opt/codegraph", "/opt/opencode"
 # $1 is an address, $2 its sha256, $3 the toolchain. rustup, not the bare compiler, so a repo's own
 # rust-toolchain.toml works. the links are for shells that never read a profile
 _RUSTUP_INIT = (
@@ -81,7 +86,7 @@ def build(driver: SbxDriver, say: Callable[[str], None] = print) -> None:
             say("copying codex into the claude image")
             _pipe(driver, codex, claude)
             say(driver.exec(claude, ["sh", "-c", _LINK], check=True).stdout.strip())
-            say("adding node, codegraph and rust")
+            say("adding node, codegraph, rust and opencode")
             say(add_tools(driver, claude))
             driver.stop(claude)
             say(f"saving {TEMPLATE}")
@@ -96,15 +101,18 @@ def add_tools(driver: SbxDriver, vm: str) -> str:
     machine = driver.exec(vm, ["uname", "-m"], check=True).stdout.strip()
     if machine not in _SUMS:
         raise VmError(["sbx", "template"], 1, f"no node, codegraph or rust for a {machine} cpu")
-    cpu, node_sum, graph_sum, rustup_sum = _SUMS[machine]
+    cpu, node_sum, graph_sum, rustup_sum, code_sum = _SUMS[machine]
     node = f"https://nodejs.org/dist/v{_NODE}/node-v{_NODE}-linux-{cpu}.tar.gz"
     graph = "https://github.com/colbymchenry/codegraph/releases/download/"
     graph += f"v{_GRAPH}/codegraph-linux-{cpu}.tar.gz"
     rustup = "https://static.rust-lang.org/rustup/archive/"
     rustup += f"{_RUSTUP}/{machine}-unknown-linux-gnu/rustup-init"
+    opencode = "https://github.com/anomalyco/opencode/releases/download/"
+    opencode += f"v{_OPENCODE}/opencode-linux-{cpu}.tar.gz"
     wanted = (
         (_FETCH, node, node_sum, "/usr/local"),
         (_FETCH, graph, graph_sum, _GRAPH_HOME),
+        (_FETCH, opencode, code_sum, _OPENCODE_HOME, "0"),
         (_RUSTUP_INIT, rustup, rustup_sum, _RUST),
         (_COMPILER,),
     )
@@ -115,8 +123,9 @@ def add_tools(driver: SbxDriver, vm: str) -> str:
 
     with ThreadPoolExecutor() as pool:
         list(pool.map(add, wanted))
-    link = f"sudo -n ln -sf {_GRAPH_HOME}/bin/codegraph /usr/local/bin/codegraph"
+    link = f"sudo -n ln -sf {_GRAPH_HOME}/bin/codegraph {_OPENCODE_HOME}/opencode /usr/local/bin/"
     show = 'echo "node $(node --version), npm $(npm --version), codegraph $(codegraph --version)"; '
+    show += "opencode --version; "
     show += "rustc --version; cargo clippy --version; cargo fmt --version; cc --version | head -1"
     return driver.exec(vm, ["sh", "-ec", f"{link}; {show}"], check=True).stdout.strip()
 

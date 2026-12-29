@@ -5,7 +5,7 @@
 | [uv](https://docs.astral.sh/uv/getting-started/installation/), git | run smortboard, hold your code |
 | docker's [sbx](https://docs.docker.com/ai/sandboxes/) | every session works in its own small virtual machine |
 | [github cli](https://cli.github.com/), logged in | opens and merges the pull requests. without it a finished card stays a local branch |
-| an account with claude, codex or both | claude code and codex are in the container image, not needed on your machine except to log in once |
+| an account with claude, codex or z.ai | their tools are in the container image, not needed on your machine except to log in once |
 
 ## steps
 
@@ -18,8 +18,8 @@
 
 2. **sbx.** install it, run `sbx login`, then `sbx ls`. an empty list means it works.
 
-3. **the container image.** `uv run smortboard template build` puts claude code, codex, node, rust with a c compiler, and codegraph into one
-   image. there is no login in it. run it again to get newer versions of both.
+3. **the container image.** `uv run smortboard template build` puts claude code, codex, opencode, node, rust with a c compiler, and codegraph into one
+   image. there is no login in it. run it again to get newer versions of claude code and codex.
 
 4. **accounts.** as many per lab as you like. on the page: `/` and "add an account". it asks for a
    name and the login:
@@ -28,6 +28,10 @@
    |---|---|---|
    | claude | `claude setup-token` | the token it prints |
    | codex | `codex login` | everything in `~/.codex/auth.json` |
+   | zai | nothing. make a key on [z.ai](https://z.ai/manage-apikey/apikey-list) | the key |
+
+   z.ai runs on its glm coding plan, through opencode, one of the tools z.ai allows for that plan. its
+   limits do not show yet: opencode does not report them.
 
    `/settings` lists them. `space` on one uses it for new agents, renews or removes it. the same without
    the page:
@@ -67,6 +71,7 @@ over by themselves. closed cards, costs and transcripts do not come along.
 |---|---|---|---|
 | the board | `~/Library/Application Support/smortboard/board.db` | `~/.local/share/smortboard/board.db` | `%LOCALAPPDATA%\smortboard\smortboard\board.db` |
 | the kit | `~/.config/smortboard/kit.toml` | `~/.config/smortboard/kit.toml` | `%APPDATA%\smortboard\kit.toml` |
+| skills for every project | `~/.config/smortboard/skills` | `~/.config/smortboard/skills` | `%APPDATA%\smortboard\skills` |
 | accounts and the key | `~/.config/smortboard` | `~/.config/smortboard` | `%APPDATA%\smortboard` |
 
 `uv run smortboard export <file>` writes a copy of the board. a flag wins over its variable:
