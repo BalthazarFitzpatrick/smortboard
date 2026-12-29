@@ -22,8 +22,8 @@ const RECIPES = [
     `in ${cream('checking')} it is tested and reviewed: ${kbd('space')} ${kbd('a')} accepts it`]],
   ['a team of three', 'one builds, one plans and reviews, one only reviews. set it up once, use it everywhere.', [
     `open the session of a card that has not started. ${kbd('space')} ${kbd('t')}, ${kbd('→')} to ${cream('trio')}, ${kbd('enter')}`,
-    `on an agent, ${kbd('space')} changes its model, effort or job. give one the job ${cream('reviews')}`,
-    `another lab? send one home with ${cream('/fire')}, then ${cream('/hire')} and the model you want`,
+    `on an agent, ${kbd('space')} changes its lab, model, effort or job. give one the job ${cream('reviews')}`,
+    `another lab? ${kbd('space')} ${kbd('m')} on the agent: first the lab, then the model`,
     `${kbd('space')} ${kbd('t')} again in the chat: set planning and review, then ${kbd('s')} saves it under a name`,
     `${cream('/settings')}: pick it as the team for a new card`]],
   ['skills and tools for everyone', 'every agent of every lab gets the same ones.', [

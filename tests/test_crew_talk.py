@@ -91,6 +91,31 @@ def test_hire_and_adjust(table):
     ]
 
 
+def test_an_agent_moves_to_another_lab(table):
+    crew, store, sid, *_ = table(None)
+    crew.command(sid, "hire", ["codex", "gpt-6.2-sol", "high"])
+    partner = store.agents(sid)[1]
+    store.set_agent(partner["id"], thread="of-codex", totals={"in": 1}, context_pct=40)
+    crew.command(sid, "model", ["partner", "opus-5.6", "claude", "low"])
+    moved = store.agents(sid)[1]
+    assert (moved["lab"], moved["model"], moved["effort"]) == (
+        "anthropic",
+        "claude-opus-5-6",
+        "low",
+    )
+    # its old thread belongs to the other lab
+    assert (moved["thread"], moved["totals"], moved["context_pct"]) == (None, {}, 0)
+    assert moved["profile"] != "work" and moved["name"] == "partner"
+    with pytest.raises(Refused, match="no zai account"):
+        crew.command(sid, "model", ["partner", "glm-5.4", "zai"])
+    with pytest.raises(Refused, match="codex has no model"):
+        crew.command(sid, "model", ["partner", "opus-5.6", "codex"])
+    crew._threads[sid] = False
+    with pytest.raises(Refused, match="still at it"):
+        crew.command(sid, "model", ["partner", "gpt-6.2-sol", "codex"])
+    crew._threads.pop(sid)
+
+
 def test_a_fifth_agent_is_refused(table):
     crew, store, sid, *_ = table(None)
     for _ in range(3):

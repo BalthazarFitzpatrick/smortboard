@@ -38,6 +38,7 @@ function rows() {
     ...(session().phase === 'new' && session().card_id ? [['planning', 'planning', Object.keys(LEVELS.planning), x => x]] : []),
     ...(session().card_id || v.team !== AS_IS ? [] : session().agents.map(a => [`plans ${a.name}`, `${a.name} in plan mode`, ['plans', 'does not'], x => x])),
     ...(session().card_id ? [['reviewing', 'review', Object.keys(LEVELS.reviewing), x => x]] : [])];
+  if (pop.kind === 'model') return [['lab', 'lab', readyLabs(), x => x], models, efforts()].filter(row => row[2].length);
   return [['lab', 'lab', readyLabs(), x => x], models, efforts(), ['job', 'job', ['both', 'plans', 'reviews'], x => JOBS[x]]].filter(row => row[2].length);
 }
 
@@ -91,6 +92,7 @@ const DRAW = {
   settings: () => frame('settings', `<hr>${choices()}${(pop.checks || []).filter(c => !c.ok).map(c => `<div style="color:var(--vanilla)">${esc(c.fix)}</div>`).join('')}`, '' + no + '<span class="dim">↑ ↓ row, ← → choice, applies at once. enter on the others</span>', true),
   kit: () => frame('what every agent gets', `<div class="dim">for every project. to add or change something, edit <span class="cream pre">${esc(pop.found.file)}</span> or .smortboard/kit.toml in the repo</div>${pop.found.problems.map(x => `<div style="color:var(--vanilla)">${esc(x)}</div>`).join('')}<hr>${choices()}`, no + '<span class="dim">↑ ↓ row, ← → on or off, from the next turn</span>', true),
   hire: () => frame(`hire an agent into ${esc(session().name)}`, `<div class="dim">it joins the same container and reads the transcript first</div><hr>${choices()}`, yes('hire') + no),
+  model: () => frame(`what ${esc(pop.name)} runs on`, `<div class="dim">from its next turn. on another lab it reads the record first, as a new agent does</div><hr>${choices()}`, yes('use it') + no),
   menu: () => `<div class="pop menu" role="menu" aria-label="${esc(pop.title)}"><h2>${esc(pop.title)}</h2>${pop.body ? `<p class="pre">${esc(pop.body)}</p>` : ''}${pop.items.map((x, i) => `<button class="plain ${i === pop.row ? 'on' : ''}" data-item="${i}" role="menuitem"><kbd>${x.key || ' '}</kbd><span>${esc(x.name)}</span><span class="dim">${esc(x.about)}</span></button>`).join('')}</div>`,
   account: () => frame(pop.renew ? `a new login for ${esc(pop.lab)} ${esc(pop.name)}` : `add a ${esc(pop.lab)} account`, `${pop.renew ? '' : '<label>a name for it<input class="field" name="name" maxlength="40" autofocus autocomplete="off" placeholder="work, private"></label>'}<label>${LOGIN[pop.lab]}<input class="field" name="token" type="password" autocomplete="off" ${pop.renew ? 'autofocus' : ''}></label><p class="dim">it is kept in a file on this computer that only you can read. agents get a placeholder.</p>`, yes(pop.renew ? 'renew it' : 'add it') + no),
   team: () => frame(`the team of ${esc(session().name)}`, `<div class="dim">change one agent with space, then save them as a team of your own</div><hr>${choices()}`, yes('apply') + '<button class="toggle" data-do="KeyS">s: save as a team</button>' + (ownTeam() ? '<button class="toggle" data-do="Delete">del: forget it</button>' : '') + no, true),
@@ -287,6 +289,8 @@ async function confirmPop() {
     closePop();
     // an effort is a word of its own, so a model without levels sends an empty one
     command('hire', v.lab, v.model, v.effort || '', v.job);
+  } else if (p.kind === 'model') {
+    if (await command('model', p.name, v.model, v.lab, v.effort || '') && pop === p) closePop();
   } else if (p.kind === 'team') {
     closePop();
     await applyTeam(v);
