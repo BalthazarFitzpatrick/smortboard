@@ -29,10 +29,13 @@ function cardActions(card) {
 function agentActions(s, a) {
   const say = (verb, word) => () => command(verb, a.name, word), m = model(a.lab, a.model);
   const jobs = buildsHere(a) ? [] : Object.entries(JOBS).filter(([x]) => x !== 'builds-plans');
+  // whoever plans goes on planning, or plan mode could be left without anybody
+  const heirs = buildsHere(a) ? s.agents.filter(x => x !== a).map(x => [x.name, JOBS[x.job], () => command('job', x.name, plansHere(x) ? 'builds-plans' : 'builds')]) : [];
   return [
     {key: 'm', name: 'model', about: a.label, ...choose(`model of ${a.name}`, lab(a.lab).models.map(x => [x.label, now(x.id, a.model), say('model', x.id)]))},
     m.efforts.length && {key: 'e', name: 'effort', about: a.effort, ...choose(`effort of ${a.name}`, m.efforts.map(x => [x, now(x, a.effort), say('effort', x)]))},
     // someone always builds, so the builder's job only changes when another agent takes it over
+    heirs.length && {key: 'j', name: 'job', about: JOBS[a.job], ...choose('who builds instead?', heirs)},
     jobs.length && {key: 'j', name: 'job', about: JOBS[a.job], ...choose(`job of ${a.name}`, jobs.map(([x, reads]) => [reads, now(x, a.job), say('job', x)]))},
     !s.card_id && {key: 'l', name: plansHere(a) ? 'no planner' : 'planner', about: plansHere(a) ? 'out of plan mode' : 'takes part in plan mode', run: say('job', FLIP[a.job])},
     skillsOf[project().id]?.length && {key: 's', name: 'skill', about: 'run one now', ...choose(`a skill for ${a.name}`, skillsOf[project().id].map(x => [x.name, x.about, say('skill', x.name)]))},
