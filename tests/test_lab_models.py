@@ -86,7 +86,8 @@ def test_new_models_and_efforts_come_from_the_labs(ask):
     )
     # nothing we know goes away, and a dialog still starts with the one we prefer
     assert all(names <= found[lab].keys() for lab, names in before.items())
-    assert [next(iter(found[lab])) for lab in ("openai", "zai")] == ["gpt-6.2-sol", "glm-5.4"]
+    first = [next(iter(found[lab])) for lab in ("anthropic", "openai", "zai")]
+    assert first == ["claude-opus-5-6", "gpt-6.2-sol", "glm-5.4"]
     assert ask.told == [1]
 
 

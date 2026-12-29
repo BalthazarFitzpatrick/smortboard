@@ -98,9 +98,12 @@ def _with_listed(catalog: dict[str, Any], listed: dict[str, Any]) -> dict[str, A
                 "effort_levels": levels,
                 "default_effort": default if default in levels else None,
             }
-        # the preferred ones first: the first one is what a dialog starts with
+        # the dialogs start with the first one, and they are for partners
         both = {**rows, **{name: row for name, row in known.items() if name not in rows}}
-        catalog[lab]["models"] = sorted(both.values(), key=lambda row: "prefer_for" not in row)
+        catalog[lab]["models"] = sorted(
+            both.values(),
+            key=lambda row: ("partner" not in row.get("prefer_for", []), "prefer_for" not in row),
+        )
     return catalog
 
 
