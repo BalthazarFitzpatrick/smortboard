@@ -387,10 +387,17 @@ def test_a_plan_is_talked_through_edited_approved_and_becomes_cards(page, api):
     page.focus("newplan")
     page.press("Enter")
     page.see(".head", "nothing is written yet")
+    width = "document.querySelector('.crew').offsetWidth"
+    page.see(".plan", "the plan shows up here")
+    page.shot("plan-empty")
+    assert page.tab.evaluate(width) < 250
     page.focus("chat")
     page.tab.keyboard.type("i want a daily report")
     page.press("Enter")
     page.see(".plan .slip", "send it every morning")
+    # the plan gets a page's width, the agents above it stay as narrow as in any session
+    assert page.tab.evaluate(width) > 290
+    assert page.tab.evaluate("document.querySelector('.crew .member').offsetWidth") < 250
     page.see(".log .ask", "who reads it")
     page.press("Escape", "ArrowRight", "ArrowDown", "ArrowDown")
     page.focus("plan")
