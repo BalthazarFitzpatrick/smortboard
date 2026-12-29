@@ -14,6 +14,14 @@ const looks = {};
 // the project on screen, whether someone types, and the open dialog
 let cur = 0, typing = false, pop = null, online = true;
 
+// the chat shows only what is said to the user; kept in this browser, for every session
+let quietChat = localStorage.getItem('focus') === 'on';
+function setFocus(on) {
+  quietChat = on;
+  localStorage.setItem('focus', on ? 'on' : 'off');
+  drawAll();
+}
+
 const project = () => board.projects[cur];
 const look = (p = project()) => looks[p.id] ||= {
   board: false, session: false, focus: 'card:', card: null, open: null, agent: {},

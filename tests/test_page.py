@@ -334,6 +334,30 @@ def test_a_question_shows_whoever_is_picked(page, api):
     page.see(".log .ask", "the container broke")
 
 
+def test_focus_shows_only_what_is_said_to_the_user(page, api):
+    _, _, session = seed(api, page)
+    api.store.add_message(session["id"], "say", "builder", "it is done", "you")
+    page.press(".")
+    page.see(".log", "ran pytest -q")
+    page.tab.keyboard.type("/focus")
+    page.see(".commands .on", "focus")
+    page.press("Enter")
+    lines = "[...document.querySelectorAll('.floor-current .log > p')].map(x => x.className)"
+    # my message, the question to me and what the builder says to me, under the line that explains it
+    page.until(f"{lines}.join() === 'dim,you,ask,'")
+    page.see(".log", "it is done")
+    page.shot("focus")
+    api.store.add_message(session["id"], "tool", "builder", "ran ls", "everyone")
+    api.store.add_message(session["id"], "say", "partner", "one more thing", "you")
+    page.see(".log", "one more thing")
+    assert "ran ls" not in page.tab.locator(".floor-current .log").inner_text()
+    # it is still on after a reload, and off again brings back every step
+    page.tab.reload()
+    page.until("board.projects.length && quietChat")
+    page.press(".", "Space", "f")
+    page.see(".log", "ran ls")
+
+
 def test_the_builder_hands_its_job_to_another_agent(page, api):
     seed(api, page)
     page.press(".", "ArrowRight", "ArrowDown")
