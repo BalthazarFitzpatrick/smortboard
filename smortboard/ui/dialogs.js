@@ -255,7 +255,13 @@ async function fromBranch(verb, path, body, done) {
     await refresh();
     return done(saved);
   } catch (error) {
-    const {missing, start, push} = error.answer || {};
+    const {missing, start, push, repair} = error.answer || {};
+    if (repair) {
+      return openMenu('a container cannot copy this repo', [
+        {key: 'y', name: 'repair it', about: 'one git setting', run: () => fromBranch(verb, path, {...body, repair: true}, done)},
+        {key: 'n', name: 'no', about: 'back', run: () => openPop({...form, found: form?.found && {...form.found, ...body}})},
+      ], `${error.message} no file or branch is touched.`);
+    }
     if (!missing || start === missing && !push) return flash(error.message);
     const from = start === missing ? 'the one on this computer' : `from ${start}`;
     openMenu(`there is no branch ${missing} yet`, [

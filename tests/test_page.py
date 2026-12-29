@@ -294,6 +294,19 @@ def test_a_project_can_work_from_another_branch(page, api):
     page.shot("works-from")
 
 
+def test_a_repo_can_be_repaired_while_it_is_added(page, api):
+    git(api.repo, "config", "core.bare", "true")
+    page.tab.evaluate("path => openLook(path)", str(api.repo))
+    page.see(".pop", "add shop")
+    page.press("Enter")
+    page.see(".menu", "a container cannot copy this repo")
+    page.shot("repair")
+    page.errors.clear()
+    page.press("y")
+    page.until("board.projects.length === 1")
+    assert git(api.repo, "config", "core.bare") == "false"
+
+
 def test_accounts_live_in_the_settings(page, api):
     seed(api, page)
     page.press("/")

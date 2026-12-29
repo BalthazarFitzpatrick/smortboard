@@ -401,6 +401,7 @@ class Crew:
             "job": self._job, "rename": self._rename, "name": self._name, "skill": self._skill, "stop": self._stop, "team": self._team,
             "save": self._save, "planning": self._planning, "review": self._review,
             "plan": self._plan, "accept": self._accept, "reject": self._reject,
+            "repair": self._repair,
             "end": lambda sid: self.end(sid),
         }  # fmt: skip
         if name not in known:
@@ -411,6 +412,13 @@ class Crew:
             if "argument" not in str(exc):
                 raise
             raise Refused(f"/{name} needs different words. type /{name} to see them") from exc
+
+    def _repair(self, session_id: str) -> None:
+        """the one git setting that keeps a container from copying the repo, then on with it"""
+        project = self.store.project(self.store.session(session_id)["project_id"])
+        git_bridge.repair_folder(project["path"])
+        self._tell(session_id, "core.bare is off, the repo can be copied again")
+        self._wake(session_id)
 
     def _tell(self, session_id: str, text: str) -> None:
         self.store.add_message(session_id, "sys", "smortboard", text)
