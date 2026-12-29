@@ -432,7 +432,7 @@ class Crew:
             "job": self._job, "rename": self._rename, "name": self._name, "skill": self._skill, "stop": self._stop, "team": self._team,
             "save": self._save, "planning": self._planning, "review": self._review,
             "plan": self._plan, "accept": self._accept, "reject": self._reject,
-            "repair": self._repair, "turns": self._turns,
+            "repair": self._repair, "turns": self._turns, "push": self._push,
             "end": lambda sid: self.end(sid),
         }  # fmt: skip
         if name not in known:
@@ -466,6 +466,24 @@ class Crew:
         self.room(session_id).save(at_once=based == "off")
         how = "one after another" if based == "on" else "all at once, then they react in turn"
         self._tell(session_id, f"turn based is {based}. a message to everyone is answered {how}.")
+
+    def _push(self, session_id: str, mode: str = "") -> None:
+        """push the session branch to origin. `push` now, `push on|off` after every turn home"""
+        project = self.store.project(self.store.session(session_id)["project_id"])
+        if not git_bridge.has_remote(project["path"]):
+            raise Refused("this repo has no origin to push to")
+        if mode in ("on", "off"):
+            self.room(session_id).save(push=mode == "on")
+            word = "on, after every turn" if mode == "on" else "off"
+            return self._tell(session_id, f"auto push is {word}.")
+        if mode:
+            raise Refused("push, or push on, or push off")
+        branch = self.store.session(session_id)["branch"]
+        try:
+            git_bridge.push(project["path"], branch)
+        except BridgeRefused as exc:
+            raise Refused(str(exc)) from exc
+        self._tell(session_id, f"pushed {branch} to origin.")
 
     def _tell(self, session_id: str, text: str) -> None:
         self.store.add_message(session_id, "sys", "smortboard", text)
