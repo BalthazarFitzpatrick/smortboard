@@ -273,6 +273,7 @@ addEventListener('click', evt => {
     if ((el = hit('[data-value]'))) return pick(Number(el.dataset.row), el.dataset.value);
     if ((el = hit('[data-pop]'))) return el.dataset.pop === 'yes' ? confirmPop() : closePop();
     if ((el = hit('[data-folder]'))) return el.dataset.repo ? openLook(el.dataset.folder) : openFolders(el.dataset.folder);
+    if ((el = hit('[data-turn]'))) return turnPage(Number(el.dataset.turn));
     if ((el = hit('[data-item]'))) return takeItem(Number(el.dataset.item));
     if ((el = hit('[data-press]'))) return pressRow(Number(el.dataset.press), true);
     if (hit('[data-do]') && pop.kind === 'approve') return approve(true);
@@ -284,6 +285,7 @@ addEventListener('click', evt => {
   }
   if ((el = hit('[data-do]')) && el.dataset.do === 'AddProject') return openFolders();
   if (el && el.dataset.do === 'AddAccount') return addAccount();
+  if (el && el.dataset.do === 'Help') return openHelp();
   if (!project()) return;
   if ((el = hit('[data-take]'))) { takeLine(Number(el.dataset.take)); return drawAll(); }
   if ((el = hit('.prompt'))) {

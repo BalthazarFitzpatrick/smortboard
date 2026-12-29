@@ -101,6 +101,7 @@ function places() {
   const order = [p, ...board.projects.filter(x => x !== p)];
   return [
     ['settings', 'accounts, limits, merging', openSettings],
+    ['help', 'recipes, step by step', openHelp],
     ['add an account', 'settings', addAccount],
     ['servers, skills and hooks', 'settings', openKit],
     ...freshActions().map(x => [x.name, x.about, x.run]),

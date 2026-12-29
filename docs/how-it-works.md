@@ -154,6 +154,11 @@ type on after `/` and it narrows down, in one go if you like: `/effort builder l
 `/hire codex`. `@builder /` shows only what you can do with the builder. what you wrote and did not
 send waits in its session.
 
+## help
+
+`/help` opens a few recipes, one page each: an account, a plan, a card from start to end, a team of three,
+skills and tools, and what to set before you walk away. left and right turn the pages.
+
 ## settings
 
 `/settings`. the accounts come first: `space` on one uses it for new agents, renews its login or

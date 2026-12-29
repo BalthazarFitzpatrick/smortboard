@@ -120,6 +120,8 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 #veil { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); z-index: 9; padding: 16px; }
 .pop { background: var(--bg); border: 2px solid var(--cream); padding: 16px 18px; width: min(600px, 100%); max-height: 90vh; overflow: auto; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.5); }
 .pop.wide { width: min(720px, 100%); }
+.recipe { margin: 0; padding-left: 2.2em; display: grid; gap: 10px; }
+.recipe li::marker { color: var(--text-dim); }
 .menu { width: min(360px, 100%); padding: 8px; }
 .menu h2 { padding: 2px 8px 6px; }
 .menu p { padding: 0 8px; margin: 0 0 8px; color: var(--text-dim); overflow-wrap: anywhere; }

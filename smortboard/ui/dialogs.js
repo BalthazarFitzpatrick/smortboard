@@ -96,6 +96,7 @@ const DRAW = {
   write: () => frame(pop.id ? 'change the card' : `a new card for ${esc(project().name)}`, `<label>what should be done<input class="field" name="title" maxlength="200" autofocus value="${esc(pop.title)}"></label><label>what matters: why, limits, when it is done<textarea class="field" name="body">${esc(pop.body)}</textarea></label>`, saveLong + no, true),
   plantext: () => frame('the plan', `<label>the goal, what is decided and why, what is open. the cards have their own place<textarea class="field tall" name="text" autofocus>${esc(pop.text)}</textarea></label>`, saveLong + no, true),
   plancard: () => frame(`a card of the plan <span class="dim">${esc(pop.card.key)}</span>`, `<label>what will be there when it is done<input class="field" name="title" maxlength="200" autofocus value="${esc(pop.card.title)}"></label><label>why, what is in, what is not, and when it is done<textarea class="field" name="body">${esc(pop.card.body)}</textarea></label><label>starts after these are merged${pop.others.length ? `, out of ${esc(pop.others.join(', '))}` : ''}<input class="field" name="after" value="${esc(pop.card.after.join(', '))}"></label>`, saveLong + '<span class="dim">it is on the board once you approve the plan</span>' + no, true),
+  help: () => helpPage(),
   approve: () => approvePop(project().plan),
   project: () => frame('add a project', `<div class="dim">pick a git repo on this computer</div><div class="dim pre">${esc(pop.here || '')}</div><div class="folders">${(pop.folders || []).map(f => `<button class="plain" data-folder="${esc(f.path)}" data-repo="${f.repo ? 1 : ''}"><span>${esc(f.name)}</span><span class="dim">${f.repo ? 'git repo' : ''}</span></button>`).join('')}</div>`, no, true),
   look: () => frame(`add ${esc(pop.found.name)}`, `<div class="dim pre">${esc(pop.found.path)}</div><label>name<input class="field" name="name" autofocus value="${esc(pop.found.name)}"></label><label>work starts from and goes back to this branch<input class="field" name="base" value="${esc(pop.found.base)}"></label><label>the command that proves it works, run on a fresh checkout<input class="field" name="test_command" value="${esc(pop.found.test_command || '')}" placeholder="none: only the reviewer checks"></label>`, yes('add') + no),
@@ -296,6 +297,11 @@ function popKey(evt) {
   const eat = () => evt.preventDefault();
   if (code === 'Escape') { eat(); return pop.back ? openPop(pop.back) : closePop(); }
   if (pop.kind === 'menu') return menuKey(evt);
+  if (pop.kind === 'help') {
+    const by = {ArrowLeft: -1, ArrowRight: 1}[code];
+    if (by) { eat(); turnPage(by); }
+    return;
+  }
   if (pop.kind === 'settings' && /^(Enter|Space)$/.test(code)) { eat(); return pressRow(pop.row, code === 'Enter'); }
   if (pop.kind === 'card' && code === 'Space') { eat(); return cardMenu(); }
   if (code === 'Enter' && (!LONG.test(pop.kind) || evt.ctrlKey || evt.metaKey)) {

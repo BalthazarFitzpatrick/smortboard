@@ -50,7 +50,7 @@ const FLOOR = `<div class="stage">
       <dt><kbd>← ↑ ↓ →</kbd></dt><dd>move through what is open</dd>
       <dt><kbd>enter</kbd> <kbd>esc</kbd></dt><dd>go in, one step back</dd>
       <dt><kbd>space</kbd></dt><dd>what you can do with what is picked</dd>
-      <dt><kbd>/</kbd></dt><dd>do or find anything: settings, the plan, a new card</dd>
+      <dt><kbd>/</kbd></dt><dd>do or find anything. <span class="cream">/help</span> has recipes, step by step</dd>
       <dt><kbd>@</kbd></dt><dd>write to one agent. to all of them: just write</dd></dl>${LINE}</div></div>
     <div class="side-panel side-left"><div class="side-body"><div class="boarding"><div class="board" data-zone="board"></div>${LINE}</div></div>
       <div class="side-strip"><button class="side-handle" data-do="Comma" aria-label="slide the board back"><kbd>,</kbd><span>←</span></button><div class="side-summary"></div></div></div>
@@ -93,7 +93,7 @@ function drawAll() {
 function drawStart() {
   if (put(start, `<div class="note"><span class="cream">smortboard</span> <span class="dim">no project yet</span>
     <p>a project is one git repo on this computer. it gets a board, and a crew of agents for each card.</p>
-    <button class="toggle prime" data-do="AddProject">enter: add a project</button>${board.accounts.length ? '' : ' <button class="toggle" data-do="AddAccount">add an account</button>'}<div class="missing"></div></div>`)) loadMissing();
+    <div class="acts"><button class="toggle prime" data-do="AddProject">enter: add a project</button>${board.accounts.length ? '' : ' <button class="toggle" data-do="AddAccount">add an account</button>'} <button class="toggle" data-do="Help">help</button></div><div class="missing"></div></div>`)) loadMissing();
 }
 async function loadMissing() {
   const rows = (await call('GET', '/checks')).filter(row => !row.ok);
