@@ -462,6 +462,30 @@ def test_who_plans_is_ticked_where_the_team_is_put_together(page, api):
     page.until("session().agents.map(a => a.job).join() === 'builds,reviews'")
 
 
+def test_an_agent_gets_another_name(page, api):
+    seed(api, page)
+    page.press(".")
+    page.press("ArrowRight", "ArrowDown", "ArrowDown")
+    page.focus("tab:partner")
+    page.press("Space", "n")
+    page.see(".pop", "a new name for partner")
+    page.press("ControlOrMeta+a")
+    page.tab.keyboard.type("you")
+    page.press("Enter")
+    page.see("#foot", "take another name")
+    page.errors.clear()
+    page.press("ControlOrMeta+a")
+    page.tab.keyboard.type("Scout")
+    page.shot("rename")
+    page.press("Enter")
+    page.focus("tab:scout")
+    page.see(".log", "only what scout said")
+    page.shot("renamed")
+    page.press("ArrowUp", "ArrowUp")
+    page.see(".log .name-tag", "scout")
+    assert page.tab.locator(".floor-current .log .name-tag", has_text="partner").count() == 0
+
+
 def test_a_change_elsewhere_keeps_the_line_and_the_dialog(page, api):
     shop, cards, session = seed(api, page)
     page.press(".", "Enter")

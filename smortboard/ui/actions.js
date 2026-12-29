@@ -36,6 +36,7 @@ function agentActions(s, a) {
     jobs.length && {key: 'j', name: 'job', about: JOBS[a.job], ...choose(`job of ${a.name}`, jobs.map(([x, reads]) => [reads, now(x, a.job), say('job', x)]))},
     !s.card_id && {key: 'l', name: plansHere(a) ? 'no planner' : 'planner', about: plansHere(a) ? 'out of plan mode' : 'takes part in plan mode', run: say('job', FLIP[a.job])},
     skillsOf[project().id]?.length && {key: 's', name: 'skill', about: 'run one now', ...choose(`a skill for ${a.name}`, skillsOf[project().id].map(x => [x.name, x.about, say('skill', x.name)]))},
+    {key: 'n', name: 'rename', about: '', run: () => openPop({kind: 'called', name: a.name})},
     {key: 'p', name: 'stop', about: 'until you write to it', run: () => command('stop', a.name)},
     {key: 'f', name: 'fire', about: 'what it said stays', run: () => ask(`fire ${a.name}`, 'it leaves the session. what it said stays.', 'fire', () => command('fire', a.name))},
   ];

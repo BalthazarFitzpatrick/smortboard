@@ -26,6 +26,8 @@ from smortboard.store.api import NotFound, Store
 RESTARTS = 2
 # how often to look whether a branch the user merges by hand has arrived in the base
 MERGE_LOOK_SECONDS = 60
+# whom a message can come from or go to besides the agents
+_NOT_A_NAME = {"you", "user", "everyone", "smortboard"}
 _WORDS = re.compile(r"[^a-z0-9]+")
 
 
@@ -385,7 +387,7 @@ class Crew:
         """the fixed list. nothing else is passed on, and never to a lab's own command line"""
         known = {
             "hire": self._hire, "fire": self._fire, "model": self._model, "effort": self._effort,
-            "job": self._job, "skill": self._skill, "stop": self._stop, "team": self._team,
+            "job": self._job, "rename": self._rename, "skill": self._skill, "stop": self._stop, "team": self._team,
             "save": self._save, "planning": self._planning, "review": self._review,
             "plan": self._plan, "accept": self._accept, "reject": self._reject,
             "end": lambda sid: self.end(sid),
@@ -486,6 +488,23 @@ class Crew:
         self.store.set_agent(agent["id"], **ticks)
         does = " and ".join(word for word, on in ticks.items() if on)
         self._tell(session_id, f"{name} {does} from its next turn")
+
+    def _rename(self, session_id: str, name: str, new: str) -> None:
+        with self._lock:
+            agent = self._agent(session_id, name)
+            new = new.strip().lower()
+            if new == name:
+                return
+            if not teams.NAME.fullmatch(new):
+                raise Refused("a name is up to 24 small letters, digits and dashes")
+            if new in _NOT_A_NAME:
+                raise Refused(f"{new} already means something here. take another name")
+            before = self.store.session(session_id)["data"].get("renamed", {})
+            if new in self.store.names_taken(session_id) and before.get(new) != name:
+                raise Refused(f"{new} is or was somebody else in this session")
+            self._resting(session_id)
+            self.store.rename_agent(agent["id"], new)
+        self._tell(session_id, f"{name} is now called {new}")
 
     def _skill(self, session_id: str, name: str, skill: str) -> None:
         self._agent(session_id, name)

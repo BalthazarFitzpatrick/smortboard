@@ -96,7 +96,7 @@ class Workspace:
         found = [name for name in files if name]
         return found or [(merged.stderr or merged.stdout).strip()[-300:] or "the merge failed"]
 
-    def copy(self, name: str, ref: str | None = None) -> str:
+    def copy(self, agent_id: str, ref: str | None = None) -> str:
         """a reader's own copy at the branch's last commit, or at `ref`; what it installed stays"""
         script = (
             'd="$HOME/copies/$1"; [ -d "$d/.git" ] || git clone -q "$2" "$d" || exit 1; cd "$d" && '
@@ -104,7 +104,7 @@ class Workspace:
             "git clean -qfd && pwd"
         )
         ref = ref or f"refs/heads/{self.branch}"
-        return self.sh(script, name, self.workdir, ref).stdout.strip()
+        return self.sh(script, agent_id, self.workdir, ref).stdout.strip()
 
     def test(
         self, command: str, ref: str | None = None, extra: tuple[str, str] | None = None

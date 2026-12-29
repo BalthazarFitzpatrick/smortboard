@@ -235,7 +235,7 @@ class Room:
             planning = self.session["mode"] == "plan"
             main = agent["builds"] and not blind and not planning
             ref = BASE_REF if planning else None
-            workdir = space.workdir if main else space.copy(agent["name"], ref)
+            workdir = space.workdir if main else space.copy(agent["id"], ref)
             stage = "review" if blind else _STAGES.get(self.session["phase"], "")
             stage = "plan" if planning else stage
             extras = self._extras(agent, stage, workdir, env)

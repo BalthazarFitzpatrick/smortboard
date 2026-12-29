@@ -37,6 +37,10 @@ both, each in its own copy.
 `space` `t` in a session picks a team. change an agent or a dial, then `s` in the same dialog saves it as your own, for
 every project. settings hold the team a new card gets.
 
+`space` `n` on an agent gives it another name, up to 24 small letters, digits and dashes. its earlier
+messages get the new name too. it works while nobody in the session is at work, and only for this
+session.
+
 | | planning | review |
 |---|---|---|
 | low | the builder starts at once | one agent, real bugs only |
