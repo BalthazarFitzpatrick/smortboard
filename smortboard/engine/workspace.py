@@ -100,8 +100,9 @@ class Workspace:
 
     def copy(self, agent_id: str, ref: str | None = None) -> str:
         """a reader's own copy at the branch's last commit, or at `ref`; what it installed stays"""
+        # -n: the files of the branch the main copy is on are not wanted, and may not even be writable
         script = (
-            'd="$HOME/copies/$1"; [ -d "$d/.git" ] || git clone -q "$2" "$d" || exit 1; cd "$d" && '
+            'd="$HOME/copies/$1"; [ -d "$d/.git" ] || git clone -qn "$2" "$d" || exit 1; cd "$d" && '
             'git fetch -q origin "$3" && git reset -q --hard FETCH_HEAD && '
             "git clean -qfd && pwd"
         )
@@ -113,7 +114,7 @@ class Workspace:
     ) -> TestRun:
         """runs one command in a fresh checkout; extra is one file (path, content) to add first"""
         made = self.sh(
-            'd="$HOME/check"; rm -rf "$d" && git clone -q "$1" "$d" && cd "$d" && '
+            'd="$HOME/check"; rm -rf "$d" && git clone -qn "$1" "$d" && cd "$d" && '
             'git fetch -q origin "$2" && git checkout -q --detach FETCH_HEAD && pwd',
             self.workdir,
             ref or f"refs/heads/{self.branch}",

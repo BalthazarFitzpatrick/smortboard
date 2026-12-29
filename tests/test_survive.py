@@ -6,7 +6,7 @@ import pytest
 
 from smortboard.crew.turns import TurnFailed
 from smortboard.engine.workspace import Workspace
-from tests.fakes import git
+from tests.fakes import FolderDriver, git, make_repo
 from tests.test_crew_card import Agents, GitHub, commit, restart, reviewed
 
 pytestmark = pytest.mark.posix_only
@@ -167,3 +167,21 @@ def test_the_line_before_a_rewrite_is_kept_too(desk):
     board.say("go")
     assert board.card["status"] == "checking", board.lines("ask")
     assert any("/older/" in ref for ref in holding(board, "precious.py"))
+
+
+def test_a_copy_never_makes_the_files_of_a_branch_nobody_asked_for(tmp_path):
+    repo = make_repo(tmp_path / "repo")
+    git(repo, "branch", "good")
+    # a link whose target is a whole text: git keeps it, but no system can make it
+    text = tmp_path / "text"
+    text.write_text("a line of a diary\n" * 1000)
+    blob = git(repo, "hash-object", "-w", str(text))
+    git(repo, "update-index", "--add", "--cacheinfo", f"120000,{blob},DIARY.md")
+    git(repo, "commit", "-q", "-m", "broken")
+    driver = FolderDriver(tmp_path / "vms")
+    driver.vms["vm"] = tmp_path / "vm"
+    driver.vms["vm"].mkdir()
+    space = Workspace(driver, "vm", str(repo), "development", "good")
+    copy = space.copy("reader", "refs/heads/good")
+    assert git(copy, "ls-files") == "readme.md" and not git(copy, "status", "--porcelain")
+    assert space.test("test -f readme.md", "refs/heads/good").passed
