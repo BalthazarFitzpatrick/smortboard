@@ -1,6 +1,8 @@
 """the json api and the live stream over real http"""
 
 import json
+import os
+import subprocess
 import threading
 import urllib.error
 import urllib.request
@@ -107,6 +109,38 @@ def test_a_missing_branch_is_created_and_pushed_when_you_say_so(api, tmp_path, f
     where = tmp_path / "far.git" if far else api.repo
     assert git(where, "rev-parse", "refs/heads/rust") == before
     assert git(api.repo, "branch", "--show-current") == "development"
+
+
+def _lose_the_files(repo, tmp_path):
+    """the real accident: a hook of a push from a worktree runs `git init` for a test"""
+    git(repo, "worktree", "add", "-q", "-b", "side", str(tmp_path / "side"))
+    leaked = {**os.environ, "GIT_DIR": str(repo / ".git" / "worktrees" / "side")}
+    subprocess.run(["git", "init", "-q", str(tmp_path / "new")], env=leaked, check=True)
+    assert git(repo, "config", "core.bare") == "true"
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_repo_marked_as_without_files_is_repaired_when_you_say_so(api, tmp_path, moved):
+    _lose_the_files(api.repo, tmp_path)
+    if moved:
+        # sparse checkouts turn on a config file per worktree, and git moves the mark in there
+        git(tmp_path / "side", "sparse-checkout", "set", "src")
+    add = {"path": str(api.repo)}
+    status, said = api("POST", "/api/projects", add)
+    assert (status, said["repair"]) == (409, True)
+    assert api("POST", "/api/projects", {**add, "repair": True})[0] == 200
+    assert git(api.repo, "status", "--short") == ""
+    assert git(tmp_path / "side", "rev-parse", "--is-inside-work-tree") == "true"
+
+
+def test_a_worktree_and_a_repo_without_files_are_refused(api, tmp_path):
+    git(api.repo, "worktree", "add", "-q", "-b", "side", str(tmp_path / "side"))
+    status, said = api("POST", "/api/projects", {"path": str(tmp_path / "side"), "repair": True})
+    assert (status, said["repair"]) == (409, False)
+    assert str(api.repo.resolve()) in said["error"]
+    git(tmp_path, "clone", "-q", "--bare", str(api.repo), str(tmp_path / "bare" / ".git"))
+    status, said = api("POST", "/api/projects", {"path": str(tmp_path / "bare"), "repair": True})
+    assert (status, said["repair"]) == (409, False) and "normal clone" in said["error"]
 
 
 def test_a_card_can_be_changed_until_it_starts(api, project):

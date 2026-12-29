@@ -232,3 +232,17 @@ def test_the_agents_are_told_who_got_a_new_name():
 
     agent = {"name": "scout", "lab": "anthropic", "builds": 1, "plans": 0, "reviews": 0}
     assert "partner is now scout" in briefs.system(agent, [agent], {}, False, {"partner": "scout"})
+
+
+@pytest.mark.posix_only
+def test_a_repo_no_container_can_copy_is_repaired_on_the_way(table):
+    crew, store, sid, script, repo = table(lambda *_: reply())
+    git(repo, "config", "core.bare", "true")
+    crew.say(sid, "go")
+    crew.join()
+    assert store.session(sid)["data"]["hold"] == "REPAIR"
+    assert "/repair" in store.messages(sid)[-1]["text"] and not script.turns
+    crew.command(sid, "repair", [])
+    crew.join()
+    assert [turn[0] for turn in script.turns] == ["builder"]
+    assert store.session(sid)["state"] == "idle"

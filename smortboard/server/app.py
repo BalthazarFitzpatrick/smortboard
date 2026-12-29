@@ -14,7 +14,13 @@ from smortboard.checks import run_checks
 from smortboard.crew import plan as plans
 from smortboard.crew import teams
 from smortboard.crew.crew import Crew, Refused
-from smortboard.engine.git_bridge import BridgeRefused, NoBranch
+from smortboard.engine.git_bridge import (
+    BridgeRefused,
+    NoBranch,
+    NotUsable,
+    check_folder,
+    repair_folder,
+)
 from smortboard.labs.registry import LABS
 from smortboard.server import access
 from smortboard.server.assets import AssetNotFound, content_type_for, resolve_asset
@@ -90,6 +96,7 @@ class Api:
         test = body.get("test_command", found["test_command"])
         name, base = body.get("name") or found["name"], body.get("base") or found["base"]
         # said now, or the first session finds out
+        (repair_folder if body.get("repair") is True else check_folder)(found["path"])
         repos.ready_base(found["path"], base, body.get("create") is True)
         return self.store.add_project(name, found["path"], base, test)
 
@@ -308,6 +315,8 @@ def build_server(
             except NoBranch as exc:
                 status, answer = 409, {"error": str(exc), "missing": exc.branch}
                 answer |= {"start": exc.start, "push": exc.push}
+            except NotUsable as exc:
+                status, answer = 409, {"error": str(exc), "repair": exc.repair}
             except (Refused, BridgeRefused, profiles.ProfileError) as exc:
                 status, answer = 409, {"error": str(exc)}
             except KeyError as exc:

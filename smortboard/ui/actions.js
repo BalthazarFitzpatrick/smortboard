@@ -46,6 +46,7 @@ function sessionActions(s) {
   const level = (verb, kind) => choose(verb === 'planning' ? 'how much they plan' : 'how hard they review', Object.entries(LEVELS[kind]).map(([x, about]) => [x, now(x, s[kind]) || about, () => command(verb, x)]));
   const hires = readyLabs().flatMap(name => lab(name).models.map(m => [`${name} ${m.label}`, '', () => command('hire', name, m.id, m.effort || '', 'both')]));
   return [
+    s.hold === 'REPAIR' && {key: 'g', name: 'repair', title: 'the repo, and go on', about: 'the repo, and go on', run: () => command('repair')},
     ...planActions(s),
     card && accepting(card),
     {key: 'h', name: 'hire', about: 'another agent', list: hires, run: () => openHire()},

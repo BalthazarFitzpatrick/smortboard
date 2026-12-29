@@ -34,6 +34,14 @@ class NoBranch(BridgeRefused):
         self.branch, self.start, self.push = branch, start, push
 
 
+class NotUsable(BridgeRefused):
+    """no container can copy this repo; `repair` says that turning one git setting off helps"""
+
+    def __init__(self, text: str, repair: bool = False) -> None:
+        super().__init__(text)
+        self.repair = repair
+
+
 class Rewritten(BridgeRefused):
     """the vm's branch no longer holds commits that were already delivered"""
 
@@ -103,6 +111,46 @@ def base_ref(repo: str | Path, base: str) -> str:
     if git(repo, "show-ref", "-q", "--verify", local).returncode != 0:
         raise NoBranch(f"{repo} has no branch {base}", base)
     return local
+
+
+def check_folder(repo: str | Path) -> None:
+    """a container copies the main folder of a repo only, and only one git sees files in"""
+    asked = git(repo, "rev-parse", "--is-inside-work-tree")
+    if asked.returncode != 0:
+        raise NotUsable(f"git cannot read this repo: {asked.stderr.strip()[-300:]}")
+    if asked.stdout.strip() == "true":
+        dirs = git(repo, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+        mine, shared = dirs.stdout.splitlines()
+        if mine != shared:
+            main = Path(shared).parent
+            raise NotUsable(f"this is a worktree. add the main folder of the repo instead: {main}")
+        return
+    # an index is left behind by a checkout, a repo meant to be bare never had one
+    if (Path(repo) / ".git" / "index").is_file():
+        raise NotUsable(
+            "git has this repo down as one without files (core.bare is on), though they are there. "
+            "that happens when a test or script runs `git init` during a push from a worktree.",
+            repair=True,
+        )
+    raise NotUsable("this repo has no files checked out, only its history. add a normal clone.")
+
+
+def repair_folder(repo: str | Path) -> None:
+    """turns core.bare off where git reads it. no file, branch or worktree is touched"""
+    try:
+        return check_folder(repo)
+    except NotUsable as found:
+        if not found.repair:
+            raise
+    with _locks[str(repo)]:
+        done = [git(repo, "config", "--local", "core.bare", "false")]
+        # with this extension on, a second file counts for the main folder and wins
+        if git(repo, "config", "--bool", "extensions.worktreeConfig").stdout.strip() == "true":
+            done.append(git(repo, "config", "--worktree", "core.bare", "false"))
+    for step in done:
+        if step.returncode != 0:
+            raise BridgeRefused(f"core.bare could not be turned off: {step.stderr.strip()[-300:]}")
+    check_folder(repo)
 
 
 def make_branch(repo: str | Path, name: str, start: str) -> None:

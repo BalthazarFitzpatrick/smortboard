@@ -161,6 +161,7 @@ class Room:
         vm = session["vm"]
         known = {info.name for info in self.driver.list()}
         if vm not in known:
+            self._check_folder(project["path"])
             self.note("starting the container")
             found = self._deliveries()
             image = template.TEMPLATE
@@ -180,6 +181,15 @@ class Room:
         space = Workspace(self.driver, vm, workdir, session["branch"], base)
         space.prepare(*git_bridge.identity(project["path"]))
         return space
+
+    @staticmethod
+    def _check_folder(path: str) -> None:
+        try:
+            git_bridge.check_folder(path)
+        except git_bridge.NotUsable as exc:
+            if exc.repair:
+                raise Hold("REPAIR", f"{exc} /repair turns it off and goes on.") from exc
+            raise Hold("REPO", str(exc)) from exc
 
     def _deliveries(self) -> list[credentials.Delivery]:
         """every account goes in, as placeholders, so a hire or a switch needs no new vm"""

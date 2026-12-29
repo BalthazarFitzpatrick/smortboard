@@ -185,6 +185,22 @@ starts from and goes back to, and does a finished card wait for you. a branch
 that does not exist yet can be created there, from `development` or the repo's main branch, and pushed. then the team for a new
 card, what happens at a usage limit, how many sessions work at once, and the kit.
 
+## what a repo needs
+
+a container copies the main folder of a repo, so that folder needs its files checked out. a normal
+clone with worktrees beside it is what works best. smortboard looks when a project is added and
+again before a container starts:
+
+- **a worktree** is refused, with the path of the main folder to add instead.
+- **a repo without files** (a bare one) is refused.
+- **a repo git wrongly takes for one without files** can be repaired, with `y` while adding it or
+  with `/repair` in the session. it turns `core.bare` off and touches no file and no branch.
+
+the last one is an accident with a known cause. git tells a hook which repo it belongs to in
+`GIT_DIR`. during a push from a worktree, a `git init` run by the hook, or by a test it starts, then
+hits the real repo and marks it as bare. so a hook that runs tests clears those variables first: `unset
+$(git rev-parse --local-env-vars)`.
+
 ## security
 
 - **agents work in a virtual machine**, on a clone of the repo. your working folder is mounted read
