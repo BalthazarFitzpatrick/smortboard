@@ -2,6 +2,7 @@
 
 import contextlib
 import re
+import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -136,7 +137,9 @@ class Crew:
     def new_session(self, project_id: str) -> dict[str, Any]:
         with self._lock:
             self.store.project(project_id)
-            number = len(self.store.sessions(project_id)) + 1
+            names = [session["name"] for session in self.store.sessions(project_id)]
+            used = [int(name[8:]) for name in names if re.fullmatch(r"session-\d+", name)]
+            number = max(used, default=0) + 1
             made = self.store.add_session(project_id, f"session-{number}", "")
             branch = f"talk/session-{number}-{made['id']}"
             self.store.set_session(made["id"], branch=branch)
@@ -301,6 +304,16 @@ class Crew:
                 again = self._threads.pop(session_id, False)
             if again:
                 self._wake(session_id)
+
+    def delete(self, session_id: str) -> None:
+        """ends it and forgets the talk. what was committed stays on its branch"""
+        if self.store.session(session_id)["card_id"]:
+            raise Refused("it belongs to a card. reject the card, or end the session.")
+        self.end(session_id)
+        self.store.remove_session(session_id)
+        with self._lock:
+            self._rooms.pop(session_id, None)
+        shutil.rmtree(self.store.path.parent / "logs" / session_id, ignore_errors=True)
 
     # ---- what the user says
 

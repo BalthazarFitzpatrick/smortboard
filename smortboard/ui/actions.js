@@ -55,6 +55,7 @@ function sessionActions(s) {
     {key: 's', name: 'stop', title: 'everyone', about: 'everyone, until you write', run: () => command('stop')},
     card && rejecting(card),
     !s.ended && {key: 'q', name: 'end', about: 'its container goes, the talk stays', run: endSession},
+    !card && {key: 'd', name: 'delete', about: plan ? 'the talk, not the plan' : 'the talk goes too', run: deleteSession},
   ];
 }
 function planActions() {

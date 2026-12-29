@@ -154,6 +154,12 @@ type on after `/` and it narrows down, in one go if you like: `/effort builder l
 `/hire codex`. `@builder /` shows only what you can do with the builder. what you wrote and did not
 send waits in its session.
 
+## ending and deleting a session
+
+`space` on a session. **end** removes its container and keeps the talk. **delete** removes both, for a
+session without a card and for the plan's talk; the plan itself stays. commits stay on their branch in
+both cases. a card's session goes with its card.
+
 ## help
 
 `/help` opens a few recipes, one page each: an account, a plan, a card from start to end, a team of three,

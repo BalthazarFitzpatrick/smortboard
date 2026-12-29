@@ -181,7 +181,7 @@ function drawHead(p, el, s) {
 
 function drawCrew(p, el, s) {
   const picked = look(p).agent[s.id] || '';
-  $('.session', el).classList.toggle('planning', s.kind === 'plan');
+  $('.session', el).classList.toggle('planning', s.kind === 'plan' && p.plan.number > 0);
   put($('.crew', el), [null, ...s.agents].map(a => {
     const name = a ? a.name : '', full = Math.round(a?.context_pct || 0);
     const total = a ? a.tokens : s.agents.reduce((sum, x) => sum + x.tokens, 0);
@@ -194,6 +194,8 @@ const stepsView = s => s.steps.length ? `<div class="tasks"><div class="dim">${d
 const planState = plan => !plan.number ? 'the plan of this project. nothing is written yet' : `the plan, version ${plan.number}. ${plan.difference.length ? 'not on the board yet' : 'the board says the same'}`;
 // the plan beside the talk: its text, then its cards with what an approval would do to each
 function planView(p) {
+  // nothing to read yet, so no empty page that looks like a second place to write
+  if (!p.plan.number) return '<div class="plan"><p class="dim">the plan shows up here as you talk</p><button class="toggle" data-do="EditPlan" data-k="plan" data-r="plan">write it yourself</button></div>';
   const plan = p.plan, what = Object.fromEntries(plan.difference.map(x => [x.key, x.what]));
   const cards = plan.cards.map(row => {
     const card = p.cards.find(x => x.plan_key === row.key), status = what[row.key] || card?.status || 'new';
@@ -201,7 +203,7 @@ function planView(p) {
     return `<button class="slip focus-glow focus-glow-soft" data-do="EditPlan" data-k="pc:${esc(row.key)}" data-r="pc:${esc(row.key)}" style="--c:${color ? `var(${color})` : laneColor(status)}"><div class="t">${esc(row.title)}</div><div class="dim brief">${esc(row.body)}</div><div class="f"><span>${status}</span><span>${after.length ? `after ${esc(after.join(', '))}` : ''}</span></div></button>`;
   }).join('');
   const gone = plan.difference.filter(x => x.what === 'dropped').map(x => `<div class="dim">${esc(x.title)}: dropped</div>`).join('');
-  return `<div class="plan"><button class="plain planned focus-glow focus-glow-soft" data-do="EditPlan" data-k="plan" data-r="plan">${plan.text ? linked(plan.text) : '<span class="dim">no text yet. say what you want to have, or write here yourself.</span>'}</button>${cards}${gone}${plan.number ? '<button class="toggle prime" data-do="Approve" data-k="approve" data-r="approve">approve</button>' : ''}</div>`;
+  return `<div class="plan"><div class="dim">the plan</div><button class="plain planned focus-glow focus-glow-soft" data-do="EditPlan" data-k="plan" data-r="plan">${plan.text ? linked(plan.text) : '<span class="dim">no text, only cards</span>'}</button>${cards}${gone}${plan.number ? '<button class="toggle prime" data-do="Approve" data-k="approve" data-r="approve">approve</button>' : ''}</div>`;
 }
 
 const KINDS = {approach: 'its approach', design: 'the plan', review: 'its review', note: 'a note'};

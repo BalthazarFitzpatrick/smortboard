@@ -149,3 +149,26 @@ def test_what_cannot_be_done_is_said_in_words(table, name, words, says):
     crew, _, sid, *_ = table(None)
     with pytest.raises(Refused, match=says):
         crew.command(sid, name, words)
+
+
+def test_a_deleted_session_takes_its_talk_and_container_but_not_its_commits(table):
+    crew, store, sid, *_ = table(None)
+    project = store.session(sid)["project_id"]
+    crew.room(sid).space()
+    session = store.session(sid)
+    git(session["workdir"], "commit", "-q", "--allow-empty", "-m", "kept")
+    crew.delete(sid)
+    assert store.sessions(project) == [] and session["vm"] not in crew.driver.vms
+    path = store.project(project)["path"]
+    assert git(path, "log", "-1", "--format=%s", session["branch"]) == "kept"
+    # a new one does not get the name of one that is still there
+    first, second = crew.new_session(project), crew.new_session(project)
+    crew.delete(first["id"])
+    assert (second["name"], crew.new_session(project)["name"]) == ("session-2", "session-3")
+
+
+def test_the_session_of_a_card_goes_only_with_its_card(table):
+    crew, store, sid, *_ = table(None)
+    card = store.add_card(store.session(sid)["project_id"], "a card")
+    with pytest.raises(Refused, match="reject the card"):
+        crew.delete(crew.open_card(card["id"])["id"])
