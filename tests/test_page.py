@@ -176,6 +176,15 @@ def test_arrows_walk_the_open_panels_in_screen_order(page, api):
     page.see(".log", "only what builder said")
     page.press(",")
     page.shot(f"session-{size}")
+    # list, chat and roster float on the panel with the same space everywhere
+    page.until("!document.querySelector('.side-right').getAnimations().length")
+    gaps = """(() => {
+      const box = q => document.querySelector('.floor-current ' + q).getBoundingClientRect();
+      const [on, rail, chat, crew] = ['.session', '.rail', '.chat', '.crew'].map(box);
+      return [rail.left - on.left, chat.left - rail.right, crew.left - chat.right, on.right - crew.right,
+        ...[rail, chat, crew].flatMap(x => [x.top - on.top, on.bottom - x.bottom])].map(Math.round);
+    })()"""
+    assert set(page.tab.evaluate(gaps)) == {12}
 
 
 def test_question_command_menu_and_dialogs(page, api):
