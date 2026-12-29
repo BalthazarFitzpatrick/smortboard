@@ -578,3 +578,64 @@ def test_the_first_account_can_come_before_the_first_project(page, api):
     page.tab.keyboard.type("secret-token-value")
     page.press("Enter")
     page.until("board.accounts.length === 1 && !pop")
+
+
+def test_help_is_a_few_pages_to_turn(page, api):
+    page.tab.locator("[data-do=Help]").click()
+    page.see(".pop", "add an account")
+    page.press("Escape")
+    seed(api, page)
+    page.tab.keyboard.type("/help")
+    page.press("Enter")
+    page.see(".pop", "1 of 6")
+    page.press("ArrowLeft")
+    page.see(".pop", "6 of 6")
+    page.shot("help-away")
+    for number in range(1, 6):
+        page.press("ArrowRight")
+        page.see(".pop", f"{number} of 6")
+        page.shot(f"help-{number}")
+    page.tab.locator("[data-turn='-1']").click()
+    page.see(".pop", "a team of three")
+    page.press("Escape", "/")
+    page.press("Escape")
+
+
+def test_the_recipe_for_a_team_works_as_written(page, api):
+    _, cards, _ = seed(api, page)
+    profiles.add_profile("work", "{}", "openai", "api_key")
+    api.store.on_change(None)
+    page.until("readyLabs().length === 2")
+    page.press(",", "Enter")
+    page.see(".side-right.side-open")
+    page.focus("chat")
+    page.press("Space", "t", "ArrowRight", "ArrowRight", "ArrowRight")
+    page.see(".opt.on .toggle.on", "trio")
+    page.press("Enter")
+    page.until("session().agents.length === 3")
+    page.tab.keyboard.type("/fire partner-2")
+    page.press("Enter")
+    page.see(".menu", "fire partner-2")
+    page.press("y")
+    page.until("session().agents.length === 2")
+    page.tab.keyboard.type("/hire claude sonnet 5.6")
+    page.see(".commands .on", "hire claude sonnet 5.6")
+    page.press("Enter")
+    page.until("session().agents.length === 3")
+    page.press("ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown", "Space", "j")
+    page.see(".menu", "job of")
+    page.press("4")
+    page.until("session().agents[2].job === 'reviews'")
+    page.press("Escape", "Space", "t", "ArrowDown", "ArrowLeft", "ArrowDown", "ArrowLeft", "s")
+    page.see(".pop", "enter: save")
+    page.tab.keyboard.type("three")
+    page.press("Enter")
+    page.until("board.teams.some(t => t.name === 'three')")
+    team = api.store.teams()["three"]
+    assert (team["planning"], team["reviewing"]) == ("medium", "medium")
+    made = [(a["lab"], a["model"], a["job"]) for a in team["agents"]]
+    assert made == [
+        ("openai", "gpt-6.2-sol", "builds"),
+        ("anthropic", "claude-opus-5-6", "both"),
+        ("anthropic", "claude-sonnet-5-6", "reviews"),
+    ]

@@ -28,7 +28,8 @@ smortboard/
   kit.py     mcp servers, skills and hooks for every agent, out of kit.toml
   server/    http api, change stream, access key, assets (own files first, then ui_base)
   ui/        the page: state.js, draw.js, dialogs.js, keys.js, no build step. actions.js holds what can be
-             done with each thing, read by the space menu and by the line in command.js
+             done with each thing, read by the space menu and by the line in command.js. help.js holds
+             the recipes
 ```
 
 **the hard constraint: `ui/` holds wiring, not widgets.** a visual primitive that does not exist yet
