@@ -325,6 +325,15 @@ def test_a_repo_can_be_repaired_while_it_is_added(page, api):
     assert git(api.repo, "config", "core.bare") == "false"
 
 
+def test_a_question_shows_whoever_is_picked(page, api):
+    _, _, session = seed(api, page)
+    api.store.add_message(session["id"], "ask", "smortboard", "the container broke", "you")
+    page.press(".", "ArrowRight", "ArrowDown")
+    page.focus("tab:builder")
+    page.see(".log", "only what builder said")
+    page.see(".log .ask", "the container broke")
+
+
 def test_the_builder_hands_its_job_to_another_agent(page, api):
     seed(api, page)
     page.press(".", "ArrowRight", "ArrowDown")
@@ -748,16 +757,16 @@ def test_the_recipe_for_a_team_works_as_written(page, api):
     page.see(".opt.on .toggle.on", "trio")
     page.press("Enter")
     page.until("session().agents.length === 3")
-    page.tab.keyboard.type("/fire partner-2")
+    page.press("ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown", "Space", "m")
+    page.see(".pop", "what partner-2 runs on")
+    page.press("ArrowLeft")
+    page.see(".opt.on .toggle.on", "claude")
+    page.shot("lab")
+    page.press("ArrowDown")
+    page.tab.locator(".opt.on .toggle", has_text="sonnet 5.6").click()
     page.press("Enter")
-    page.see(".menu", "fire partner-2")
-    page.press("y")
-    page.until("session().agents.length === 2")
-    page.tab.keyboard.type("/hire claude sonnet 5.6")
-    page.see(".commands .on", "hire claude sonnet 5.6")
-    page.press("Enter")
-    page.until("session().agents.length === 3")
-    page.press("ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown", "Space", "j")
+    page.until("!pop && session().agents[2].model === 'claude-sonnet-5-6'")
+    page.press("Space", "j")
     page.see(".menu", "job of")
     page.press("4")
     page.until("session().agents[2].job === 'reviews'")

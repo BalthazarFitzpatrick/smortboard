@@ -34,7 +34,7 @@ _WRITABLE = {
         "ended",
     },
     "agents": {
-        "profile", "model", "effort", "builds", "plans", "reviews", "stopped", "gone", "busy", "thread", "summary", "totals",
+        "lab", "profile", "model", "effort", "builds", "plans", "reviews", "stopped", "gone", "busy", "thread", "summary", "totals",
         "seen", "tokens", "cost_usd", "context_pct",
     },
 }  # fmt: skip

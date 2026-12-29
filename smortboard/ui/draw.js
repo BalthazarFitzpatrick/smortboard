@@ -214,7 +214,8 @@ function lineOf(m) {
   const to = m.target === 'everyone' || n ? '' : ` <span class="dim">→ ${esc(m.target)}</span>`;
   return `<p class="${KINDS[m.kind] && m.kind !== 'note' ? 'block' : ''}">${tag(m.author)}${to}${what ? ` <span class="dim">${what}</span>` : ''}  ${linked(m.text)}</p>`;
 }
-const concerns = (m, name) => m.author === name || m.target === name || (m.kind === 'you' && m.target === 'everyone');
+// a question to the user shows everywhere, or a session needs you and nothing says why
+const concerns = (m, name) => m.kind === 'ask' || m.author === name || m.target === name || (m.kind === 'you' && m.target === 'everyone');
 
 function drawLog(p, el, s) {
   const log = $('.log', el), name = look(p).agent[s.id] || '', of = `${s.id} ${name}`, all = talks[s.id] || [];
@@ -222,7 +223,7 @@ function drawLog(p, el, s) {
   if (log._of !== of) {
     log._of = of;
     log._last = 0;
-    log.innerHTML = name ? `<p class="dim">only what ${esc(name)} said, did and heard. what you type here goes to ${esc(name)} alone.</p>` : '';
+    log.innerHTML = name ? `<p class="dim">only what ${esc(name)} said, did and heard, and every question to you. what you type here goes to ${esc(name)} alone.</p>` : '';
   }
   const more = all.filter(m => m.id > log._last && (!name || concerns(m, name)));
   const first = !log._last;

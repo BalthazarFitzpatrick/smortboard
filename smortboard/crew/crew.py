@@ -469,13 +469,7 @@ class Crew:
     def _hire(
         self, session_id: str, lab: str, model: str, effort: str = "", job: str = "both"
     ) -> None:
-        if lab not in LABS:
-            raise Refused(f"there is no lab {lab}. there is {', '.join(LABS)}")
-        if LABS[lab] not in profiles.configured_labs():
-            raise Refused(f"there is no {lab} account yet. add one in the settings.")
-        found = catalog.find_model(LABS[lab], model)
-        if found is None:
-            raise Refused(f"{lab} has no model {model}")
+        found = self._offered(lab, model)
         if job not in teams.JOBS or teams.JOBS[job]["builds"]:
             raise Refused("a new agent plans, reviews or does both. /job hands the building over")
         here = len(self.store.agents(session_id))
@@ -507,15 +501,36 @@ class Crew:
             self._runner.stop(self.store.session(session_id)["vm"], agent["id"])
         self._tell(session_id, f"{name} left. what it said stays.")
 
-    def _model(self, session_id: str, name: str, model: str) -> None:
+    def _model(
+        self, session_id: str, name: str, model: str, lab: str = "", effort: str = ""
+    ) -> None:
         agent = self._agent(session_id, name)
-        found = catalog.find_model(agent["lab"], model)
+        lab = lab or NAMES[agent["lab"]]
+        found = self._offered(lab, model)
+        self._fits(LABS[lab], found, effort)
+        efforts = catalog.supported_efforts(LABS[lab], found["id"])
+        kept = agent["effort"] if agent["effort"] in efforts else found["default_effort"]
+        values = {"model": found["id"], "effort": effort or kept}
+        with self._lock:
+            if LABS[lab] != agent["lab"]:
+                # a turn that ends now would leave the old lab's thread with the new one
+                self._resting(session_id)
+                values |= {"lab": LABS[lab], "thread": None, "totals": {}, "context_pct": 0}
+                values["profile"] = profiles.pick_available(LABS[lab]) or "default"
+            self.store.set_agent(agent["id"], **values)
+        self._tell(session_id, f"{name} is on {lab} {found['label']} from its next turn")
+
+    @staticmethod
+    def _offered(lab: str, model: str) -> dict[str, Any]:
+        """a model of a lab there is an account for"""
+        if lab not in LABS:
+            raise Refused(f"there is no lab {lab}. there is {', '.join(LABS)}")
+        if LABS[lab] not in profiles.configured_labs():
+            raise Refused(f"there is no {lab} account yet. add one in the settings.")
+        found = catalog.find_model(LABS[lab], model)
         if found is None:
-            raise Refused(f"{NAMES[agent['lab']]} has no model {model}. hire for another lab.")
-        efforts = catalog.supported_efforts(agent["lab"], found["id"])
-        effort = agent["effort"] if agent["effort"] in efforts else found["default_effort"]
-        self.store.set_agent(agent["id"], model=found["id"], effort=effort)
-        self._tell(session_id, f"{name} is on {found['label']} from its next turn")
+            raise Refused(f"{lab} has no model {model}")
+        return found
 
     def _effort(self, session_id: str, name: str, effort: str) -> None:
         agent = self._agent(session_id, name)

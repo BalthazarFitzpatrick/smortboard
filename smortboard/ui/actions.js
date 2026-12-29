@@ -29,10 +29,11 @@ function cardActions(card) {
 function agentActions(s, a) {
   const say = (verb, word) => () => command(verb, a.name, word), m = model(a.lab, a.model);
   const jobs = buildsHere(a) ? [] : Object.entries(JOBS).filter(([x]) => x !== 'builds-plans');
+  const models = readyLabs().flatMap(name => lab(name).models.map(x => [`${name} ${x.label}`, name === a.lab ? now(x.id, a.model) : '', () => command('model', a.name, x.id, name)]));
   // whoever plans goes on planning, or plan mode could be left without anybody
   const heirs = buildsHere(a) ? s.agents.filter(x => x !== a).map(x => [x.name, JOBS[x.job], () => command('job', x.name, plansHere(x) ? 'builds-plans' : 'builds')]) : [];
   return [
-    {key: 'm', name: 'model', about: a.label, ...choose(`model of ${a.name}`, lab(a.lab).models.map(x => [x.label, now(x.id, a.model), say('model', x.id)]))},
+    {key: 'm', name: 'model', title: 'lab and model', about: `${a.lab} ${a.label}`, list: models, run: () => openPop({kind: 'model', name: a.name, row: 0, values: {lab: a.lab, model: a.model, effort: a.effort}})},
     m.efforts.length && {key: 'e', name: 'effort', about: a.effort, ...choose(`effort of ${a.name}`, m.efforts.map(x => [x, now(x, a.effort), say('effort', x)]))},
     // someone always builds, so the builder's job only changes when another agent takes it over
     heirs.length && {key: 'j', name: 'job', about: JOBS[a.job], ...choose('who builds instead?', heirs)},
