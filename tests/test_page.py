@@ -325,6 +325,17 @@ def test_a_repo_can_be_repaired_while_it_is_added(page, api):
     assert git(api.repo, "config", "core.bare") == "false"
 
 
+def test_the_builder_hands_its_job_to_another_agent(page, api):
+    seed(api, page)
+    page.press(".", "ArrowRight", "ArrowDown")
+    page.focus("tab:builder")
+    page.press("Space", "j")
+    page.see(".menu", "who builds instead?")
+    page.shot("heir")
+    page.press("1")
+    page.until("session().agents.map(a => a.job).join() === 'both,builds-plans'")
+
+
 def test_accounts_live_in_the_settings(page, api):
     seed(api, page)
     page.press("/")
