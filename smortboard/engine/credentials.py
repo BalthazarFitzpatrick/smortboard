@@ -83,6 +83,7 @@ def _zai(name: str, path: Path) -> Delivery:
         placeholder=f"sbx-cs-{secrets.token_hex(16)}",
         hosts=(opencode.HOST,),
         command=helper_command("oauth", path),
+        open_hosts=True,
     )
     return Delivery("zai", name, secret, {opencode.KEY_ENV: secret.placeholder})
 

@@ -4,7 +4,8 @@ import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const HOOK = fileURLToPath(new URL("../hook.py", import.meta.url))
-const NAMES = { shell: "Bash", read: "Read", edit: "Edit", write: "Write", glob: "Glob", grep: "Grep", webfetch: "WebFetch" }
+const NAMES = { shell: "Bash", read: "Read", edit: "Edit", write: "Write", glob: "Glob", grep: "Grep", webfetch: "WebFetch", skill: "Skill" }
+const FILES = ["read", "edit", "write"]
 
 export default {
   id: "smortboard",
@@ -15,7 +16,10 @@ export default {
       return NAMES[tool] ?? (server ? `mcp__${server}__${tool.slice(server.length + 1)}` : tool)
     }
     const ask = (when, event) => new Promise(done => {
-      const input = event.input ?? {}, call = { hook_event_name: when, tool_name: named(event.tool), cwd: process.cwd(), tool_input: { ...input, file_path: input.path ?? input.filePath } }
+      const input = event.input ?? {}
+      // only for these is it the file the call is about, elsewhere a match has to see all of the input
+      const given = FILES.includes(event.tool) ? { ...input, file_path: input.path } : input
+      const call = { hook_event_name: when, tool_name: named(event.tool), cwd: process.cwd(), tool_input: given }
       const script = spawn("python3", [HOOK], { stdio: ["pipe", "pipe", "ignore"] })
       let said = ""
       script.stdout.on("data", part => (said += part))

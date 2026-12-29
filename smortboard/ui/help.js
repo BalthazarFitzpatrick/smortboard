@@ -26,7 +26,7 @@ const RECIPES = [
     `${cream('/settings')}: pick it as the team for a new card`]],
   ['skills and tools for everyone', 'every agent of every lab gets the same ones.', [
     `a skill for one project: put its folder into ${cream('.claude/skills')} in the repo and commit it`,
-    `a skill for all projects: put it into ${cream('~/.config/smortboard/skills')}. yours in ${cream('~/.claude/skills')} count too`,
+    `a skill for all projects: put it into ${cream('~/.config/smortboard/skills')}, on windows ${cream('%APPDATA%\\smortboard\\skills')}. yours in ${cream('~/.claude/skills')} count too`,
     `mcp servers and hooks are a few lines in ${cream('kit.toml')}. the settings show where it is`,
     `${cream('/servers')} lists all of it, with a switch for each`,
     `agents use skills by themselves. ${kbd('space')} ${kbd('s')} on an agent runs one now`]],

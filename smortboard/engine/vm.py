@@ -60,6 +60,8 @@ class SecretSpec:
     # an env var the vm gets, set to the placeholder at create
     env: str | None = None
     refresh: str = "30m"
+    # a vm reaches only well known hosts by itself; true opens these for the one vm
+    open_hosts: bool = False
 
 
 @dataclass(frozen=True)
@@ -138,7 +140,7 @@ class SbxDriver:
         registered: list[SecretSpec] = []
         try:
             for secret in secrets:
-                self.set_secret(spec.name, secret)
+                self._register(spec.name, secret)
                 registered.append(secret)
             self._create(spec)
         except VmError:
@@ -147,6 +149,11 @@ class SbxDriver:
                 with contextlib.suppress(VmError):
                     self.remove_secret(spec.name, secret.placeholder)
             raise
+        for secret in secrets:
+            if secret.open_hosts:
+                # refused by a company's policy: only the agents on this account cannot work then
+                with contextlib.suppress(VmError):
+                    self.allow(spec.name, secret.hosts)
 
     def _create(self, spec: VmSpec) -> None:
         argv = self._argv("create", "--name", spec.name)
@@ -255,6 +262,12 @@ class SbxDriver:
         return list(data.get("blocked") or []) if isinstance(data, dict) else []
 
     def set_secret(self, name: str, secret: SecretSpec) -> None:
+        """for a vm that is there already"""
+        self._register(name, secret)
+        if secret.open_hosts:
+            self.allow(name, secret.hosts)
+
+    def _register(self, name: str, secret: SecretSpec) -> None:
         argv = self._argv("secret", "set-custom", "--sandbox", name)
         for host in secret.hosts:
             argv += ["--host", host]

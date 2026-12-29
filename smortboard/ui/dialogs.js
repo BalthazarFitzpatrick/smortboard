@@ -396,7 +396,7 @@ function settingSaid(name) {
   if (name === 'add') return '<span class="dim">claude, codex or z.ai, as many as you like</span>';
   if (name === 'kit') return '<span class="dim">what every agent gets</span>';
   const a = board.accounts.find(x => `account ${x.lab} ${x.name}` === name);
-  return (a.windows.map(w => meter(w) + `<span class="dim">resets ${clock(w.resets_at)}</span>`).join('') || '<span class="dim">limits show after its first turn</span>') + (a.active ? '<span class="cream">in use</span>' : '');
+  return (a.windows.map(w => meter(w) + `<span class="dim">resets ${clock(w.resets_at)}</span>`).join('') || `<span class="dim">${a.lab === 'zai' ? 'opencode does not report its limits' : 'limits show after its first turn'}</span>`) + (a.active ? '<span class="cream">in use</span>' : '');
 }
 function pressRow(r, next) {
   const [name, , options] = rows()[r];

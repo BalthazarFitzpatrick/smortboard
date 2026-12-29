@@ -228,6 +228,7 @@ class KitVm:
             placeholder=f"sbx-cs-{secrets.token_hex(16)}",
             hosts=(server.host,),
             command=helper_command("oauth", path),
+            open_hosts=True,
         )
         self.driver.set_secret(self.vm, spec)
         self._keep(secrets={**given, key: spec.placeholder})

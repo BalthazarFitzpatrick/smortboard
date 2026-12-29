@@ -71,8 +71,9 @@ class OpenCode:
             )
         servers = turn.kit.servers if turn.kit else ()
         self._servers = sorted((row["name"] for row in servers), key=len, reverse=True)
-        allowed = [*_ALLOWED, *(f"{name}_*" for name in self._servers)]
-        rules = [("*", "deny"), *((name, "allow") for name in allowed), ("*worktree*", "deny")]
+        # the last rule that fits wins. `edit` would also bring tools for more working copies
+        rules = [("*", "deny"), *((name, "allow") for name in _ALLOWED), ("*worktree*", "deny")]
+        rules += [(f"{name}_*", "allow") for name in self._servers]
         found: dict[str, Any] = {
             "update": "disable",
             "snapshot": False,

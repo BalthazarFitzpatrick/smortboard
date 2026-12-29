@@ -14,7 +14,8 @@ from pathlib import Path
 
 from smortboard.engine.vm import SbxDriver, VmError, VmSpec
 
-TEMPLATE = "smortboard-card:v2"
+# a new number when sessions need something new in it, so `smortboard check` asks for a build
+TEMPLATE = "smortboard-card:v3"
 _LINK = (
     "mkdir -p ~/.local/bin && f=$(find ~/.codex/packages -name codex -type f -perm -u+x | head -1)"
     ' && [ -n "$f" ] && ln -sf "$f" ~/.local/bin/codex && codex --version && claude --version'
