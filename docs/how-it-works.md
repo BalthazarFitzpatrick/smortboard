@@ -1,0 +1,185 @@
+# how it works
+
+## the plan
+
+the plan is the first session of every project: a talk with one or two partners, and beside it the text and the cards
+that come out of it. the partners read the code in their own copy and build nothing.
+
+![the talk with a partner on the left, the text of the plan on the right](images/plan.png)
+
+- **both of you write it.** `enter` on the text or a card changes it, `space` `d` drops a card. if you and a
+  partner change the same lines at once yours stay, and theirs are shown in the transcript.
+- **approve it** with the button, or `space` `a`. first it shows which cards are new, changed or dropped. `enter` puts them on the
+  board, `s` also starts them.
+- **a card can wait for others.** approved with `s`, it starts by itself once they are merged. without
+  github, that is once their work is in the base, looked at every minute. say go in its session to
+  start it sooner.
+- **come back any time.** the partners read the code as it is now, and what became of each card: what it
+  did differently, what you said later, where it is stuck.
+- **a card that has started stays as it is.** what should be different becomes a new card.
+
+## who works on it
+
+exactly one agent builds, and only its changes count. up to three others plan with it, review it, or
+both, each in its own copy.
+
+| team | who | planning | review |
+|---|---|---|---|
+| solo | a builder | low | low |
+| pair, the usual one | a builder and one partner | medium | medium |
+| trio | a builder and two partners | high | high |
+
+`space` `t` in a session picks a team. change an agent or a dial, then `s` in the same dialog saves it as your own, for
+every project. settings hold the team a new card gets.
+
+| | planning | review |
+|---|---|---|
+| low | the builder starts at once | one agent, real bugs only |
+| medium | the builder writes a plan that says when it is done, the others object, two rounds at most | everyone who reviews. the builder fixes it or argues back |
+| high | everyone proposes without seeing the others, then the same | the same, and in the first round each writes tests that try to break it |
+
+## what a card goes through
+
+| step | what happens |
+|---|---|
+| to do | written, nothing runs. opening it gives it its team. say go |
+| plan | see above. an objection still open goes to you if it is hard to undo |
+| build | the builder works through the steps and commits |
+| test | smortboard runs the test command on a fresh checkout of what was committed |
+| review | with a clean memory: the card, what done means and the diff, not the plan or the talk |
+| fix | back to the builder until nobody has an open objection. it asks you after five rounds, or when a round changed nothing |
+| checking | a pull request is open. `space` `a` accepts, and merges the exact commit that was tested and reviewed |
+
+**an objection needs evidence**: a file, a line, a command. one without does not hold anything up.
+**tests have the last word**: an objection that came with a failing test closes when that test passes.
+
+**when it needs you** the card goes to attention and the question stands out in the session. your
+answer goes on from the same place and settles what was open. if they cannot
+agree on the plan and you are away, they go on only when the choice is easy to undo, and the pull request says so at its top.
+
+## what every agent gets: the kit
+
+mcp servers, skills and hooks, the same for every agent of every lab. one file for all projects,
+`~/.config/smortboard/kit.toml` (windows: `%APPDATA%\smortboard\kit.toml`), and one in a repo,
+`.smortboard/kit.toml`, on top. the last row of the settings lists all of it with a switch for each.
+
+```toml
+[mcp.docs]
+url = "https://example.com/mcp"
+secret = "docs"                 # only its name. `smortboard secrets add docs` asks for the value
+
+[mcp.files]
+command = "npx -y some-server"  # runs inside the container
+
+[skills]
+off = ["some-skill"]
+
+[[hook]]
+when = "turn start"
+say = "keep changes small. use codegraph before grep."
+
+[[hook]]
+when = "every 25 tools"
+say = "read again what done means."
+
+[[hook]]
+when = "before tool"
+match = "Bash: git push*"
+deny = "smortboard pushes, not you"
+
+[[hook]]
+when = "after edit"
+match = "*.py"
+run = "uv run ruff check {file}"
+
+[[hook]]
+when = "turn end"
+in = "build"                    # plan, build or review. without it: all three
+need = "mcp__codegraph__*"      # sent back once when it was not used, then only noted
+```
+
+- **codegraph is built in and on.** each working copy has its own index, brought up to date before every
+  turn and never committed. `[mcp.codegraph]` with `off = true` turns it off.
+- **skills** come from the repo and from your own `~/.claude/skills`. files that look like credentials
+  are not copied. agents use them on their own, `/skill` runs one now.
+- **a repo's kit cannot name a secret**, so a cloned repo can never send yours anywhere.
+- what you turned off in your own file stays off, whatever a repo's file says.
+- **a deny is a reminder, not a wall.** it finds `git push` inside longer commands, but an agent that
+  wants to get past it can. what holds is that the container has no login to push with.
+- a server that does not start is said in the transcript, and the session goes on without it. it is
+  tried again after ten minutes.
+- not yet: servers that need a login in the browser.
+
+## what survives
+
+- **a restart.** sessions go on by themselves where they were. one you stopped, or that waits for you,
+  stays as it is. after two restarts without any progress it asks.
+- **a lost container.** what the builder committed is copied into your repo after every turn, out of
+  sight under `refs/smortboard/`, and a new container starts from there.
+- **a lost or full conversation.** the record belongs to smortboard. an agent starts over from it and
+  from its own handover notes: whole when it is short, else a summary and the latest messages. the summary is only
+  a shortcut, the full transcript always stays.
+
+everything a lab's tool printed is in `logs/` beside the database, one file per turn.
+
+## keys
+
+a few keys, the same everywhere. the bottom line shows them.
+
+| key | |
+|---|---|
+| `,` `.` | slide the board, the session, in and out. nothing else closes them |
+| `shift` + up, down | the project above or below |
+| arrows | move through what is open. they stop at the edge |
+| `enter` | go in: a card's session, a message, the thing itself |
+| `space` | what you can do with whatever is picked, a letter for each. `space` `a` accepts a card |
+| `esc` | one step back |
+| any letter | goes into the line at the bottom |
+
+a right click opens the same menu as `space`.
+
+## the line
+
+one line at the bottom. in a session it writes to the agents, on the board it finds things.
+
+![the list that opens over the line after a slash](images/line.png)
+
+| you type | |
+|---|---|
+| text | a message to everyone, or to the agent picked on the right. on the board: a search |
+| `@` | the agents. pick one and the message goes to that one alone. on the board it opens their session |
+| `/` | everything you can do or go to: first what fits the picked thing, then settings, the plan, a new card, projects, cards, sessions |
+
+type on after `/` and it narrows down, in one go if you like: `/effort builder low`, `/review high`,
+`/hire codex`. `@builder /` shows only what you can do with the builder. what you wrote and did not
+send waits in its session.
+
+## help
+
+`/help` opens a few recipes, one page each: an account, a plan, a card from start to end, a team of three,
+skills and tools, and what to set before you walk away. left and right turn the pages.
+
+## settings
+
+`/settings`. the accounts come first: `space` on one uses it for new agents, renews its login or
+removes it. **add an account** asks for a name and the login, which goes into a file on this computer
+that only you can read. below: does a finished card wait for you (per project), the team for a new
+card, what happens at a usage limit, how many sessions work at once, and the kit.
+
+## security
+
+- **agents work in a virtual machine**, on a clone of the repo. your working folder is mounted read
+  only, and what they commit comes back as a branch, nothing else.
+- **your logins stay outside.** the machine sees placeholders; sbx puts the real token in on the way
+  to that lab's own servers.
+- **agents never push.** smortboard does, only the card's own branch, and never with force.
+- **never into `main`, `master` or `trunk`**, whatever the settings say.
+- **the page** answers only on this machine and only with the key. text from agents is never run as
+  code in it.
+- what agents may reach on the internet follows the policy of sbx (`sbx policy ls`).
+
+## what was measured
+
+the numbers and dead ends behind this are in [spikes](spikes/), the latest in
+[two labs in one vm](spikes/s15-two-labs-one-vm.md). not built yet: a way for a sandboxed agent to
+run something on your machine, see [the host broker](plans/host-broker.md).

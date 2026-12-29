@@ -4,7 +4,7 @@ the board binds to loopback, but a web page the operator happens to have open ca
 requests at it - blind form posts (csrf) or, via dns rebinding, full reads. three checks close that:
 the Host header must name the board rather than some other domain, a state-changing browser request
 must come from the board's own origin, and every /api/ request must carry the api key - as a
-SameSite=Strict cookie (the browser) or the X-Smortboard-Key header (smortboard-land and scripts).
+SameSite=Strict cookie (the browser) or the X-Smortboard-Key header (scripts).
 the key lives in a mode-600 file so it survives a restart and a local cli can read it.
 """
 
@@ -14,7 +14,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from smortboard.exec.backends import config_base
+from smortboard.paths import config_base
 from smortboard.profiles import _mode_ok, write_token_file
 
 # a test seam, mirrors the other *_PATH_ENV overrides
@@ -36,7 +36,7 @@ def load_or_create_api_key(path: Path | None = None) -> str:
     """reads the board's api key, minting a new one when there is none or it is not owner-only"""
     path = path or api_key_path()
     if path.exists() and _mode_ok(path):
-        key = path.read_text().strip()
+        key = path.read_text(encoding="utf-8").strip()
         if key:
             return key
     key = secrets.token_urlsafe(32)
@@ -65,14 +65,39 @@ def host_ok(host_header: str | None, allowed: frozenset[str]) -> bool:
 
 
 def origin_ok(
-    method: str, origin: str | None, fetch_site: str | None, allowed: frozenset[str]
+    method: str,
+    origin: str | None,
+    fetch_site: str | None,
+    host_header: str | None,
 ) -> bool:
     """a state-changing request from a browser must come from the board's own page; a request with
     neither header is not from a browser and is left to the key check"""
     if method in _SAFE_METHODS:
         return True
     if origin is not None:
-        return origin != "null" and _hostname(urlsplit(origin).netloc) in allowed
+        try:
+            parsed = urlsplit(origin)
+            expected = urlsplit(f"http://{host_header or ''}")
+            for value in (parsed, expected):
+                if (
+                    value.scheme != "http"
+                    or not value.hostname
+                    or value.username is not None
+                    or value.password is not None
+                    or value.netloc.endswith(":")
+                    or value.path
+                    or value.query
+                    or value.fragment
+                ):
+                    return False
+            if any(char in origin or char in (host_header or "") for char in "?#"):
+                return False
+            origin_port = parsed.port if parsed.port is not None else 80
+            expected_port = expected.port if expected.port is not None else 80
+            # the host authority is the browser's target, including ports forwarded by docker
+            return (parsed.hostname, origin_port) == (expected.hostname, expected_port)
+        except ValueError:
+            return False
     if fetch_site is not None:
         return fetch_site in _SAME_SITE_FETCH
     return True

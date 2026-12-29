@@ -11,7 +11,10 @@ from typing import Any
 _LAB = re.compile(r"[a-z][a-z0-9_-]{0,49}\Z")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}\Z")
 _TIERS = {"light", "standard", "deep"}
-ROLES = ("worker", "reviewer", "orchestrator", "fold")
+# what a model can be preferred for: the one that builds, or those who plan and review with it
+ROLES = ("builder", "partner")
+EFFORT_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+LEGACY_EFFORT_LEVELS = ("low", "medium", "high")
 
 
 def parse_ref(value: str) -> tuple[str, str]:
@@ -46,6 +49,16 @@ def _validate(catalog: Any) -> None:
                 raise ValueError(f"invalid tier for {lab}/{name}")
             if not isinstance(model.get("label"), str) or not model["label"]:
                 raise ValueError(f"missing label for {lab}/{name}")
+            levels = model.setdefault("effort_levels", list(LEGACY_EFFORT_LEVELS))
+            if (
+                not isinstance(levels, list)
+                or any(not isinstance(level, str) or level not in EFFORT_LEVELS for level in levels)
+                or len(set(levels)) != len(levels)
+            ):
+                raise ValueError(f"invalid effort_levels for {lab}/{name}")
+            default = model.setdefault("default_effort", None)
+            if default is not None and default not in levels:
+                raise ValueError(f"invalid default_effort for {lab}/{name}")
             preferred = model.get("prefer_for", [])
             if not isinstance(preferred, list) or any(role not in ROLES for role in preferred):
                 raise ValueError(f"invalid prefer_for for {lab}/{name}")
@@ -66,7 +79,9 @@ def _validate(catalog: Any) -> None:
 
 def load_catalog(override_path: str | Path | None = None) -> dict[str, Any]:
     """merge overrides by lab/model; missing override files have no side effects"""
-    catalog = json.loads(files("smortboard.labs").joinpath("catalog.json").read_text())
+    catalog = json.loads(
+        files("smortboard.labs").joinpath("catalog.json").read_text(encoding="utf-8")
+    )
     config_root = (
         Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
         if os.name == "nt"
@@ -115,3 +130,34 @@ def tier_of(value: str | None, catalog: dict[str, Any] | None = None) -> str | N
         return None
     lab, model = ref
     return next(row["tier"] for row in catalog[lab]["models"] if row["id"] == model)
+
+
+def supported_efforts(lab: str, model: str, catalog: dict | None = None) -> list[str]:
+    """legacy uncatalogued names retain the old effort contract"""
+    catalog = load_catalog() if catalog is None else catalog
+    row = next((row for row in catalog.get(lab, {}).get("models", []) if row["id"] == model), {})
+    return list(row.get("effort_levels", LEGACY_EFFORT_LEVELS))
+
+
+def validate_effort(lab: str, model: str, effort: Any, catalog: dict | None = None) -> None:
+    if effort is not None and effort not in supported_efforts(lab, model, catalog):
+        raise ValueError(f"effort {effort!r} is not supported by {lab}/{model}")
+
+
+def pick_model(lab: str, role: str, catalog: dict | None = None) -> dict[str, Any]:
+    """the lab's own preference for a role, else its first standard model"""
+    catalog = load_catalog() if catalog is None else catalog
+    rows = catalog[lab]["models"]
+    preferred = [row for row in rows if role in row.get("prefer_for", [])]
+    standard = [row for row in rows if row["tier"] == "standard"]
+    return (preferred or standard or rows)[0]
+
+
+def find_model(lab: str, text: str, catalog: dict | None = None) -> dict[str, Any] | None:
+    """a model by id or by its label as typed on the command line: opus-5.6"""
+    catalog = load_catalog() if catalog is None else catalog
+    wanted = text.strip().lower().replace(" ", "-")
+    for row in catalog.get(lab, {}).get("models", []):
+        if wanted in (row["id"].lower(), row["label"].lower().replace(" ", "-")):
+            return row
+    return None
