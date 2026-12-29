@@ -135,6 +135,22 @@ class Codex:
                     result.resets_at = max(result.resets_at or 0, resets or 0) or None
         return windows
 
+    def list_models(self) -> list[str]:
+        return ["codex", "debug", "models"]
+
+    def read_models(self, text: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": row["slug"],
+                # GPT-6.3-Astra reads as gpt-6.3 astra
+                "label": re.sub(r"(?<=\d)-(?=[a-z])", " ", row["display_name"].lower()),
+                "effort_levels": [level["effort"] for level in row["supported_reasoning_levels"]],
+                "default_effort": row.get("default_reasoning_level"),
+            }
+            for row in json.loads(text)["models"]
+            if row.get("visibility") == "list"
+        ]
+
 
 def _server(row: dict[str, Any]) -> str:
     """as an inline toml table; a json string is a toml string too"""

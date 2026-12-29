@@ -162,6 +162,30 @@ class ClaudeCode:
     def read_probe(self, text: str, result: Result) -> list[Window]:
         return []
 
+    def list_models(self) -> list[str]:
+        """the first handshake of its sdk names the models, and it ends there without a prompt"""
+        ask = {"type": "control_request", "request_id": "1", "request": {"subtype": "initialize"}}
+        flags = "--input-format stream-json --output-format stream-json --verbose"
+        flags += ' --setting-sources "" --strict-mcp-config'
+        return ["sh", "-c", f"printf '%s\\n' \"$1\" | claude -p {flags}", "sh", json.dumps(ask)]
+
+    def read_models(self, text: str) -> list[dict[str, Any]]:
+        lines = [json.loads(line) for line in text.splitlines() if line.startswith("{")]
+        reply = next(line for line in lines if line.get("type") == "control_response")
+        found = {}
+        for row in reply["response"]["response"]["models"]:
+            # some names carry the day they were made: claude-haiku-4-5-20251001
+            name = re.sub(r"-\d{8}$", "", row["resolvedModel"])
+            family, *version = name.removeprefix("claude-").split("-")
+            levels = row.get("supportedEffortLevels") or []
+            found[name] = {
+                "id": name,
+                "label": f"{family} {'.'.join(version)}",
+                "effort_levels": levels,
+                "default_effort": "medium" if "medium" in levels else None,
+            }
+        return list(found.values())
+
 
 def _server(row: dict[str, Any]) -> dict[str, Any]:
     if row.get("url"):
