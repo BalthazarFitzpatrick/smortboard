@@ -471,15 +471,3 @@ def test_resume_clears_a_stop_and_is_refused_when_none(table):
     assert not any(a["stopped"] for a in store.agents(sid))
     with pytest.raises(Refused, match="nothing here is stopped"):
         crew.command(sid, "resume", [])
-
-
-def test_pause_all_and_resume_all_cover_the_board(table):
-    crew, store, sid, *_ = table(None)
-    assert crew.pause_all() == 1
-    assert all(a["stopped"] for a in store.agents(sid))
-    # a second pause finds nothing still running
-    assert crew.pause_all() == 0
-    assert crew.resume_all() == 1
-    crew.join()
-    assert not any(a["stopped"] for a in store.agents(sid))
-    assert crew.resume_all() == 0

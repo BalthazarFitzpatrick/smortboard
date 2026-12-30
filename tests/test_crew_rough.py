@@ -10,7 +10,7 @@ from smortboard.crew import crew as crew_module
 from smortboard.crew.crew import Crew
 from smortboard.crew.turns import TurnFailed
 from tests.fakes import deliver, git
-from tests.test_crew_card import Agents, GitHub, commit, risky, stubborn
+from tests.test_crew_card import Agents, GitHub, commit, restart, risky, stubborn
 from tests.test_crew_talk import reply
 
 pytestmark = pytest.mark.posix_only
@@ -190,3 +190,45 @@ def test_a_second_smortboard_on_the_same_board_is_refused(tmp_path):
         pass
     with _only_one(db):
         pass
+
+
+def test_resume_goes_on_with_the_build_that_was_stopped(desk):
+    def build(agent, task, workdir, n):
+        if n == 1:
+            board.crew.command(board.sid, "stop", [])
+            # before the stop is through, which is how fast a second press can be
+            board.crew.command(board.sid, "resume", [])
+            raise TurnFailed(agent, "STOPPED", "stopped")
+
+    board = desk(Agents(build=build))
+    board.say("go")
+    assert board.card["status"] == "checking"
+
+
+def test_the_board_stops_stays_stopped_over_a_restart_and_resumes(desk):
+    def build(agent, task, workdir, n):
+        if n == 1:
+            assert board.crew.stop_board() == 1
+            raise TurnFailed(agent, "STOPPED", "stopped")
+
+    board = desk(Agents(build=build))
+    project = board.store.projects()[0]["id"]
+    # as an accepted plan leaves it: it starts by itself
+    ready = board.store.add_card(project, "the next one", "")["id"]
+    board.store.set_card(ready, starts=1)
+    alone = board.crew.new_session(project)["id"]
+    board.crew.join()
+    board.crew.command(alone, "stop", [])
+    board.say("go")
+    assert board.card["reason"] == "STOPPED"
+    # one the stop had not reached when it all went down
+    board.store.set_session(board.sid, state="working")
+    built = len(board.tasks("build"))
+    restart(board)
+    assert len(board.tasks("build")) == built
+    assert board.store.card(ready)["status"] == "to do"
+    assert board.crew.resume_board() == 1
+    board.crew.join()
+    assert board.card["status"] == "checking"
+    assert board.store.card(ready)["status"] == "checking"
+    assert board.store.agents(alone)[0]["stopped"]

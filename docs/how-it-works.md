@@ -137,13 +137,13 @@ so its models come from [models.dev](https://models.dev), which opencode is buil
   stays as it is. after two restarts without any progress it asks.
 - **a lost container.** what the builder committed is copied into your repo after every turn, out of
   sight under `refs/smortboard/`, and a new container starts from there.
-
-those copies stay on your computer. to put the work on origin, `space` `u` in a session pushes its
-branch there now, or turns on auto push so every turn home goes up by itself. a card's branch is
-pushed anyway when its pull request opens. smortboard never pushes `main`, `master` or `trunk`.
 - **a lost or full conversation.** the record belongs to smortboard. an agent starts over from it and
   from its own handover notes: whole when it is short, else a summary and the latest messages. the summary is only
   a shortcut, the full transcript always stays.
+
+the copies under `refs/smortboard/` stay on your computer. to put the work on origin, `space` `u` in a session pushes its
+branch there now, or turns on auto push so every turn home goes up by itself. a card's branch is
+pushed anyway when its pull request opens. smortboard never pushes `main`, `master` or `trunk`.
 
 everything a lab's tool printed is in `logs/` beside the database, one file per turn.
 
@@ -158,11 +158,18 @@ a few keys, the same everywhere. the bottom line shows them.
 | arrows | move through what is open. they stop at the edge |
 | `enter` | go in: a card's session, a message, the thing itself |
 | `space` | what you can do with whatever is picked, a letter for each. `space` `a` accepts a card |
-| `space` `s` | in a session, stop everyone, or carry on if stopped. on the board, `/` then pause or resume every session |
+| `space` `s` | in a session: stop everyone, or resume when they are stopped |
 | `esc` | one step back |
 | any letter | goes into the line at the bottom |
 
 a right click opens the same menu as `space`.
+
+`stop board` at the top right stops every session of every project, and nothing starts by itself, also
+after a restart. `resume board` carries on what it stopped. a session you stopped alone stays stopped.
+
+a lane shows its cards whole while they fit. then they overlap, and what still does not fit lies in a
+pile above and below, with a count. arrows walk through all of them and the picked card is always
+whole. a click on a pile spreads the lane out until you leave it.
 
 ## the line
 
@@ -239,7 +246,7 @@ $(git rev-parse --local-env-vars)`.
   only, and what they commit comes back as a branch, nothing else.
 - **your logins stay outside.** the machine sees placeholders; sbx puts the real token in on the way
   to that lab's own servers.
-- **agents never push.** smortboard does, only the card's own branch, and never with force.
+- **agents never push.** smortboard does, only the session's own branch, and never with force.
 - **never into `main`, `master` or `trunk`**, whatever the settings say.
 - **the page** answers only on this machine and only with the key. text from agents is never run as
   code in it.

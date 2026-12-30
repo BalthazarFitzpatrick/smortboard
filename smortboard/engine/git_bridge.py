@@ -283,7 +283,12 @@ def push(repo: str | Path, branch: str) -> None:
     """never forced, and always an explicit destination"""
     if branch in OFF_LIMITS:
         raise BridgeRefused(f"{branch} is off limits; smortboard never pushes it")
-    refspec = f"refs/heads/{branch}:refs/heads/{branch}"
+    refs = (f"refs/heads/{branch}", _saved(branch))
+    # a branch that was not delivered yet has its commits only in the copy made after each turn
+    source = next((ref for ref in refs if _sha(repo, ref)), None)
+    if source is None:
+        raise BridgeRefused(f"nothing is committed on {branch} yet")
+    refspec = f"{source}:refs/heads/{branch}"
     with _locks[str(repo)]:
         pushed = git(repo, "push", "origin", refspec)
     if pushed.returncode != 0:

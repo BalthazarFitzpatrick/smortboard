@@ -156,6 +156,7 @@ function slide(side) {
 
 // what a button on the page does; the keys end up here too
 const DO = {
+  Run: () => toggleBoard(),
   Comma: () => slide('board'), Period: () => slide('session'), Home: () => { typing = false; look().board = look().session = false; },
   NewSession: () => newSession(), CardDetails: () => openCardPop(cardById(project(), session().card_id)),
   WhoTalks: () => openPop({kind: 'talk'}), AcceptPlan: () => acceptPlan(), RejectPlan: () => command('reject'),
@@ -298,6 +299,12 @@ addEventListener('click', evt => {
   }
   if (hit('.log') && String(getSelection())) return;
   if ((el = hit('[data-card]'))) { typing = false; land(`card:${el.dataset.card}`); return enter(); }
+  if ((el = hit('[data-spread]'))) {
+    const name = el.dataset.spread;
+    if (look().spread === name) look().spread = null;
+    else spread(name, lane(project(), name)[0]);
+    return drawAll();
+  }
   if ((el = hit('[data-lane]'))) {
     const first = lane(project(), el.dataset.lane)[0], l = look();
     l.board = true;
