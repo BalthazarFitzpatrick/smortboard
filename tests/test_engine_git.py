@@ -8,6 +8,7 @@ import pytest
 
 from smortboard.engine import git_bridge
 from smortboard.engine.git_bridge import BridgeRefused, merge_pull, open_pull, pull_branch, push
+from tests.fakes import make_repo
 
 
 def git(repo: Path, *args: str) -> str:
@@ -120,3 +121,15 @@ def test_a_new_pull_request_gets_its_body_from_a_file(gh):
     assert open_pull("/repo", "card/7", "development", "t", "git push origin main") == "https://x/2"
     assert calls[-1][2] == "git push origin main"
     assert "git push origin main" not in calls[-1][1]
+
+
+def test_a_push_takes_the_saved_copy_when_the_branch_is_not_delivered(tmp_path):
+    repo, bare = make_repo(tmp_path / "repo"), tmp_path / "origin.git"
+    bare.mkdir()
+    git(bare, "init", "-q", "--bare")
+    git(repo, "remote", "add", "origin", str(bare))
+    with pytest.raises(BridgeRefused, match="nothing is committed"):
+        git_bridge.push(repo, "card/one")
+    git(repo, "update-ref", "refs/smortboard/card/one", "HEAD")
+    git_bridge.push(repo, "card/one")
+    assert git(bare, "rev-parse", "card/one") == git(repo, "rev-parse", "HEAD")

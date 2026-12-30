@@ -836,3 +836,59 @@ def test_a_session_can_be_deleted(page, api):
     page.press("y")
     page.until(f"!project().sessions.some(s => s.id === '{made['id']}')")
     assert [s["card_id"] is None for s in api.store.sessions(shop["id"])] == [False]
+
+
+@pytest.mark.parametrize("page", [(1280, 665), (1600, 1000), (2560, 1300)], indirect=True)
+def test_a_full_lane_folds_into_piles_around_the_picked_card(page, api):
+    shop, cards, _ = seed(api, page)
+    for number in range(17):
+        api.store.add_card(
+            shop["id"], f"step {number} of a long plan with a long name", "a body\n" * 9
+        )
+    size = page.tab.viewport_size["width"]
+    first = "document.querySelector('.floor-current .col')"
+    held = f"[...{first}.querySelectorAll('.card-pile:not(.row-ghost)')].reduce((n, x) => n + x._items.length, 0)"
+    whole = f"{first}.querySelectorAll('[data-card]:not(.fresh)').length"
+    page.until("project().cards.length === 24")
+    page.press(",")
+    page.until(f"{held} > 0 && {held} + {whole} === 19")
+    page.shot(f"stack-rest-{size}")
+    order = [c["id"] for c in api.store.cards(shop["id"]) if c["status"] == "to do"]
+    page.tab.evaluate("id => { land(`card:${id}`); drawAll(); }", order[0])
+    for card in order[1:]:
+        page.press("ArrowDown")
+        page.focus(f"card:{card}")
+        assert page.tab.evaluate(f"{held} + {whole}") == 19
+        if card == order[9]:
+            page.tab.wait_for_timeout(120)
+            if SHOTS:
+                page.tab.screenshot(path=f"{SHOTS}/stack-moving-{size}.png")
+            page.shot(f"stack-middle-{size}")
+    page.shot(f"stack-end-{size}")
+    page.press("ArrowDown")
+    page.focus("card:new")
+    # nothing of the picked card is cut or covered once it stands still
+    page.press("ArrowUp")
+    page.until("!document.querySelector('.floor-current .row-ghost')")
+    page.press("ArrowUp", "ArrowUp", "ArrowUp")
+    page.tab.wait_for_timeout(600)
+    assert page.tab.evaluate(
+        """() => { const r = document.activeElement.getBoundingClientRect(), x = r.left + r.width / 2;
+        return [r.top + 6, r.bottom - 6].every(y => document.elementFromPoint(x, y)?.closest('[data-card]') === document.activeElement); }"""
+    )
+    # a pile opens the lane, leaving the lane closes it again
+    page.tab.locator(".floor-current .col").first.locator(".card-pile").first.click()
+    page.until(f"{whole} === 19")
+    page.shot(f"stack-open-{size}")
+    page.press("ArrowRight")
+    page.until(f"{held} > 0")
+    page.press("ArrowLeft", ".")
+    page.shot(f"stack-pair-{size}")
+
+
+def test_the_button_stops_and_resumes_the_board(page, api):
+    seed(api, page)
+    page.see(".floor-current .run", "stop board").click()
+    page.see(".floor-current .run.held", "resume board").click()
+    page.until("!isStopped()")
+    assert api.store.settings()["stopped"] == "no"

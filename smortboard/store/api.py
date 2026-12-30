@@ -23,6 +23,8 @@ SETTINGS = {
     "team": ("pair", None),
     # what the page switched off in the kit, as a json list of keys
     "kit_off": ("[]", None),
+    # the whole board stands still, also after a restart
+    "stopped": ("no", ("no", "yes")),
 }
 _JSON = {"steps", "data", "totals", "test", "summary", "waits_for", "cards"}
 _WRITABLE = {

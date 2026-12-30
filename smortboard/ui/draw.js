@@ -45,7 +45,7 @@ const floor = (p = project()) => p && floorsBox.children[board.projects.indexOf(
 
 const LINE = `<div class="prompt"><div class="commands" hidden></div><label class="say focus-glow focus-glow-soft focus-glow-within"><span class="cream to">❯</span><textarea rows="1" autocomplete="off" spellcheck="false" aria-label="find"></textarea></label></div>`;
 const FLOOR = `<div class="stage">
-  <div class="top"><button class="title" data-do="Home"></button><span class="crumb"></span><span class="sp"></span><span class="need"></span><span class="accounts"></span></div>
+  <div class="top"><button class="title" data-do="Home"></button><span class="crumb"></span><span class="sp"></span><span class="need"></span><span class="accounts"></span><button class="toggle run" data-do="Run"></button></div>
   <div class="well">
     <div class="rest"><div class="note"><span class="cream name"></span> <span class="dim sum"></span><dl>
       <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>slide the board or the session in and out</dd>
@@ -84,7 +84,7 @@ function drawAll() {
   floorsBox.hidden = none;
   start.hidden = !none;
   if (none) drawStart();
-  board.projects.forEach((p, i) => { drawTop(p, floor(p)); drawBoard(p, floor(p)); drawSession(p, floor(p), i === cur); });
+  board.projects.forEach((p, i) => { drawTop(p, floor(p)); drawBoard(p, floor(p)); drawSession(p, floor(p), i === cur); if (i !== cur) stackCards(p, floor(p), false); });
   if (!none && look().session) loadSkills();
   floors.show(cur);
   place();
@@ -112,6 +112,10 @@ function drawTop(p, el) {
   const need = waiting(p), open = p.sessions.filter(s => !quiet(s)).length;
   $('.title', el).textContent = p.name;
   $('.note .name', el).textContent = p.name;
+  const run = $('.run', el);
+  run.textContent = isStopped() ? 'resume board' : 'stop board';
+  run.title = isStopped() ? 'every session it stopped goes on' : 'every session of every project, and nothing starts by itself';
+  run.classList.toggle('held', isStopped());
   $('.stage', el).classList.toggle('edge-pulse', p.merge === 'free');
   const needs = need ? `${need} need${need > 1 ? '' : 's'} you` : '';
   put($('.need', el), (p.merge === 'free' ? '<span class="free">free merge</span>' : '') + (needs ? `<span>${needs}</span>` : ''));
@@ -147,10 +151,65 @@ function drawBoard(p, el) {
     const n = lane(p, name).length;
     return `<button class="plain lane ${n ? '' : 'none'}" data-lane="${name}" style="--c:${laneColor(name)}"><span class="count">${n}</span><span>${name}</span></button>`;
   }).join(''));
-  put($('.board', el), LANES.map(name => `<div class="col"><h2><span>${name}</span><span>${lane(p, name).length}</span></h2>${lane(p, name).map(card => {
-    const [left, right] = cardFoot(p, card);
-    return `<button class="slip focus-glow" data-card="${card.id}" data-k="card:${card.id}" ${name === 'to do' ? '' : `style="--c:${laneColor(name)}"`}><div class="t">${esc(card.title)}</div><div class="f"><span>${left}</span><span>${right}</span></div></button>`;
-  }).join('')}${name === 'to do' ? '<button class="toggle fresh focus-glow" data-card="new" data-k="card:new">new card</button>' : ''}</div>`).join(''));
+  const box = $('.board', el);
+  if (!box._stacks) {
+    // the columns stay, so a card can move from where it was drawn last
+    box.innerHTML = LANES.map(name => `<div class="col"><h2><span>${name}</span><button class="toggle" data-spread="${name}" hidden></button><span class="count"></span></h2><div class="cards"></div>${name === 'to do' ? '<button class="toggle fresh focus-glow" data-card="new" data-k="card:new">new card</button>' : ''}</div>`).join('');
+    box._stacks = LANES.map((name, i) => makeStack($('.cards', box.children[i]), {
+      face: cardFace, sign: card => card.look, label: card => card.title, edge: () => name === 'to do' ? 'var(--grey-border)' : laneColor(name),
+      onPile: (side, cards) => spread(name, cards.at(side === 'above' ? -1 : 0)),
+      onRest: () => { if (pop?.kind === 'menu') placeMenu(); },
+    }));
+    // a narrower column has smaller cards and a lower one holds fewer
+    let timer = 0;
+    new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const now = board.projects.find(x => x.id === el.dataset.id);
+        if (!now) return;
+        stackCards(now, el, false);
+        if (now === project()) focusNow();
+      }, 80);
+    }).observe(box);
+  }
+  LANES.forEach((name, i) => { $('.count', box.children[i]).textContent = lane(p, name).length; });
+}
+
+function cardFace(card) {
+  const el = document.createElement('button');
+  el.className = 'card focus-glow';
+  Object.assign(el.dataset, {card: card.id, k: `card:${card.id}`});
+  if (card.lane !== 'to do') el.style.setProperty('--c', laneColor(card.lane));
+  el.innerHTML = card.look;
+  return el;
+}
+
+// each lane as a stack: whole cards, then overlapping ones, then a pile above and below
+function stackCards(p, el, animate = true) {
+  const box = $('.board', el), l = look(p), picked = l.board && inBoard(l) ? l.focus.slice(5) : null;
+  // spread out only for as long as the focus is in it
+  if (l.spread && !lane(p, l.spread).some(card => card.id === picked)) l.spread = null;
+  LANES.forEach((name, i) => {
+    const col = box.children[i], head = $('h2', col), fresh = $('.fresh', col), stack = box._stacks[i];
+    const items = lane(p, name).map(card => {
+      const [left, right] = cardFoot(p, card);
+      return {id: card.id, title: card.title, lane: name, look: `<div class="card-head" title="${esc(card.title)}"><div class="card-title">${esc(card.title)}</div></div><div class="h-divider"></div><div class="card-body"><div>${esc(card.body)}</div></div><div class="h-divider"></div><div class="card-foot"><span title="${left}">${left}</span><span>${right}</span></div>`};
+    });
+    const at = items.findIndex(card => card.id === picked), css = getComputedStyle(box);
+    const height = box.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - head.offsetHeight
+      - parseFloat(getComputedStyle(head).marginBottom) - (fresh ? fresh.offsetHeight + parseFloat(getComputedStyle(fresh).marginTop) : 0);
+    stack.draw({items, focus: at < 0 ? null : at, height, open: l.spread === name, animate});
+    // piles open with a click on them, so only an overlapping lane needs the button
+    const button = $('[data-spread]', head);
+    button.hidden = stack.regime() !== 2 && l.spread !== name;
+    button.textContent = l.spread === name ? 'collapse' : 'expand';
+  });
+}
+
+function spread(name, card) {
+  typing = false;
+  land(`card:${card.id}`);
+  look().spread = name;
 }
 
 function box(s, i) {
@@ -279,6 +338,7 @@ function place() {
     $(side, el).classList.toggle('side-open', open);
     $(side, el).classList.toggle('side-current', open && on);
   });
+  stackCards(p, el);
   const s = session(), name = s && (look().agent[s.id] || 'everyone');
   put($('.crumb', el), isShut() ? `<span class="dim">${esc(p.path)}</span>` : onBoard ? '<span class="dim">›</span> board' : `<span class="dim">›</span> ${esc(s?.name || 'sessions')} ${s ? `<span class="dim">›</span> ${esc(name)}` : ''}`);
   for (const line of el.querySelectorAll('.prompt textarea')) line.placeholder = 'type to find something, / for anything else';

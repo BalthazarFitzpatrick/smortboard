@@ -30,6 +30,8 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .need { display: flex; gap: 12px; white-space: nowrap; color: var(--vanilla); }
 .need .free { color: var(--burnt-orange); }
 .accounts { display: flex; gap: 6px 14px; flex: none; }
+.top .run { flex: none; }
+.top .run.held { border-color: var(--vanilla); color: var(--vanilla); }
 .account { display: flex; gap: 5px; align-items: center; }
 .well { position: relative; overflow: clip; }
 .rest { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 calc(var(--side-strip-right) + var(--gap)) 0 calc(var(--side-strip-left) + var(--gap)); }
@@ -66,10 +68,18 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .boarding { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .board { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 12px; padding: 12px 14px; overflow: auto; }
 .side-pair .board { grid-template-columns: repeat(6, 170px); }
-.col h2 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: var(--line); display: flex; justify-content: space-between; color: var(--text); }
-.slip { display: block; width: 100%; font: inherit; color: inherit; text-align: left; border: 2px solid var(--c, var(--grey-border)); background: var(--panel-row); padding: 8px 10px; margin-bottom: 10px; cursor: pointer; box-shadow: var(--shadow-lift); }
-.slip .t { color: var(--cream); line-height: 1.35; overflow-wrap: anywhere; }
-.slip .f { display: flex; justify-content: space-between; gap: 6px; border-top: var(--line); margin-top: 8px; padding-top: 6px; color: var(--c, var(--text-dim)); }
+.col h2 { margin: 0 0 10px; min-height: var(--row-height); border-bottom: var(--line); display: flex; gap: 8px; align-items: center; color: var(--text); }
+.col h2 .count { margin-left: auto; }
+.col h2 .toggle { order: 1; min-height: 0; padding: 0 8px; }
+.col .fresh { margin-top: 10px; }
+/* the height of a card comes from the width of its lane, see stack.js */
+.col .card { width: 100%; font: inherit; color: inherit; text-align: left; border-color: var(--c, var(--grey-border)); }
+/* the body takes the room that is left, so the lines are counted on the text inside it */
+.col .card-body { display: block; overflow-wrap: anywhere; }
+.col .card-body div { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.col .card-foot { color: var(--c, var(--text-dim)); gap: 6px; }
+.col .card-foot span:first-child { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.col .card-foot span:last-child { flex: none; }
 
 /* the session: list, chat and roster float on the panel, all with the same gap. only the chat is framed */
 .session { height: 100%; display: grid; gap: var(--gap); padding: var(--gap); grid-template-columns: fit-content(22%) minmax(0, 1fr) 228px; }
