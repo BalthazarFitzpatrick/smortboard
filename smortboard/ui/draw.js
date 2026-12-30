@@ -4,6 +4,8 @@ const $ = (query, root = document) => root.querySelector(query);
 const floorsBox = $('#floors'), foot = $('#foot'), veil = $('#veil'), start = $('#start');
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const linked = text => esc(text).replace(/https:\/\/[^\s<>&]+[^\s<>&.,;:!?)]/g, url => `<a href="${url}" target="_blank" rel="noreferrer">${url}</a>`);
+// what an agent wrote: they answer in markdown
+const rich = text => `<div class="rich">${richText(text)}</div>`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const kilo = n => n < 1000 ? `${n}` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}m`;
 const tag = name => `<span class="name-tag">${esc(name)}</span>`;
@@ -267,11 +269,11 @@ function lineOf(m) {
   if (m.kind === 'handover') return `<p class="tool">· ${esc(m.author)} notes for later: ${esc(m.text)}</p>`;
   if (m.kind === 'tool') return `<p class="tool">· ${esc(m.author)} ${esc(m.text)}</p>`;
   if (m.kind === 'sys' || m.kind === 'test') return `<p class="sys">${linked(m.text)}</p>`;
-  if (m.kind === 'ask') return `<p class="ask">${esc(m.author)} asks you: ${linked(m.text)}</p>`;
+  if (m.kind === 'ask') return `<div class="ask">${esc(m.author)} asks you: ${rich(m.text)}</div>`;
   const n = m.data.objection;
   const what = KINDS[m.kind] || {objection: `objection ${n}`, answer: `on objection ${n}`, verdict: `on objection ${n}`}[m.kind];
   const to = m.target === 'everyone' || n ? '' : ` <span class="dim">→ ${esc(m.target)}</span>`;
-  return `<p class="${KINDS[m.kind] && m.kind !== 'note' ? 'block' : ''}">${tag(m.author)}${to}${what ? ` <span class="dim">${what}</span>` : ''}  ${linked(m.text)}</p>`;
+  return `<div class="${KINDS[m.kind] && m.kind !== 'note' ? 'block' : ''}">${tag(m.author)}${to}${what ? ` <span class="dim">${what}</span>` : ''}  ${rich(m.text)}</div>`;
 }
 // a question to the user shows everywhere, or a session needs you and nothing says why
 const concerns = (m, name) => m.kind === 'ask' || m.author === name || m.target === name || (m.kind === 'you' && m.target === 'everyone');

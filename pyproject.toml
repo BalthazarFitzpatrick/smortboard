@@ -7,7 +7,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     # pinned while the stacked floors and the side panel await a release; back to a tag after that
-    "ui_base @ git+https://github.com/BalthazarFitzpatrick/smortui.git@1348a2503c6168bca9c63408eba418af53848856",
+    "ui_base @ git+https://github.com/BalthazarFitzpatrick/smortui.git@797c2929d608ed7522be908c5b4be03d2b26e09c",
     # os-correct data dir for the default db location — not the cwd, not a hand-rolled path
     "platformdirs>=4.0",
 ]
