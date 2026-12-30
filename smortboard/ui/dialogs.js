@@ -114,9 +114,9 @@ const HOW = {draft: '', accepted: 'accepted', rejected: 'rejected'};
 // one version of a plan, with what it did to the one before it
 function versionPop(plan) {
   const mark = what => what ? `<span style="color:var(${WHAT[what]})">${what}</span>` : '', at = Object.fromEntries(plan.cards.map((x, i) => [x.key, i + 1]));
-  const cards = plan.cards.map((x, i) => `<div class="part"><div><span class="cream">${i + 1}. ${esc(x.title)}</span> ${mark(x.what)}</div>${x.after.length ? `<div class="dim">after ${x.after.map(k => at[k]).join(', ')}</div>` : ''}<div class="pre">${linked(x.body)}</div></div>`).join('');
+  const cards = plan.cards.map((x, i) => `<div class="part"><div><span class="cream">${i + 1}. ${esc(x.title)}</span> ${mark(x.what)}</div>${x.after.length ? `<div class="dim">after ${x.after.map(k => at[k]).join(', ')}</div>` : ''}<div>${rich(x.body)}</div></div>`).join('');
   const gone = plan.dropped.map(x => `<div class="part">${esc(x)} ${mark('dropped')}</div>`).join('');
-  return frame(`plan ${plan.number} <span class="dim">by ${esc(plan.author)}, ${new Date(plan.at).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}${HOW[plan.state] ? ', ' + HOW[plan.state] : ''}</span>`, `${plan.what ? `<div class="dim">against the one before: ${esc(plan.what)}</div>` : ''}<hr><div>${plan.text_changed ? mark('changed') : ''}</div><div class="pre">${plan.text ? linked(plan.text) : '<span class="dim">no text</span>'}</div><hr>${cards || '<span class="dim">no cards yet</span>'}${gone}`, no + '<span class="dim">↑ ↓ scroll</span>', true);
+  return frame(`plan ${plan.number} <span class="dim">by ${esc(plan.author)}, ${new Date(plan.at).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}${HOW[plan.state] ? ', ' + HOW[plan.state] : ''}</span>`, `${plan.what ? `<div class="dim">against the one before: ${esc(plan.what)}</div>` : ''}<hr><div>${plan.text_changed ? mark('changed') : ''}</div><div>${plan.text ? rich(plan.text) : '<span class="dim">no text</span>'}</div><hr>${cards || '<span class="dim">no cards yet</span>'}${gone}`, no + '<span class="dim">↑ ↓ scroll</span>', true);
 }
 async function openVersion(number) {
   const s = session();
@@ -148,7 +148,7 @@ function cardPop(card) {
   const steps = s?.steps.length ? '<hr>' + stepsView(s) : '';
   const facts = [s && `session ${esc(s.name)}: ${s.agents.map(a => `${esc(a.name)} ${esc(a.label)}`).join(', ')}`, card.branch && `branch ${esc(card.branch)}`, card.pr_url && linked(card.pr_url)].filter(Boolean);
   const acts = yes('its session') + '<button class="toggle" data-do="Actions">space: what i can do here</button>' + no;
-  return frame(esc(card.title), `<div style="color:${laneColor(card.status)}">${card.status}</div><hr><div class="pre">${linked(card.body) || '<span class="dim">no more than the title</span>'}</div>${steps}${facts.length ? `<hr>${facts.map(f => `<div class="dim">${f}</div>`).join('')}` : ''}`, acts);
+  return frame(esc(card.title), `<div style="color:${laneColor(card.status)}">${card.status}</div><hr><div>${card.body ? rich(card.body) : '<span class="dim">no more than the title</span>'}</div>${steps}${facts.length ? `<hr>${facts.map(f => `<div class="dim">${f}</div>`).join('')}` : ''}`, acts);
 }
 
 function redrawPop() {

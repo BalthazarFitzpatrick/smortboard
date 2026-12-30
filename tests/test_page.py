@@ -358,7 +358,7 @@ def test_focus_shows_only_what_is_said_to_the_user(page, api):
     page.tab.keyboard.type("/focus")
     page.see(".commands .on", "focus")
     page.press("Enter")
-    lines = "[...document.querySelectorAll('.floor-current .log > p')].map(x => x.className)"
+    lines = "[...document.querySelectorAll('.floor-current .log > *')].map(x => x.className)"
     # my message, the question to me and what the builder says to me, under the line that explains it
     page.until(f"{lines}.join() === 'dim,you,ask,'")
     page.see(".log", "it is done")
@@ -892,3 +892,54 @@ def test_the_button_stops_and_resumes_the_board(page, api):
     page.see(".floor-current .run.held", "resume board").click()
     page.until("!isStopped()")
     assert api.store.settings()["stopped"] == "no"
+
+
+MARKDOWN = """here is what i **measured**, see `report.py`:
+
+| step | before | after |
+|:-----|-------:|:-----:|
+| load `a|b` | 1.2 s | 0.4 s |
+| draw the whole list again after every change | 30 ms | 8 ms |
+
+## what is next
+1. split the loader
+   - keep `load_all`
+   - [x] move the cache
+2. measure again
+
+```python
+def load(path):
+    return path.read_text()
+```
+> a note from the docs: https://example.com/a"""
+
+
+def test_what_agents_write_in_markdown_is_drawn(page, api):
+    _, _, session = seed(api, page)
+    page.press(".")
+    api.store.add_message(session["id"], "say", "builder", MARKDOWN)
+    wide = "| " + " | ".join(f"column_number_{n}" for n in range(20)) + " |\n" + "|---" * 20 + "|"
+    api.store.add_message(session["id"], "say", "partner", wide)
+    api.store.add_message(
+        session["id"], "ask", "partner", "which?\n\n| a | b |\n|---|---|\n| 1 | 2 |"
+    )
+    # what the user typed stays as typed
+    api.store.add_message(session["id"], "you", "you", "**not** bold", "everyone")
+    page.see(".log .you", "**not** bold")
+    page.see(".log .rich th", "before")
+    page.see(".log .rich code", "a|b")
+    page.see(".log .rich pre", "return path.read_text()")
+    page.see(".log .ask td", "2")
+    # the text goes on beside the name, and a wide table scrolls alone
+    assert page.tab.evaluate("""() => {
+        const line = [...document.querySelectorAll('.log > *')].find(x => x.innerText.includes('measured'));
+        const top = el => el.getBoundingClientRect().top;
+        return Math.abs(top(line.querySelector('.name-tag')) - top(line.querySelector('strong'))) < 8;
+    }""")
+    assert page.tab.evaluate("""() => {
+        const log = document.querySelector('.floor-current .log');
+        return log.scrollWidth <= log.clientWidth && [...log.querySelectorAll('.rich-wide')].some(x => x.scrollWidth > x.clientWidth);
+    }""")
+    page.shot("markdown")
+    page.tab.locator(".log .rich table").first.scroll_into_view_if_needed()
+    page.shot("markdown-table")

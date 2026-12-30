@@ -106,7 +106,8 @@ hr { border: 0; border-top: var(--line); margin: 8px 0; }
 .log .tool { color: var(--text-dim); padding-left: 16px; margin-bottom: 3px; }
 .log .you { color: var(--accent-on); }
 .log .ask { background: var(--vanilla); color: var(--text-on-fill); padding: 6px 10px; }
-.log .ask a { color: inherit; }
+.log .ask :is(a, strong, code, th, blockquote, .rich-head) { color: inherit; }
+.log .ask :is(code, pre, th) { background: none; } .log .ask :is(pre, th, td, blockquote) { border-color: currentColor; }
 .log .sys { color: var(--text-dim); text-align: center; }
 .log .block { border-left: 4px solid var(--grey-border); padding-left: 10px; }
 .say { display: flex; gap: 8px; align-items: flex-start; border: var(--line); padding: 6px 12px; opacity: 0.6; line-height: 21px; }

@@ -145,6 +145,9 @@ the copies under `refs/smortboard/` stay on your computer. to put the work on or
 branch there now, or turns on auto push so every turn home goes up by itself. a card's branch is
 pushed anyway when its pull request opens. smortboard never pushes `main`, `master` or `trunk`.
 
+agents answer in markdown, and it is drawn: tables, lists, code, headings, quotes and links, in the
+transcript, in plans and on an open card. html in it stays text.
+
 everything a lab's tool printed is in `logs/` beside the database, one file per turn.
 
 ## keys
