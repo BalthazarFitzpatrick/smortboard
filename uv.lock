@@ -247,7 +247,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "platformdirs", specifier = ">=4.0" },
-    { name = "ui-base", git = "https://github.com/BalthazarFitzpatrick/smortui.git?rev=95579b87ff5b549ae82ebfdb711833b1d2b50874" },
+    { name = "ui-base", git = "https://github.com/BalthazarFitzpatrick/smortui.git?rev=1348a2503c6168bca9c63408eba418af53848856" },
 ]
 
 [package.metadata.requires-dev]
@@ -270,4 +270,4 @@ wheels = [
 [[package]]
 name = "ui-base"
 version = "0.3.0"
-source = { git = "https://github.com/BalthazarFitzpatrick/smortui.git?rev=95579b87ff5b549ae82ebfdb711833b1d2b50874#95579b87ff5b549ae82ebfdb711833b1d2b50874" }
+source = { git = "https://github.com/BalthazarFitzpatrick/smortui.git?rev=1348a2503c6168bca9c63408eba418af53848856#1348a2503c6168bca9c63408eba418af53848856" }

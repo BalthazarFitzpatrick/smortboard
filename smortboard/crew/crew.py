@@ -25,6 +25,7 @@ from smortboard.store.api import NotFound, Store
 # restarts in a row without a word from anybody, before it asks instead of trying once more
 RESTARTS = 2
 AGAIN = "say go to try again."
+LIMITED = "LIMIT_WAIT"
 # how often to look whether a branch the user merges by hand has arrived in the base
 MERGE_LOOK_SECONDS = 60
 # whom a message can come from or go to besides the agents
@@ -74,8 +75,16 @@ class Crew:
     def carry_on(self) -> None:
         """after a start: whoever was at work goes on where it was. who was stopped or waits for the
         user stays as it is"""
+        stopped = self._board_stopped()
         for session in self.store.sessions():
             if session["ended"]:
+                continue
+            if stopped:
+                if session["state"] in ("working", "queued"):
+                    # it went down before the stop had reached this one
+                    self._stop(session["id"])
+                    self.room(session["id"]).save(board_stopped=True)
+                    self._hold(session["id"], Hold("STOPPED", "stopped with the whole board."))
                 continue
             data = session["data"]
             if session["state"] in ("working", "queued"):
@@ -85,26 +94,41 @@ class Crew:
         for project in self.store.projects():
             self.start_ready(project["id"])
 
-    def pause_all(self) -> int:
-        """stop every session at work on the whole board. returns how many were stopped"""
-        stopped = 0
-        for session in self.store.sessions():
-            if session["ended"]:
-                continue
-            if any(not agent["stopped"] for agent in self.store.agents(session["id"])):
-                self._stop(session["id"])
-                stopped += 1
-        return stopped
+    def _board_stopped(self) -> bool:
+        return self.store.settings()["stopped"] == "yes"
 
-    def resume_all(self) -> int:
-        """carry on every stopped session on the board. returns how many were resumed"""
-        resumed = 0
-        for session in self.store.sessions():
-            if session["ended"] or not self._stopped(session["id"]):
-                continue
-            self._resume(session["id"])
-            resumed += 1
-        return resumed
+    def stop_board(self) -> int:
+        """stops every session at work, and nothing starts by itself until the board resumes. returns
+        how many were stopped"""
+        # first, so nothing starts behind the ones that stop
+        self.store.set_setting("stopped", "yes")
+        found = [s for s in self.store.sessions() if not s["ended"] and self._at_work(s)]
+        for session in found:
+            self._stop(session["id"])
+            self.room(session["id"]).save(board_stopped=True)
+        return len(found)
+
+    @staticmethod
+    def _at_work(session: dict[str, Any]) -> bool:
+        # one that waits for a limit goes on by itself, so it counts
+        return session["state"] in ("working", "queued") or session["data"].get("hold") == LIMITED
+
+    def resume_board(self) -> int:
+        """carries on what `stop_board` stopped. a session the user stopped alone stays stopped"""
+        self.store.set_setting("stopped", "no")
+        found = [
+            session["id"]
+            for session in self.store.sessions()
+            if not session["ended"] and session["data"].get("board_stopped")
+        ]
+        resumed = [session_id for session_id in found if self._stopped(session_id)]
+        for session_id in found:
+            self.room(session_id).save(board_stopped=False)
+        for session_id in resumed:
+            self._resume(session_id)
+        for project in self.store.projects():
+            self.start_ready(project["id"])
+        return len(resumed)
 
     def _go_on_after_restart(self, session: dict[str, Any]) -> None:
         said, _ = self.store.talk(session["id"])
@@ -325,6 +349,8 @@ class Crew:
 
     def start_ready(self, project_id: str) -> None:
         """starts what an accepted plan put on the board and waits for nothing any more"""
+        if self._board_stopped():
+            return
         project = self.store.project(project_id)
         cards = {card["id"]: card for card in self.store.cards(project_id)}
         look_again = False
@@ -662,7 +688,8 @@ class Crew:
         for agent in agents:
             self.store.set_agent(agent["id"], stopped=0)
         self._tell(session_id, "carrying on.")
-        self._wake(session_id)
+        # as a job, which a thread that is still stopping does not drop
+        self._wake(session_id, lambda: self._run(session_id))
 
     def _team(self, session_id: str, name: str) -> None:
         found = teams.listed(self.store).get(name)

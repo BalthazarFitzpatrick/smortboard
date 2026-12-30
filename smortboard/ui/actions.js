@@ -109,9 +109,7 @@ function places() {
   const order = [p, ...board.projects.filter(x => x !== p)];
   return [
     ['settings', 'accounts, limits, merging', openSettings],
-    anyRunning()
-      ? ['pause the board', 'stop every session at work', () => pauseBoard()]
-      : ['resume the board', 'carry on every stopped session', () => resumeBoard()],
+    [isStopped() ? 'resume the board' : 'stop the board', isStopped() ? 'every session it stopped goes on' : 'every session, and nothing starts by itself', toggleBoard],
     ['help', 'recipes, step by step', openHelp],
     ['add an account', 'settings', addAccount],
     ['servers, skills and hooks', 'settings', openKit],
